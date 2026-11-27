@@ -110,6 +110,19 @@ incomplete where a published spec is missing; they are reference material,
 not imported directly at runtime. A verified subset of nozzle rows is
 compiled into the engine catalog (MODEL §3.5); incomplete rows stay reference-only.
 
+**Element ids (owner, 2026-11-27):** every part of a lay (hose section,
+nozzle, wye, discharge) carries a stable id, unique in the document. The
+field is optional: a document without ids gets them from the parser,
+deterministically from position, so an old link always opens to the same
+ids. Selection, results, edits and exercise assignments refer to parts by
+id (`ARCHITECTURE.md` §5.2).
+
+**Tank level is not a document fact (owner, 2026-11-27):** the document
+keeps the tank's capacity and starting level. The level while the clock runs
+is the sitting's run state: it never writes the document, autosave or undo,
+and a reload or shared link starts from the starting level
+(`ARCHITECTURE.md` §5.5, D2).
+
 Reach is kept separately in `data/catalog/nozzle-reach.csv` (2026-10-22):
 one row per published flow/angle/condition measurement, with blank fields
 where the source does not state them. Do not infer a missing angle from
@@ -497,10 +510,11 @@ tests/
 docs/
 ```
 
-**[Architecture review and target layout](ARCHITECTURE.md)** (2026-11-26):
-where each kind of state belongs, the current coupling, and an incremental
-migration. This section fixes the stack; that document fixes the layers and
-module boundaries.
+**[Architecture: current state, target and migration](ARCHITECTURE.md)**
+(revised 2026-11-27): element ids, the document → network → solution
+pipeline, where each kind of state belongs, and the migration order. This
+section fixes the stack; that document fixes the tiers and module boundaries.
+The source tree sketched above predates it.
 
 Language: code and docs in English, UI in Spanish, with CGBVP terms (pitón,
 paño, bifurco, desnivel).

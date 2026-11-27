@@ -1,6 +1,7 @@
 # Patterns and practices
 
-> **Foundation v1, 2026-11-26.** Normative for new code and for any module or
+> **Foundation v1, 2026-11-26; revised 2026-11-27** to the tiers, element ids
+> and single solve path of `ARCHITECTURE.md` (revision 2026-11-27). Normative for new code and for any module or
 > screen you touch. This is the direction the project was missing; amend it
 > deliberately, not by accident. `ARCHITECTURE.md` describes the current state
 > and the migration; `UX.md` owns screen behaviour; `MODEL.md` owns the laws.
@@ -22,7 +23,7 @@ rule, and use the anti-pattern list as a review checklist.
   in the change description, not left implicit.
 - **One change, one pattern.** If a change needs two patterns, it is probably
   two changes.
-- **Name the home before writing code.** A feature must answer: which layer,
+- **Name the home before writing code.** A feature must answer: which tier,
   which state holder, which document field, which UI pattern, which test, which
   doc.
 
@@ -30,69 +31,74 @@ rule, and use the anti-pattern list as a review checklist.
 
 ## 2. Architecture patterns
 
-"Dependency layers" is the name used here for four groups of modules with a
-one-way import rule: **core → app → platform/adapters → presentation**. It is
-not a framework, a library, or a standard number of folders; the rule is the
-point. It is a small, concrete form of the better-known functional-core /
-ports-and-adapters ideas.
+"Tiers" is the name used here for four groups of modules with a one-way
+import rule, sorted by what a module needs in order to run: **engine → model
+→ state → view** (`ARCHITECTURE.md` §5.1). It is not a framework; the rule is
+the point. It is a small, concrete form of the functional-core /
+imperative-shell idea, without interface layers for adapters that have one
+implementation.
 
 | Pattern | Rule | Where it applies | Seed in the current code |
 | --- | --- | --- | --- |
-| **Functional core, imperative shell** | Pure engineering decisions; impure browser decisions at the edge. The core returns values; the shell decides when to call it, store it or draw it. | Engine, document, commands, queries | `src/hydraulics/`, `src/extinguishment/`, `geometry/` |
-| **Dependency layers** | `core → app → platform/adapters → presentation`; lower never imports higher. | Every module | `tests/boundaries.test.mjs` (engine only today) |
-| **Ports and adapters** | Application code depends on small interfaces (`StoragePort`, `SharePort`, `ClockPort`, `ClipboardPort`); platform modules implement them. | Persistence, share links, clock, download, clipboard | `library.ts`, `share.ts`, `novedades.ts` (symptoms to formalize) |
+| **Functional core, imperative shell** | Pure engineering decisions; impure browser decisions at the edge. The core returns values; the shell decides when to call it, store it or draw it. | Engine, document, commands, selectors | `src/hydraulics/`, `src/extinguishment/`, `geometry/` |
+| **Tiers** | `engine → model → state → view`; lower never imports higher. Engine and model run under `node --test`. | Every module | `tests/boundaries.test.mjs` (engine only today) |
+| **Stable element ids** | Every part of a lay has an id; selection, results, commands and assignments key on it. Never list position, never object identity. | Document, editor, results, practice | Branch ids only today; sections are addressed by index |
+| **Compile, then solve** | Document → `compile` → network → one solver → solution keyed by id. No code solves the document directly or a projection of it. | Engine | `tree.ts` `prepare()` is the seed |
+| **Edges take arguments, not interfaces** | A module that needs storage, a clock or the clipboard takes it as an argument (tests pass a fake); no port interface for a single implementation. | Storage, share, clock | `library.ts`, `share.ts`, `novedades.ts` |
 | **Document store + commands + selectors** | One `AppDocument` is the source of truth. Edits are commands returning a new document + reason. Reads are selectors/queries. Views never mutate. | Session, editing, results | `apply`/`applyDocument` in `+page.svelte`; `actions.ts` as a command seed |
 | **Memento, not event sourcing** | Undo stores document snapshots plus the small session context needed to restore a switch. Do not build an event log for a local single-user app. | History | `HistoryEntry` in `+page.svelte` |
+| **Design apart from run** | What the user built (document) and what is happening now (run state: the draining tank) are separate inputs to the solve. A timer never writes the document. | Tank, future time-varying behaviour | `advanceClock` is the counter-example |
 | **Explicit session machine** | Booting → restoring → ready → saving → saved/failed are states, not a pile of booleans. | Load, autosave, share, route return | `storageReady`, `autoSaveEnabled`, `saveStatus` today |
-| **One canonical model + explicit projections** | The scenario tree is the only lay. A line, a reading, a canvas layout and a budget are explicit projections, never fake `Scenario` objects. | Tree/path, canvas, results | `branch.pathView` is the counter-example |
+| **One canonical model + derived views** | The scenario is the only lay. A line is a list of ids; a reading, a layout and a budget are selectors over the solution. Never a fake `Scenario`. | Line, canvas, results | `branch.pathView` is the counter-example |
 | **Content as data/catalog** | Presets, exercises, apparatus, lessons and descriptions are data with ids, order and validation. UI renders them; it does not own them. | Chooser, lessons, apparatus | `data/*.json`; ordering/descriptions split today |
-| **Feature slices** | A feature is a vertical unit with its commands, queries, entry points and UI. Slices do not import each other's internals; shared behavior moves to `app` or `ui` primitives. | Editor, practice, library/share, trucks/supply, reference | Current page/canvas mix all of them |
+| **Feature folders** | A feature's commands, selectors and components sit together inside their tier. A feature does not reach into another's internals. | Editor, practice, library/share, trucks/supply, reference | Current page/canvas mix all of them |
 | **Feature availability** | Availability is a composition decision (manifest/route/nav), not an `if` scattered through logic. Disabled features stay out of navigation and commands; documents remain readable. | Dev/unfinished modules, optional rigs, editions | Only ad-hoc view preferences today |
-| **Composition root** | Routes/layout wire stores, adapters and components. They are the only place allowed to know all layers. | `+layout`, `+page`, route entries | `+page.svelte` (overloaded today) |
+| **Composition root** | Routes/layout wire stores, adapters and components. They are the only place allowed to know all tiers. | `+layout`, `+page`, route entries | `+page.svelte` (overloaded today) |
 | **Presenter / view model** | Formatting, labels and reason-to-Spanish mapping live at the UI edge. Domain values and reason codes stay unformatted inside. | Readings, actions, messages | `readings.ts` mixed with `u`; `actions.ts` labels mixed with commands |
 | **Pure geometry** | Positions, paths, camera fit and overlay boxes are functions of inputs, not component state. | Canvas, world, exercise | `geometry/world.ts` is the good seed |
 | **Anti-corruption layer** | Every untrusted document (preset, link, file, paste, storage) passes one parser; inside the app the type is trusted. | `parseDocument`, share codec, storage | `parseDocument` is the good seed |
-| **Architecture tests** | Import rules, storage rules, no `$state` in core/app, file budgets. A rule that is not tested will be broken. | CI/tests | `boundaries.test.mjs` (extend it) |
+| **Architecture tests** | The tier rule and "no Svelte in engine/model". A rule that is not tested will be broken. | CI/tests | `boundaries.test.mjs` (extend it) |
 
 ### 2.1 The dependency rule, concretely
 
 ```
-core/        imports core/
-app/         imports core/, app/
-platform/    imports core/, app/ port types, platform APIs
-ui/          imports core/, app/, platform/, ui/
+engine   src/hydraulics/, src/extinguishment/   imports only itself
+model    src/model/                              imports engine, model
+state    src/state/                              imports engine, model, state
+view     src/lib/, src/routes/                   imports everything below
 ```
 
-- Only `ui/` and `platform/` may touch the DOM, Svelte runes, `localStorage`,
-  clipboard or download APIs.
-- `core/` and `app/` may not import Svelte or use `$state`.
+- `engine` and `model` may not import Svelte, a `.svelte.ts` module, the DOM or
+  `localStorage`.
+- `state` is the only tier with shared `$state` and the only one that touches
+  `localStorage`. View components keep their own local `$state`.
 - A component may call a **read-only** engine helper (for example a reach or
   velocity function) to draw; it may not solve, edit or persist.
-- If a lower layer needs something from a higher layer, that is a missing port or
-  a misplaced responsibility, not an import.
+- If a lower tier needs something from a higher one, pass it as an argument or
+  move the responsibility; never import upward.
 
 ### 2.2 The state rule, concretely
 
-Six holders, one lifetime each:
+Seven holders, one lifetime each (`ARCHITECTURE.md` §5.5):
 
 | Holder | Owns | Never owns |
 | --- | --- | --- |
-| **Document** | `AppDocument`: scenario + exercise | selection, camera, units, autosave status |
-| **Session** | baseline, preset id, history, exercise reveal, discharge baseline, load/save state | the user's saved work |
-| **View** | selection, selected path, sheet, dialogs, pump tab, camera | document facts |
-| **Preferences** | units, control style, gauges, true scale, compare method | anything that changes hydraulics or the document |
-| **Runtime** | tank clock, elapsed time, visibility | persisted state |
-| **Derived** | solve results, readings, layout, overlays | persistence |
+| **Document** | `AppDocument`: scenario + exercise | selection, camera, units, autosave status, tank drained |
+| **History** | document mementos + switch context | anything else |
+| **Session** | baseline, preset id, practice reveal/baseline/guesses, load/save state | the user's saved work |
+| **Run** | tank drained so far, clock running, last tick | the design (it is a solve input, never written to the document) |
+| **View** | selection (an id), sheet, dialogs, pump tab, camera | document facts |
+| **Preferences** | units, control style, gauges, true scale, compare method, seen flags | anything that changes hydraulics or the document |
+| **Derived** | network, solution, line, readings, layout, overlays | persistence |
 
 The document is the only thing a link, file or saved copy carries. Preferences
 persist separately. View state is ephemeral. Derived state is recomputed.
 
-### 2.3 Feature slices
+### 2.3 Feature folders
 
-Layers answer "may this module import that one?". Slices answer "where does
-this feature live?". Both are needed.
-
-A feature slice is a vertical unit inside `app/` and `ui/`. Starting set:
+Tiers answer "may this module import that one?". Feature folders answer
+"where does this feature live?" inside a tier. They are a filing rule, not
+a module system. Starting set:
 
 | Slice | Owns |
 | --- | --- |
@@ -101,22 +107,22 @@ A feature slice is a vertical unit inside `app/` and `ui/`. Starting set:
 | `library` | Working autosave, saved copies, import/export, share |
 | `trucks` | Apparatus profiles, discharges, pump curve, supply |
 | `reference` | Methods, sources, concepts, about, release notes |
-| `rigs` | Independent hydrant/pool exercises (optional slice) |
+| `rigs` | Independent hydrant/pool exercises (optional) |
 
-Each slice exports its commands/queries, its routes or entry points, its UI and
-its tests. Shared behavior belongs to `core`, `app/document`, `app/session`,
-`app/ports`, `app/content` or `ui` primitives.
+A feature's commands and selectors go in `src/model/`, its components in
+`src/lib/`. Shared behaviour belongs to the engine, `model/document`,
+`model/content`, `state/workspace` or shared view primitives.
 
 Rules:
 
-- A slice may import shared app/core/ui primitives; it does not import another
-  slice's internals. If two slices need each other, either they are one slice or
-  the shared part is missing.
+- A feature may import shared primitives; it does not import another
+  feature's internals. If two features need each other, either they are one
+  feature or the shared part is missing.
 - A feature's document fields are optional and schema-versioned. Turning a
   feature off must not make an old or shared document unreadable.
 - A feature's UI entry point is registered once, in the composition root. No
   deep `if (feature)` checks in shared components.
-- Deleting a slice is a realistic goal: after removal, the remaining app still
+- Deleting a feature is a realistic goal: after removal, the remaining app still
   parses and solves old documents, with a clear "not available" if one uses the
   removed capability.
 
@@ -134,7 +140,7 @@ Rules:
 Rules:
 
 - **Availability is decided at composition points**: routes, navigation,
-  command registration, slice mounting. Not inside core/app logic.
+  command registration. Not inside engine/model logic.
 - **Disabled does not mean unreadable.** The parser keeps accepting the
   document's fields; if the UI is off and the document uses the capability,
   show a clear notice and keep the rest of the tendida usable.
@@ -176,12 +182,15 @@ framework until a real second need (an edition, a licensed module) appears.
 
 ### 3.2 Canonical model and projections
 
-- One scenario tree. A line is `LinePath` + `LineView`, not a synthetic
+- One scenario. Every part has a stable id (`ARCHITECTURE.md` §5.2). A line is
+  `lineTo(doc, nozzleId)`: a read-only list of ids, never a synthetic
   `Scenario`.
-- No `WeakMap` or object identity to recover a parent, a path or a junction.
-  If a projection needs context, pass it explicitly.
-- A projection is read-only. Edits go through one command that takes the path
-  explicitly and returns a new document.
+- Never address a part by its position in a list, and never use a `WeakMap`
+  or object identity to recover a parent, a path or a junction.
+- Edits go through one command that targets ids and returns a new document
+  or a blocked reason.
+- Only the whole document is solved, through `compile`. Nothing solves a
+  line or a segment as if it were a lay.
 - Derived values are recomputed, never cached as a second source of truth.
   If a cache is needed, it is keyed by document revision and is disposable.
 
@@ -213,12 +222,11 @@ Four outcomes, four treatments:
 
 ### 3.5 Persistence
 
-- One browser key registry; one storage adapter; per-key version and migration.
-- No `localStorage` in components or routes once the adapter exists.
-- Repositories own meaning (`working`, `library`, `apparatus`, `preferences`);
-  the adapter owns encoding.
-- Autosave is a subscriber to the document store, debounced, with visible
-  saving/saved/failed status.
+- One browser key registry in `src/state/storage.ts`; per-key version and
+  migration.
+- No `localStorage` outside `src/state/` once that module exists.
+- Autosave is driven by the workspace store, debounced, with visible
+  saving/saved/failed status. A tick of the run state never triggers it.
 - Storage denial is a first-class state, not a silent fallback.
 
 ---
@@ -249,8 +257,9 @@ Four outcomes, four treatments:
   before exceeding it. `Canvas.svelte` and `+page.svelte` are the current
   exceptions to shrink, not the precedent.
 - No barrel files that hide the dependency graph; import the concrete module.
-- Prefer explicit imports over globals and singletons. A singleton is justified
-  only for a true browser preference, and then it lives in the UI/platform edge.
+- Prefer explicit imports over globals. App-lifetime singletons are the
+  workspace and preferences stores in `src/state/`; no other module keeps
+  shared mutable state.
 - Comments explain **why**, not what the code says.
 
 ### 4.3 Svelte 5
@@ -298,7 +307,9 @@ Four outcomes, four treatments:
   bad path, bad storage row.
 - Every transformation that can lose an edit or a number has a test: assignment
   pruning, path mapping, undo context, share codec.
-- Architecture rules are tested (`tests/architecture.test.mjs`), because a rule
+- The single solver agrees with the `series.ts` and `line.ts` oracles on every
+  single-line preset, method, pressure and height.
+- Architecture rules are tested (`tests/boundaries.test.mjs`), because a rule
   that is not tested is a suggestion.
 - No UI tests, no geometry pixel tests, no crash tests. Those are visible in the
   browser; the screenshot check is the acceptance.
@@ -468,7 +479,10 @@ These are the mistakes the codebase has made; use them as review cues.
 | Anti-pattern | Why it hurts | Current example |
 | --- | --- | --- |
 | **The page as application layer** | Every feature touches one file; no tests | `+page.svelte` owns load/save/history/clock/share/view |
-| **Fake model objects for views** | Identity carries semantics; copies lose context | `branch.pathView` returns a synthetic `Scenario`; `WeakMap`s recover the tree |
+| **Fake model objects for views** | Identity carries semantics; copies lose context; a projection can be solved as if it were the lay | `branch.pathView` returns a synthetic `Scenario`; `WeakMap`s recover the tree; `tree.ts` `prepare()` |
+| **Addressing by position** | Every insert shifts every handle; each consumer repairs it with arithmetic | `Selection` by index; `applyPathEdit` hints; `join("/")` path keys |
+| **Several solve paths** | The same physics in several places drifts silently | `series.ts`, `tree.ts`, and `line.ts` in the rigs |
+| **A timer writing the document** | Undo, autosave and "edited" depend on tick timing | `advanceClock` |
 | **State by lifetime in one pile** | No authority; reload/undo/autosave drift | document + history + prefs + clock + view all in the page |
 | **A menu as a junk drawer** | Users cannot predict where a thing lives | scenario menu once held presets, saves, files, help |
 | **Two entry points, two consequences** | The same word does different things | practice chooser loads a lay, opens a page or attaches to the current lay |
@@ -479,7 +493,7 @@ These are the mistakes the codebase has made; use them as review cues.
 | **Instructions pointing elsewhere** | Dead end or broken line | Settings says «Piezas» for an adapter that lives on the coupling |
 | **Menu-only actions** | Inaccessible and undiscoverable | a destructive or primary action only in a context menu |
 | **Effect as business logic** | Re-entrancy, races, invisible dependencies | page effects mixing autosave, link load and restore |
-| **Module-level routing state** | Lost on reload; hidden coupling | `workspaceReturn` |
+| **Snapshot-and-restore across routes** | A copy that drifts from the live state | `workspaceReturn` (an app-lifetime store replaces it) |
 | **A component with 30+ props** | The boundary is wrong | `Canvas.svelte` |
 | **A new key or pattern per feature** | No registry, no migration, no review | ten browser keys in seven modules |
 
@@ -490,14 +504,14 @@ These are the mistakes the codebase has made; use them as review cues.
 Before writing code, answer these on the change itself (commit message, PR
 description or an issue):
 
-1. **Layer** — core, app, platform or ui? Which module owns it?
-2. **State** — document, session, view, preferences, runtime or derived? Who
-   owns it and what is its lifetime?
+1. **Tier** — engine, model, state or view? Which module owns it?
+2. **State** — document, history, session, run, view, preferences or derived?
+   Who owns it and what is its lifetime?
 3. **Document** — does it change the scenario document? If so: optional field
    with default, or version + migration?
 4. **Pattern** — which UI pattern from §5 (or `UX.md` §10.1) does it use? Is it
    a new pattern? If yes, write it here first.
-5. **Slice and availability** — which feature slice owns it? Can it be off?
+5. **Feature and availability** — which feature owns it? Can it be off?
    If yes: where is the composition switch, and what happens to a document that
    already uses it?
 6. **Truth** — is there one source of truth? Does it duplicate a value that
@@ -514,8 +528,9 @@ description or an issue):
 
 For code that ships:
 
-- [ ] Fits a layer and a state holder; no new upward dependency.
-- [ ] Belongs to one feature slice; shared code is justified by a second user.
+- [ ] Fits a tier and a state holder; no new upward dependency.
+- [ ] Parts are referenced by id; nothing solves a projection of the lay.
+- [ ] Belongs to one feature; shared code is justified by a second user.
 - [ ] One source of truth; no new hidden identity or duplicated state.
 - [ ] Parses untrusted input at the boundary.
 - [ ] Errors are one of the four outcomes; no silent failure.
@@ -536,11 +551,11 @@ For code that ships:
 | --- | --- |
 | `MODEL.md` | Laws, constants, units, sources, status |
 | `UX.md` | Screen layout, gestures, actions, visual behaviour |
-| `ARCHITECTURE.md` | Current state, target layers, state ownership, migration |
+| `ARCHITECTURE.md` | Current state, target tiers, element ids, solve pipeline, state ownership, migration |
 | `PATTERNS.md` (this) | Reusable patterns, rules, anti-patterns, checklists |
 | `AGENTS.md` | Non-negotiables for agents; pointers to the above |
 | `ROADMAP.md` | Product shape, milestones, decisions |
 
 If a pattern here becomes a product decision, record it in `ROADMAP.md` or
-`UX.md`, not only here. If a migration step changes the layers, update
+`UX.md`, not only here. If a migration step changes the tiers, update
 `ARCHITECTURE.md` in the same change.

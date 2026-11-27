@@ -6,6 +6,14 @@ The simulator opens on a working hose lay. Its central task is to change one phy
 
 This is a snapshot of the **2026-11-25 working tree** at commit `6750fb7` with local changes included. In fresh browser sessions at 390 × 844 and 1024 × 768, the walkthrough started and skipped the tour, inspected the initial workspace, opened the guided-practice picker, changed lift in the pool exercise, returned to the lay, revealed the diameter exercise without entering an estimate, returned to its editor and saved a named copy. The inventory below also includes controls and state transitions traced in the implementation. The usage patterns and consequences in the findings are hypotheses. Frequency, first-time task success and real-device touch behavior need user observation. The existing [phone walkthrough](PHONE-WALKTHROUGH.md) is a test script, not a record of participant results.
 
+> **Postscript (2026-11-26, second architecture pass).** This audit predates
+> `f495764`. The current header names the active scenario, **Cambiar escenario**
+> opens the picker and **Opciones del escenario** holds saved lays, links and
+> reset; the fitted reach reading is now "Alcance total" with the nearest
+> published test point. The task findings below — especially saved work still
+> living under Options — remain the evidence to test; this note only keeps the
+> navigation description from being read as current.
+
 ## Where users go
 
 | Entry in the current UI | Destination and scope |
