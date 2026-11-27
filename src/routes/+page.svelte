@@ -185,7 +185,6 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   // one undo step, then the selection it names.
   let fitSignal = $state(0);
   function runAction(action: Action, target: Target) {
-    if ((scenario.wye || scenario.discharges) && action.id === "pump.apply-required") return;
     const c = { scenario: lineScenario, target, requiredPsi: result.requiredPumpPressurePsi };
     if (action.blocked?.(c)) return;
     const out = action.run(c);

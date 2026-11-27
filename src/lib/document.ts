@@ -1,15 +1,38 @@
 import { branchesOf, migrate, parseScenario, ScenarioError, type Migration, type Scenario, type ScenarioBranch } from '../hydraulics/scenario.ts';
 
-export type Assignment = { path: string[]; role: 'attack' | 'confinement' | 'backup' };
+/** A nozzle's role in the NFA practice, by the nozzle's element id (document version 2). */
+export type Assignment = { nozzleId: string; role: 'attack' | 'confinement' | 'backup' };
 export const EXERCISE_LESSON_IDS = ['diameter', 'nozzle-capacity', 'second-discharge'] as const;
 export type ExerciseLessonId = typeof EXERCISE_LESSON_IDS[number];
 export type Exercise = { lessonId?: ExerciseLessonId; lengthM: number; widthM: number; involvedFraction: number; assignments: Assignment[] };
-export type AppDocument = { schema: 'simulador-hidraulico/document'; version: 1; scenario: Scenario; exercise?: Exercise };
+export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: Scenario; exercise?: Exercise };
 /** The document version this build writes and reads after migration. */
-export const DOCUMENT_VERSION = 1;
-/** Document migrations, keyed by the version each starts from (ARCHITECTURE.md §5.2). None yet. */
-const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {};
-export const wrapScenario = (scenario: Scenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: 1, scenario });
+export const DOCUMENT_VERSION = 2;
+/**
+ * Document migrations, keyed by the version each starts from (ARCHITECTURE.md §5.2).
+ *
+ * 1 → 2: an assignment names its nozzle by element id, not by the branch-id
+ * path to it. The scenario is parsed here only to learn those ids (they are
+ * deterministic, so the stored scenario gets the same ones), and written back
+ * with them. A path that names no terminal is kept as it was, so validation
+ * rejects it exactly as version 1 did.
+ */
+const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {
+  1: (raw) => {
+    const exercise = raw.exercise;
+    if (!exercise || typeof exercise !== 'object' || !Array.isArray((exercise as Record<string, unknown>).assignments)) return { ...raw, version: 2 };
+    const scenario = parseScenario(raw.scenario);
+    const byPath = new Map(terminals(scenario).map(t => [pathKey(t.path), t.nozzle.id!]));
+    const assignments = ((exercise as Record<string, unknown>).assignments as unknown[]).map((a) => {
+      if (!a || typeof a !== 'object' || !Array.isArray((a as Record<string, unknown>).path)) return a;
+      const { path, ...rest } = a as Record<string, unknown>;
+      const nozzleId = (path as unknown[]).every(id => typeof id === 'string') ? byPath.get(pathKey(path as string[])) : undefined;
+      return nozzleId === undefined ? a : { ...rest, nozzleId };
+    });
+    return { ...raw, version: 2, scenario, exercise: { ...exercise, assignments } };
+  },
+};
+export const wrapScenario = (scenario: Scenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: DOCUMENT_VERSION, scenario });
 export const pathKey = (path: readonly string[]) => JSON.stringify(path);
 export function terminals(scenario: Scenario) {
   const out: { path: string[]; name: string; nozzle: Scenario['nozzle'] }[] = [];
@@ -41,14 +64,13 @@ export function parseDocument(value: unknown): AppDocument {
   if (e.lessonId !== undefined && !EXERCISE_LESSON_IDS.includes(e.lessonId as ExerciseLessonId)) throw new ScenarioError('exercise.lessonId', 'Unknown exercise lesson');
   const lengthM = number('lengthM', 0.1, 1000), widthM = number('widthM', 0.1, 1000), involvedFraction = number('involvedFraction', 0, 1);
   if (!Array.isArray(e.assignments)) throw new ScenarioError('exercise.assignments', 'Expected array');
-  const valid = new Set(terminals(doc.scenario).map(t => pathKey(t.path))), seen = new Set<string>();
+  const valid = new Set(terminals(doc.scenario).map(t => t.nozzle.id!)), seen = new Set<string>();
   const assignments = e.assignments.map((value, i): Assignment => {
     const a = object(value, `exercise.assignments.${i}`);
-    if (!Array.isArray(a.path) || !a.path.every(id => typeof id === 'string') || !['attack', 'confinement', 'backup'].includes(String(a.role))) throw new ScenarioError(`exercise.assignments.${i}`, 'Invalid assignment');
-    const path = a.path as string[], key = pathKey(path);
-    if (!valid.has(key) || seen.has(key)) throw new ScenarioError(`exercise.assignments.${i}.path`, 'Missing, ineligible or duplicate terminal');
-    seen.add(key);
-    return { path: [...path], role: a.role as Assignment['role'] };
+    if (typeof a.nozzleId !== 'string' || !['attack', 'confinement', 'backup'].includes(String(a.role))) throw new ScenarioError(`exercise.assignments.${i}`, 'Invalid assignment');
+    if (!valid.has(a.nozzleId) || seen.has(a.nozzleId)) throw new ScenarioError(`exercise.assignments.${i}.nozzleId`, 'Missing, ineligible or duplicate terminal');
+    seen.add(a.nozzleId);
+    return { nozzleId: a.nozzleId, role: a.role as Assignment['role'] };
   });
   return { ...doc, exercise: { lengthM, widthM, involvedFraction, assignments, ...(e.lessonId === undefined ? {} : { lessonId: e.lessonId as ExerciseLessonId }) } };
 }
@@ -60,8 +82,8 @@ export function withScenario(doc: AppDocument, scenario: Scenario): AppDocument 
   if (!doc.exercise) return { ...doc, scenario };
   const before = terminals(doc.scenario), after = terminals(scenario);
   const assignments = doc.exercise.assignments.filter(a => {
-    const old = before.find(t => pathKey(t.path) === pathKey(a.path));
-    const next = after.find(t => pathKey(t.path) === pathKey(a.path));
+    const old = before.find(t => t.nozzle.id === a.nozzleId);
+    const next = after.find(t => t.nozzle.id === a.nozzleId);
     return old && next && old.nozzle.specId === next.nozzle.specId && old.nozzle.design === next.nozzle.design && old.nozzle.tipIn === next.nozzle.tipIn;
   });
   return { ...doc, scenario, exercise: assignments.length === doc.exercise.assignments.length ? doc.exercise : { ...doc.exercise, assignments } };

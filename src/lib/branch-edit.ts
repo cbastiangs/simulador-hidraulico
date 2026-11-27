@@ -2,21 +2,15 @@ import { WYE_DEVICES, type WyeDevice } from "$hydraulics/catalog.ts";
 import { HOSE_SIZES } from "$hydraulics/references.ts";
 import { branchesOf, couplingOf, type ScenarioDischarge, type Scenario, type ScenarioBranch, type ScenarioNozzle } from "$hydraulics/scenario.ts";
 import { attachNozzle } from "$lib/edit.ts";
+import {
+  isEmptyOutlet, leafPath, segmentAt, segmentEndElevation, shiftBranch, withBranches,
+  type BranchPath, type Junction, type ScenarioSegment,
+} from "../model/line.ts";
 
-/** A path is a list of stable branch IDs; the empty path is the shared feed. */
-export type BranchPath = string[];
-export type ScenarioSegment = Scenario | ScenarioBranch;
+// The line helpers live in src/model/line.ts (ARCHITECTURE.md step 3).
+export { isEmptyOutlet, leafPath, segmentAt, segmentEndElevation, shiftBranch, type BranchPath, type Junction, type ScenarioSegment };
 
-export function segmentAt(scenario: Scenario, path: readonly string[]): ScenarioSegment | undefined {
-  let segment: ScenarioSegment = scenario;
-  for (const id of path) {
-    const branches: ScenarioBranch[] = branchesOf(segment);
-    const branch: ScenarioBranch | undefined = branches.find((candidate) => candidate.id === id);
-    if (!branch) return undefined;
-    segment = branch;
-  }
-  return segment;
-}
+
 
 /** Changes one segment without replacing its ancestors or siblings. */
 export function editSegment(
@@ -33,13 +27,7 @@ export function editSegment(
   return visit(scenario, 0) as Scenario;
 }
 
-function withBranches(segment: ScenarioSegment, branches: ScenarioBranch[]): ScenarioSegment {
-  return "discharges" in segment && segment.discharges
-    ? { ...segment, discharges: branches as ScenarioDischarge[] }
-    : { ...segment, wye: { ...segment.wye!, branches } };
-}
 
-export const segmentEndElevation = (segment: ScenarioSegment) => segment.sections.at(-1)?.endElevationM ?? 0;
 
 /** Stored heights are always relative to the pump, including nested branches. */
 export function segmentStartElevation(scenario: Scenario, path: readonly string[]): number {
@@ -48,15 +36,6 @@ export function segmentStartElevation(scenario: Scenario, path: readonly string[
   return parent ? segmentEndElevation(parent) : 0;
 }
 
-/** Moving a junction carries all descendants, keeping every hose's own rise. */
-export function shiftBranch(branch: ScenarioBranch, deltaM: number): ScenarioBranch {
-  if (deltaM === 0) return branch;
-  return {
-    ...branch,
-    sections: branch.sections.map((section) => ({ ...section, endElevationM: section.endElevationM + deltaM })),
-    ...(branch.wye ? { wye: { ...branch.wye, branches: branch.wye.branches.map((child) => shiftBranch(child, deltaM)) } } : {}),
-  };
-}
 
 export type SegmentEntry = {
   path: BranchPath;
@@ -114,7 +93,6 @@ function newOutlet(scenario: Scenario, parent: ScenarioSegment, reservedIds: str
   return { id: `line-${number}`, name: `Línea ${number}`, open: false, sections: [], nozzle: { ...copyNozzle(parent.nozzle), design: "open-end", open: true } };
 }
 
-export const isEmptyOutlet = (segment: ScenarioSegment) => segment.sections.length === 0 && branchesOf(segment).length === 0;
 
 /** The device's other outlets, empty, after `first`. */
 function outletsAfter(scenario: Scenario, parent: ScenarioSegment, first: ScenarioBranch, device: WyeDevice): ScenarioBranch[] {
@@ -282,16 +260,6 @@ export function insertWyeAtJoint(line: Scenario, joint: number, device: WyeDevic
 // an ordinary one-line scenario, each wye sits at a joint of it, and the
 // other outlets are drawn as stubs. Edits made to that scenario map back here.
 
-/** One wye on the drawn path, at `joint` (counted along the path). */
-export type Junction = {
-  joint: number;
-  /** The segment that owns the wye. */
-  owner: BranchPath;
-  device: WyeDevice;
-  pump?: boolean;
-  /** `empty`: nothing connected (MODEL.md §2); never the drawn one. */
-  outlets: { id: string; path: BranchPath; name: string; open: boolean; active: boolean; empty: boolean }[];
-};
 
 export type PathView = {
   /** The path ending at a nozzle (one branch id per wye). */
@@ -324,19 +292,6 @@ export const drawnPathOf = (line: Scenario): BranchPath => drawnFrom.get(line)?.
 export const junctionsOf = (scenario: Scenario): Junction[] => junctionJoints.get(scenario) ?? [];
 export const junctionAt = (scenario: Scenario, joint: number) => junctionsOf(scenario).find((j) => j.joint === joint);
 
-/** Extends a path through wyes to a nozzle: the remembered branch where it exists, else the first open one, else the first. */
-export function leafPath(scenario: Scenario, path: readonly string[]): BranchPath {
-  const out: string[] = [];
-  let segment: ScenarioSegment = scenario;
-  for (let depth = 0; branchesOf(segment).length; depth++) {
-    const branches: ScenarioBranch[] = branchesOf(segment);
-    const lines = branches.filter((b) => !isEmptyOutlet(b));
-    const next: ScenarioBranch = lines.find((b) => b.id === path[depth]) ?? lines.find((b) => b.open) ?? lines[0] ?? branches.find(b => b.id === path[depth]) ?? branches[0];
-    out.push(next.id);
-    segment = next;
-  }
-  return out;
-}
 
 export function pathView(scenario: Scenario, wanted: readonly string[]): PathView {
   const path = leafPath(scenario, wanted);

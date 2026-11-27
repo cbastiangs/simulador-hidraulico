@@ -38,10 +38,10 @@
   function dimension(key: 'lengthM' | 'widthM', value: number) {
     if (e) onchange({ ...e, [key]: Math.min(1000, Math.max(0.1, value)) }, `exercise:${key}`);
   }
-  function assign(path: string[], role: Assignment['role'] | null) {
+  function assign(nozzleId: string, role: Assignment['role'] | null) {
     if (!e) return;
-    const assignments = e.assignments.filter(a => pathKey(a.path) !== pathKey(path));
-    if (role) assignments.push({ path, role });
+    const assignments = e.assignments.filter(a => a.nozzleId !== nozzleId);
+    if (role) assignments.push({ nozzleId, role });
     onchange({ ...e, assignments });
   }
   const floor = $derived(e ? exerciseFloor(e.lengthM, e.widthM) : { width: 280, height: 180 });
@@ -102,8 +102,8 @@
         <p class="note">Suma de pitones asignados para ataque, confinamiento y respaldo. Las salidas vacías y las puntas abiertas quedan fuera.</p>
         {#each readings.lines as line (pathKey(line.path))}
           <div class="assignment">
-            <label><input type="checkbox" checked={!!line.assigned} onchange={event => assign(line.path, event.currentTarget.checked ? 'attack' : null)} /><span>{line.name}<small>{line.status ? `${line.status} · ` : ''}{line.flowGpm === null ? 'Sin resultado disponible' : `${u.q(line.flowGpm)} ${u.flow} entregados`}</small></span></label>
-            {#if line.assigned}<select aria-label={`Función de ${line.name}`} value={line.assigned.role} onchange={event => assign(line.path, event.currentTarget.value as Assignment['role'])}><option value="attack">Ataque</option><option value="confinement">Confinamiento</option><option value="backup">Respaldo</option></select>{/if}
+            <label><input type="checkbox" checked={!!line.assigned} onchange={event => assign(line.nozzle.id!, event.currentTarget.checked ? 'attack' : null)} /><span>{line.name}<small>{line.status ? `${line.status} · ` : ''}{line.flowGpm === null ? 'Sin resultado disponible' : `${u.q(line.flowGpm)} ${u.flow} entregados`}</small></span></label>
+            {#if line.assigned}<select aria-label={`Función de ${line.name}`} value={line.assigned.role} onchange={event => assign(line.nozzle.id!, event.currentTarget.value as Assignment['role'])}><option value="attack">Ataque</option><option value="confinement">Confinamiento</option><option value="backup">Respaldo</option></select>{/if}
           </div>
         {:else}<p>No hay pitones elegibles. Añade una manguera y un pitón a la tendida.</p>{/each}
         {#if revealed}

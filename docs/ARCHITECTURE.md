@@ -604,6 +604,70 @@ fixtures. N4 becomes a blocked reason. The canvas emits intents.
 commands; every interaction on single, branched and multi-discharge lays
 matches at 390 and 1024 px.
 
+*Status 2026-11-27: baseline done.*
+
+- **Document version 2.** An exercise assignment names its nozzle
+  (`{ nozzleId, role }`). The `1 → 2` migration in `src/lib/document.ts`
+  maps each v1 path to that terminal's nozzle id (the ids are deterministic,
+  so the stored scenario gets the same ones) and leaves an unknown path as it
+  was, so validation still rejects it. Assignments now follow their nozzle:
+  adding a wye after an assigned line keeps the assignment, where v1 dropped
+  it. A v2 document with an exercise does not open in a build older than
+  this one (it says "version must be 1"); the service worker updates such
+  builds. Tests: every fixture migrates to the same nozzles and round-trips;
+  an unknown v1 path is still invalid. The v1 NFA link fixture opens in the
+  browser with its assignment and autosaves as v2.
+- **`src/model/line.ts`**: `lineTo(scenario, path)` → `LineView` (path,
+  nozzle id, segments with their hose ids, junctions, and the flattened line
+  for the single-line helpers) and `editLine(scenario, view, edited, anchor)`.
+  No `WeakMap`, no counts, no positional hint: a hose stays in the segment
+  that owns its id, a new hose joins its anchor's segment, and an edit that
+  would empty or interleave segments is refused. `anchorAt(view, index)`
+  turns an old hint into an anchor. The shared helpers (`segmentAt`,
+  `leafPath`, `shiftBranch`, …) moved here; `branch-edit.ts` re-exports them.
+  `tests/line.test.mjs` proves `lineTo`/`editLine` give exactly what
+  `pathView`/`applyPathEdit` give for insert, remove, split, merge, length,
+  height, size and nozzle at every position of every line of every branched
+  fixture, and for every wye move.
+- **N4.** The page's early return for "apply required pressure" on a
+  branched lay is gone. The action's own `blocked` already gives the reason
+  ("La presión ideal para varias salidas aún no se calcula") because a
+  branched line has no required pressure, and every surface shows it.
+
+*Remaining (for whoever picks it up), in this order:*
+
+1. **Switch the callers.** In `+page.svelte`, `view` comes from `lineTo`,
+   `others` from `lineTo` per leaf path, and `applyLine` calls
+   `editLine(scenario, view, next, anchor)`. Callers that pass a hint pass
+   an id: `runAction` already has the target's id (`selection.ts`), and
+   `pieces.place` should return the id of the hose it acted at instead of
+   `hint` (or `anchorAt(view, hint)` as a stopgap). Code that recovers
+   context from the line through `WeakMap`s (`junctionsOf`, `junctionAt`,
+   `treeOf`, `drawnPathOf` in `Canvas`, `Inspector`, `actions.ts`,
+   `pieces.ts`, `names.ts`) receives the `LineView` (or its `junctions`
+   and the tree) explicitly instead: a prop for components, an argument for
+   `ActionContext` and `pieces`. Then delete `pathView`, `applyPathEdit`,
+   `locate`, both `WeakMap`s, `treeOf`, `drawnPathOf`, `junctionsOf` and
+   `junctionAt`. Before deleting, point `tests/path-edit.test.mjs` at
+   `lineTo`/`editLine` and turn `tests/line.test.mjs` into a test of
+   `editLine` alone (its oracle disappears with `applyPathEdit`).
+   Acceptance: 390 and 1024 px, single line, `bifurcada` and
+   `segunda-descarga`: select, add, split, remove and merge hoses, drag a
+   wye's coupling, add and remove a wye, open and shut a gate.
+2. **The canvas emits intents.** `Canvas.svelte` stops importing
+   `$lib/edit.ts`; its toolbar and nozzle controls call a callback with
+   what was asked (an action id and target, or a value) and the page runs
+   it. Same acceptance.
+3. **Commands into `src/model/commands/`.** `edit.ts`, the logic of
+   `pieces.ts` and of `actions.ts` (applicability, `blocked`, `run`) move;
+   labels and Spanish reasons go to `src/lib/format/`, keyed by a closed
+   `Reason` union. Two dependencies must move first: `edit.ts` uses
+   `runsOf`/`tautRunM` from `lib/geometry/world.ts` (pure line geometry:
+   move them to `src/model/line.ts`), and `actions.ts` formats with the
+   `u` units singleton (labels only: they go to `lib/format`). Then
+   `actions` can get a node test for its blocked reasons, N4's included.
+
+
 **Step 4 · Workspace store and run state (≈3–4 days, medium).**
 `state/workspace.svelte.ts` takes the document, history, session (including
 the practice guesses) and run state. The tank's draining moves to run state.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { parseDocument, pathKey, terminals } from "../src/lib/document.ts";
+import { parseDocument, pathKey, terminals, withScenario } from "../src/lib/document.ts";
 import * as branch from "../src/lib/branch-edit.ts";
 import * as edit from "../src/lib/edit.ts";
 import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/lib/selection.ts";
@@ -171,7 +171,8 @@ test("a slash inside a branch id remains a distinct line key", () => {
     },
   });
   assert.deepEqual(terminals(document.scenario).map((terminal) => pathKey(terminal.path)), [pathKey(["line/1"]), pathKey(["line-2"])]);
-  assert.equal(document.exercise.assignments[0].path[0], "line/1");
+  // Version 1 named the line by path; version 2 names its nozzle.
+  assert.equal(document.exercise.assignments[0].nozzleId, terminals(document.scenario)[0].nozzle.id);
 });
 
 test("a branch id containing '/' never collides with a deeper line", async () => {
@@ -189,4 +190,34 @@ test("a branch id containing '/' never collides with a deeper line", async () =>
   assert.ok(lines.some((p) => p.join() === ["a", "b"].join()) && lines.some((p) => p.join() === "a/b"));
   assert.equal(new Set(lines.map(pathKey)).size, lines.length, "every line has its own key");
   assert.notEqual(leafColor(scenario, ["a", "b"]), leafColor(scenario, ["a/b"]));
+});
+
+test("v1 → v2: every fixture's assignments move to the same nozzles, and v2 round-trips", () => {
+  let moved = 0;
+  for (const { name, raw } of fixtures) {
+    if (!raw.exercise?.assignments?.length) continue;
+    const document = parseDocument(raw);
+    assert.equal(document.version, 2, name);
+    const byPath = new Map(terminals(document.scenario).map((t) => [pathKey(t.path), t.nozzle.id]));
+    assert.deepEqual(document.exercise.assignments,
+      raw.exercise.assignments.map(({ path, role }) => ({ nozzleId: byPath.get(pathKey(path)), role })), name);
+    assert.deepEqual(parseDocument(JSON.parse(JSON.stringify(document))), document, `${name}: v2 round trip`);
+    moved += raw.exercise.assignments.length;
+  }
+  assert.ok(moved > 0, "no fixture has assignments");
+});
+
+test("a v1 assignment to a line that does not exist is still invalid", () => {
+  const raw = structuredClone(fixtures.find((f) => f.raw.exercise?.assignments?.length).raw);
+  raw.exercise.assignments[0].path = ["no-such-line"];
+  assert.throws(() => parseDocument(raw), (e) => e instanceof ScenarioError && e.path.startsWith("exercise.assignments.0"));
+});
+
+test("an assignment follows its nozzle when a wye is added after it", () => {
+  const raw = fixtures.find((f) => f.raw.exercise?.assignments?.length && !(f.raw.scenario.wye || f.raw.scenario.discharges));
+  if (!raw) return;
+  const document = parseDocument(raw.raw);
+  const scenario = withElementIds(branch.addWye(document.scenario, []));
+  const next = withScenario(document, scenario);
+  assert.deepEqual(next.exercise.assignments, document.exercise.assignments);
 });
