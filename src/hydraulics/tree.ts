@@ -1,18 +1,22 @@
 import { solvePump } from "./pump.ts";
-import { unavailablePumpResult, branchesOf, fittingsOf, missingAdapters, parseScenario, resolveNozzles, type Scenario, type ScenarioBranch, type ScenarioDischarge } from "./scenario.ts";
 import { emptySupplyResult } from "./tank.ts";
-import { METHODS, type MethodId, type FittingKind } from "./references.ts";
+import type { FittingKind } from "./references.ts";
 import { frictionLossPsi } from "./line.ts";
-import type { SeriesResult, Fitting } from "./series.ts";
+import type { SeriesResult } from "./series.ts";
 import type { Term } from "./laws.ts";
 import { metersToFeet } from "./units.ts";
 import { pressureBalanced, PRESSURE_TOLERANCE_PSI, type BalanceIssue } from "./balance.ts";
+import type { Network, NetworkSegment } from "./network.ts";
 
 export type TreeIssue = BalanceIssue & {
   segmentId: string | null;
 };
 export type TreeSegmentResult = {
   id: string | null;
+  /** The document ids of this segment's parts (ARCHITECTURE.md §5.2). */
+  sectionIds: string[];
+  nozzleId: string;
+  wyeId?: string;
   flowGpm: number;
   result: SeriesResult;
   branches: TreeSegmentResult[];
@@ -28,20 +32,7 @@ export type ScenarioTreeResult = {
   issues: TreeIssue[];
 };
 
-type Segment = Scenario | ScenarioBranch;
-type Prepared = {
-  segment: Segment;
-  id: string | null;
-  start: number;
-  end: number;
-  highest: number;
-  resistance: number;
-  fittings: Fitting[];
-  fixed: number;
-  step: number;
-  disconnected: boolean;
-  children: Prepared[];
-};
+type Prepared = NetworkSegment;
 type Evaluation = {
   q: number;
   derivative: number;
@@ -49,32 +40,39 @@ type Evaluation = {
   childHead: number;
   isolated: boolean;
   dry: boolean;
+  /** Disconnected by a missing adapter: the joints up to this one still read static pressure. */
+  staticTo?: number;
   children: Evaluation[];
   issue?: TreeIssue;
 };
 
+/** No supported operating point: do not expose a guessed discharge or delivery. */
+export function unavailablePumpResult(result: SeriesResult): SeriesResult {
+  return { ...result, state: "unbalanced", flowGpm: 0, nozzlePressurePsi: null,
+    nodes: result.nodes.map(n => ({ ...n, pressurePsi: null })), terms: [],
+    frictionLossPsi: 0, fittingLossPsi: 0, elevationPressurePsi: 0,
+    issues: [] };
+}
+
 /**
- * One source, diverging trees only (MODEL §2). Solve each junction's head:
- * H_in = H_junction + r_common (ΣQ_child(H_junction))² + AL(ΣQ_child).
- * Leaves have an analytical quadratic solution. Safeguarded Newton steps
- * accelerate the bounded search; the final energy residual is checked,
- * including discontinuous training allowances and dry-hose boundaries.
+ * The one solver (ARCHITECTURE.md §5.3): a compiled network, its supply
+ * included. An empty tank delivers nothing; a pump finds its operating point
+ * over the fixed-pressure solve below; otherwise the source is a set pressure.
  */
-export function solveScenarioTree(input: Scenario, methodId: MethodId = input.methodId): ScenarioTreeResult {
-  if (!input.source.hydrant && !input.source.pool && input.source.tank?.remainingGal === 0) {
-    const r = solveScenarioTree({ ...input, source: { ...input.source, tank: undefined, pump: undefined, pressurePsi: 0 } }, methodId);
+export function solveNetwork(network: Network): ScenarioTreeResult {
+  const { source } = network;
+  if (!source.hydrant && !source.pool && source.tank?.remainingGal === 0) {
+    const r = solveFixed(network, 0);
     const empty = (n: TreeSegmentResult): TreeSegmentResult => ({ ...n, flowGpm: 0,
       result: emptySupplyResult(n.result), inletPressurePsi: null, outletPressurePsi: null,
       wyeLossPsi: 0, isolated: true, branches: n.branches.map(empty) });
     return { root: empty(r.root), totalFlowGpm: 0, balanced: true, issues: [] };
   }
-  if (input.source.pump) {
-    const fixed = (pressurePsi: number) => solveScenarioTree({ ...input,
-      source: { ...input.source, tank: undefined, hydrant: undefined, pool: undefined, pump: undefined, pressurePsi } }, methodId);
-    const pump = solvePump(input.source.pump, input.source.pressurePsi, p => {
-      const r = fixed(p); return { flowGpm: r.totalFlowGpm, balanced: r.balanced, issue: r.issues[0] };
-    }, input.source.hydrant ?? input.source.pool);
-    const r = fixed(pump.pressurePsi ?? 0);
+  if (source.pump) {
+    const pump = solvePump(source.pump, source.pressurePsi, p => {
+      const r = solveFixed(network, p); return { flowGpm: r.totalFlowGpm, balanced: r.balanced, issue: r.issues[0] };
+    }, source.hydrant ?? source.pool);
+    const r = solveFixed(network, pump.pressurePsi ?? 0);
     function annotate(node: TreeSegmentResult): TreeSegmentResult {
       return { ...node, result: { ...(pump.pressurePsi === null ? unavailablePumpResult(node.result) : node.result), pump },
         ...(pump.pressurePsi === null ? { flowGpm: 0, inletPressurePsi: null, outletPressurePsi: null } : {}),
@@ -82,10 +80,18 @@ export function solveScenarioTree(input: Scenario, methodId: MethodId = input.me
     }
     return { ...r, totalFlowGpm: pump.flowGpm === null ? 0 : r.totalFlowGpm, root: annotate(r.root), balanced: r.balanced && pump.pressurePsi !== null };
   }
+  return solveFixed(network, source.pressurePsi);
+}
 
-  const scenario = resolveNozzles(parseScenario(input));
-  const method = METHODS[methodId];
-  if (!method) throw new RangeError("Unknown hydraulic method");
+/**
+ * One source at a set pressure, diverging trees only (MODEL §2). Solve each
+ * junction's head: H_in = H_junction + r_common (ΣQ_child(H_junction))² + AL(ΣQ_child).
+ * Leaves have an analytical quadratic solution. Safeguarded Newton steps
+ * accelerate the bounded search; the final energy residual is checked,
+ * including discontinuous training allowances and dry-hose boundaries.
+ */
+function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
+  const { method, root } = network;
   const k = method.psiPerMeterOfHeight;
   const threshold = method.fittingStep?.aboveGpm ?? Infinity;
   const fittingLoss = (kind: FittingKind | "wye", q: number) => {
@@ -93,56 +99,34 @@ export function solveScenarioTree(input: Scenario, methodId: MethodId = input.me
     const fixed = kind === "wye" ? method.wyeLossPsi : method.fittingLossPsi?.[kind];
     return fixed != null ? fixed : q > threshold ? method.fittingStep?.lossPsi ?? 0 : 0;
   };
-  function prepare(segment: Segment, start: number, id: string | null): Prepared {
-    const projected: Scenario = {
-      ...scenario, ...segment,
-      source: id === null ? scenario.source : { kind: "fixed-pressure", pressurePsi: 0,
-        ...("outletSizeIn" in segment ? { outletSizeIn: (segment as ScenarioDischarge).outletSizeIn, fittings: (segment as ScenarioDischarge).fittings } : {}) },
-      discharges: undefined,
-      wye: segment.wye,
-    };
-    const fittings = id === null && scenario.discharges ? [] : fittingsOf(projected);
-    const kinds: (FittingKind | "wye")[] = [...fittings.map((f) => f.kind), ...(segment.wye ? ["wye" as const] : [])];
-    const fixed = kinds.reduce((sum, kind) => sum + (kind === "wye" ? method.wyeLossPsi ?? 0 : method.fittingLossPsi?.[kind] ?? 0), 0);
-    const step = kinds.reduce((sum, kind) => sum + ((kind === "wye" ? method.wyeLossPsi : method.fittingLossPsi?.[kind]) == null ? method.fittingStep?.lossPsi ?? 0 : 0), 0);
-    // An empty wye outlet has no hose: it sits at the junction's height.
-    const end = segment.sections.at(-1)?.endElevationM ?? start;
-    return {
-      segment, id, start, end,
-      highest: Math.max(start, ...segment.sections.map((s) => s.endElevationM)),
-      resistance: segment.sections.reduce((sum, s) => sum + frictionLossPsi(s, 1), 0),
-      fittings, fixed, step,
-      disconnected: ("open" in segment && !segment.open) || missingAdapters(projected).length > 0,
-      children: branchesOf(segment).map((child) => prepare(child, end, child.id)),
-    };
-  }
-  const root = prepare(scenario, 0, null);
   const allowance = (node: Prepared, q: number) => q > 0 ? node.fixed + (q > threshold ? node.step : 0) : 0;
   function minimumPressure(node: Prepared, head: number, q: number): number {
     let h = head;
     let minimum = h - k * node.start;
-    for (let i = 0; i < node.segment.sections.length; i++) {
+    for (let i = 0; i < node.sections.length; i++) {
       for (const f of node.fittings.filter((f) => f.joint === i)) h -= fittingLoss(f.kind, q);
-      minimum = Math.min(minimum, h - k * (node.segment.sections[i - 1]?.endElevationM ?? node.start));
-      const section = node.segment.sections[i];
+      minimum = Math.min(minimum, h - k * (node.sections[i - 1]?.endElevationM ?? node.start));
+      const section = node.sections[i];
       h -= frictionLossPsi(section, q);
       minimum = Math.min(minimum, h - k * section.endElevationM);
     }
-    for (const f of node.fittings.filter((f) => f.joint === node.segment.sections.length)) h -= fittingLoss(f.kind, q);
+    for (const f of node.fittings.filter((f) => f.joint === node.sections.length)) h -= fittingLoss(f.kind, q);
     return Math.min(minimum, h - k * node.end);
   }
   function stopped(node: Prepared, head: number, isolated: boolean, dry: boolean, issue?: TreeIssue): Evaluation {
     return {
       q: 0, derivative: 0, head, childHead: head, isolated, dry, issue,
-      children: node.children.map((child) => stopped(child, head, isolated || child.disconnected, dry)),
+      children: node.children.map((child) => stopped(child, head, isolated || child.shut || child.missingAt !== null, dry)),
     };
   }
   function evaluate(node: Prepared, head: number): Evaluation {
-    if (node.disconnected) return stopped(node, head, true, false);
+    if (node.shut) return stopped(node, head, true, false);
+    // A missing adapter disconnects the line there; upstream of it the water stands still.
+    if (node.missingAt !== null) return { ...stopped(node, head, true, false), staticTo: node.missingAt };
     if (head <= k * node.highest) return stopped(node, head, false, true);
     if (!node.children.length) {
-      if (!node.segment.nozzle.open) return stopped(node, head, false, false);
-      const nozzle = node.segment.nozzle;
+      if (!node.nozzle.open) return stopped(node, head, false, false);
+      const nozzle = node.nozzle;
       const resistance = node.resistance + nozzle.ratedPressurePsi / nozzle.ratedFlowGpm ** 2;
       const available = head - k * node.end;
       let q = Math.sqrt(Math.max(0, available - node.fixed) / resistance);
@@ -197,7 +181,7 @@ export function solveScenarioTree(input: Scenario, methodId: MethodId = input.me
         segmentId: node.id, residualPsi: solved.residual,
         ...(node.step && lowQ <= threshold && highQ > threshold ? { step: {
           aboveGpm: threshold, lossPsi: node.step,
-          device: node.segment.wye && !node.fittings.length ? node.segment.wye.device ?? "wye" : undefined,
+          device: node.wye && !node.fittings.length ? node.wye.device : undefined,
         } } : {}),
       } } : {}),
     };
@@ -209,19 +193,22 @@ export function solveScenarioTree(input: Scenario, methodId: MethodId = input.me
     const localElevation = k * (node.end - node.start);
     let head = e.head;
     const unavailable = e.isolated || e.dry || (q === 0 && !!e.issue);
-    const nodes = [{ elevationM: node.start, pressurePsi: e.isolated ? null : head - k * node.start }];
+    // Static readings up to a missing adapter, as long as the water reaches the line's highest point.
+    const standing = e.staticTo !== undefined && e.head - k * node.highest > 0;
+    const readable = (joint: number) => e.staticTo !== undefined ? standing && joint <= e.staticTo : !unavailable;
+    const nodes = [{ elevationM: node.start, pressurePsi: e.isolated && e.staticTo === undefined ? null : head - k * node.start }];
     const terms: Term[] = [];
-    for (let i = 0; i < node.segment.sections.length; i++) {
+    for (let i = 0; i < node.sections.length; i++) {
       for (const fitting of node.fittings.filter((f) => f.joint === i)) head -= fittingLoss(fitting.kind, q);
-      const s = node.segment.sections[i];
+      const s = node.sections[i];
       const friction = frictionLossPsi(s, q);
       head -= friction;
-      nodes.push({ elevationM: s.endElevationM, pressurePsi: unavailable ? null : head - k * s.endElevationM });
+      nodes.push({ elevationM: s.endElevationM, pressurePsi: readable(i + 1) ? head - k * s.endElevationM : null });
       terms.push({ lawId: "hose.friction", sectionIndex: i,
         inputs: { frictionCoefficient: s.frictionCoefficient, flowGpm: q, lengthFt: metersToFeet(s.lengthM) }, valuePsi: friction });
     }
     terms.push({ lawId: "elevation", inputs: { psiPerMeter: k, heightM: node.end - node.start }, valuePsi: localElevation });
-    const appliances = [...node.fittings, ...(node.segment.wye ? [{ joint: node.segment.sections.length, kind: "wye" as const }] : [])];
+    const appliances = [...node.fittings, ...(node.wye ? [{ joint: node.sections.length, kind: "wye" as const }] : [])];
     if (q > 0) for (const { joint, kind } of appliances) {
       const fixed = kind === "wye" ? method.wyeLossPsi : method.fittingLossPsi?.[kind];
       terms.push(fixed != null
@@ -229,25 +216,31 @@ export function solveScenarioTree(input: Scenario, methodId: MethodId = input.me
         : { lawId: "appliance.step", joint, kind, inputs: { aboveGpm: threshold, stepPsi: method.fittingStep?.lossPsi ?? 0, flowGpm: q }, valuePsi: fittingLoss(kind, q) });
     }
     if (q > 0 && !node.children.length) terms.push({ lawId: "nozzle.fixed-orifice", inputs: {
-      ratedPressurePsi: node.segment.nozzle.ratedPressurePsi, ratedFlowGpm: node.segment.nozzle.ratedFlowGpm, flowGpm: q,
-    }, valuePsi: node.segment.nozzle.ratedPressurePsi * (q / node.segment.nozzle.ratedFlowGpm) ** 2 });
+      ratedPressurePsi: node.nozzle.ratedPressurePsi, ratedFlowGpm: node.nozzle.ratedFlowGpm, flowGpm: q,
+    }, valuePsi: node.nozzle.ratedPressurePsi * (q / node.nozzle.ratedFlowGpm) ** 2 });
     const outlet = unavailable ? null : e.head - node.resistance * q * q - allowance(node, q) - k * node.end;
+    // The step allowance's gap on a single line (series.ts): no balanced flow, by how much.
+    const gap = node.id === null && !node.children.length && q > 0 && e.issue?.code === "allowance-gap" && e.issue.step && e.issue.residualPsi > 0
+      ? { stepGpm: e.issue.step.aboveGpm, sparePsi: e.issue.residualPsi, stepPsi: e.issue.step.lossPsi,
+        lowPsi: e.head - e.issue.residualPsi, highPsi: e.head - e.issue.residualPsi + e.issue.step.lossPsi }
+      : null;
     const result: SeriesResult = {
       state: e.isolated ? "isolated" : e.dry ? "no-pressure" : q > 0 ? "flowing" : e.issue ? "unbalanced" : "nozzle-closed",
       issues: e.issue ? [e.issue] : [], flowGpm: q, nodes,
       nozzlePressurePsi: outlet,
       frictionLossPsi: node.resistance * q * q, fittingLossPsi: allowance(node, q), elevationPressurePsi: localElevation,
-      requiredPumpPressurePsi: node.children.length ? null : node.segment.nozzle.ratedPressurePsi
-        + node.resistance * node.segment.nozzle.ratedFlowGpm ** 2 + localElevation + allowance(node, node.segment.nozzle.ratedFlowGpm),
-      unsatisfied: null, terms,
+      requiredPumpPressurePsi: node.children.length ? null : node.nozzle.ratedPressurePsi
+        + node.resistance * node.nozzle.ratedFlowGpm ** 2 + localElevation + allowance(node, node.nozzle.ratedFlowGpm),
+      unsatisfied: gap, terms,
     };
-    return { id: node.id, flowGpm: q, result, isolated: e.isolated,
-      inletPressurePsi: e.isolated ? null : e.head - k * node.start,
-      outletPressurePsi: outlet, wyeLossPsi: node.segment.wye ? fittingLoss("wye", q) : 0,
+    return { id: node.id, sectionIds: node.sectionIds, nozzleId: node.nozzleId, ...(node.wyeId ? { wyeId: node.wyeId } : {}),
+      flowGpm: q, result, isolated: e.isolated,
+      inletPressurePsi: e.isolated && e.staticTo === undefined ? null : e.head - k * node.start,
+      outletPressurePsi: outlet, wyeLossPsi: node.wye ? fittingLoss("wye", q) : 0,
       branches: node.children.map((child, i) => report(child, e.children[i])),
     };
   }
-  const result = report(root, evaluate(root, scenario.source.pressurePsi));
+  const result = report(root, evaluate(root, pressurePsi));
   return { totalFlowGpm: result.flowGpm, root: result, balanced: issues.length === 0, issues };
 }
 

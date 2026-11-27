@@ -3,7 +3,7 @@ import { HOSE_SIZES } from "$hydraulics/references.ts";
 import { joints, type Scenario } from "$hydraulics/scenario.ts";
 import * as branch from "$lib/branch-edit.ts";
 import * as edit from "$lib/edit.ts";
-import type { Selection } from "$lib/selection.ts";
+import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
 
 /**
  * The "Piezas" strip (UX.md §2 "Pieces"): pick a piece, then tap one of the
@@ -166,16 +166,17 @@ function couplingRemoval(line: Scenario, j: number): SpotChoice | null {
  */
 export function removalFor(selection: Selection, line: Scenario): SpotChoice | { spot: null; label: string; blocked: string } {
   const n = line.sections.length;
+  const hose = selection.kind === "section" ? sectionIndex(line, selection.id) : -1;
+  const joint = selection.kind === "joint" ? jointIndex(line, selection.id) : null;
   const spot: Spot | null =
-    selection.kind === "section" ? { kind: "section", index: selection.index }
-    : selection.kind === "joint" ? { kind: "joint", index: selection.index }
-    : selection.kind === "nozzle" ? { kind: "joint", index: n }
+    selection.kind === "section" && hose >= 0 ? { kind: "section", index: hose }
+    : selection.kind === "joint" && joint !== null ? { kind: "joint", index: joint }
+    : selection.kind === "nozzle" && line.nozzle.id === selection.id ? { kind: "joint", index: n }
     : null;
   const key = JSON.stringify(spot);
   const choice = spot && (spotsFor("eraser", line).find((c) => JSON.stringify(c.spot) === key) ?? (spot.kind === "joint" ? couplingRemoval(line, spot.index) : null));
   if (choice) return choice;
   if (selection.kind === "nozzle") return { spot: null, label: "Quitar", blocked: "Es la punta de la manguera: no hay pitón que quitar" };
-  if (selection.kind === "joint" && selection.index === 0) return { spot: null, label: "Quitar", blocked: "La salida de la bomba no se quita: quita el tramo" };
   if (selection.kind === "joint") return { spot: null, label: "Quitar", blocked: "Este acople no se puede quitar" };
   return { spot: null, label: "Quitar", blocked: "La bomba no se quita" };
 }
@@ -195,7 +196,9 @@ export function place(piece: PieceId, spot: Spot, line: Scenario): Placed {
     const j = spot.index;
     // At a wye the hose goes before it, into the run that ends there.
     const hint = branch.junctionAt(line, j) && !branch.junctionAt(line, j)?.pump ? j - 1 : j;
-    return { scenario: sized(edit.insertSection(line, j), j, hose), hint, select: { kind: "section", index: j } };
+    const next = sized(edit.insertSection(line, j), j, hose);
+    const neighbor = line.sections[Math.min(j, line.sections.length - 1)] ?? line.sections.at(-1);
+    return { scenario: next, hint, select: neighbor?.id === undefined ? undefined : { kind: "section", id: neighbor.id } };
   }
   if (hose && spot.kind === "outlet") {
     const connected = branch.connectOutlet(branch.treeOf(line), spot.path);
@@ -203,18 +206,24 @@ export function place(piece: PieceId, spot: Spot, line: Scenario): Placed {
       const size = HOSE_SIZES.find((h) => h.id === hose)!;
       return { ...s, sections: s.sections.map((x) => ({ ...x, hoseSizeId: size.id, diameterIn: size.nominalDiameterIn, frictionCoefficient: size.frictionCoefficient })) };
     });
-    return { tree: { tree, path: spot.path }, select: { kind: "section", index: spot.joint } };
+    const segment = branch.segmentAt(tree, spot.path);
+    return { tree: { tree, path: spot.path }, select: segment?.nozzle.id === undefined ? undefined : { kind: "nozzle", id: segment.nozzle.id } };
   }
   if (device && spot.kind === "joint") {
-    return { tree: branch.insertWyeAtJoint(line, spot.index, device), select: { kind: "joint", index: spot.index } };
+    const upstream = line.sections[spot.index - 1];
+    return { tree: branch.insertWyeAtJoint(line, spot.index, device), select: upstream?.id === undefined ? undefined : { kind: "joint", id: upstream.id } };
   }
   if ((piece === "fog" || piece === "smooth-bore") && spot.kind === "joint") {
-    return { scenario: edit.setNozzleSpec(line, edit.defaultNozzleId(line.sections, piece)), select: { kind: "nozzle" } };
+    return { scenario: edit.setNozzleSpec(line, edit.defaultNozzleId(line.sections, piece)), select: line.nozzle.id === undefined ? undefined : { kind: "nozzle", id: line.nozzle.id } };
   }
   if (piece !== "eraser") return {};
   if (spot.kind === "section") {
     const { start, end } = runOf(line, spot.index);
-    if (end - start > 1) return { scenario: edit.removeSection(line, spot.index), hint: spot.index, select: null };
+    if (end - start > 1) {
+      const next = edit.removeSection(line, spot.index);
+      const neighbor = line.sections[spot.index - 1] ?? line.sections[spot.index + 1];
+      return { scenario: next, hint: spot.index, select: neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id } };
+    }
     const jn = branch.junctionAt(line, start)!;
     const tree = branch.disconnectOutlet(branch.treeOf(line), jn.outlets.find((o) => o.active)!.path);
     return { tree: { tree, path: jn.owner }, select: null };
@@ -230,6 +239,9 @@ export function place(piece: PieceId, spot: Spot, line: Scenario): Placed {
   }
   if (spot.index === n) return { scenario: edit.removeNozzle(line), select: null };
   const placed = joints(line)[spot.index].placed;
-  if (placed.length === 0) return { scenario: edit.mergeAtJoint(line, spot.index), hint: spot.index, select: { kind: "section", index: spot.index - 1 } };
+  if (placed.length === 0) {
+    const neighbor = line.sections[spot.index - 1];
+    return { scenario: edit.mergeAtJoint(line, spot.index), hint: spot.index, select: neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id } };
+  }
   return { scenario: placed.reduce((s, kind) => edit.toggleFitting(s, spot.index, kind), line), select: null };
 }

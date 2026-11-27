@@ -1,4 +1,4 @@
-import { ScenarioError } from "$hydraulics/scenario.ts";
+import { NewerVersionError, ScenarioError } from "$hydraulics/scenario.ts";
 import { parseDocument, portableDocument, type AppDocument } from "$lib/document.ts";
 
 /**
@@ -16,6 +16,15 @@ import { parseDocument, portableDocument, type AppDocument } from "$lib/document
 
 export const toText = (scenario: AppDocument) => JSON.stringify(portableDocument(scenario), null, 2);
 
+/** A document's JSON may not exceed this many UTF-8 bytes, by link, paste or file. */
+export const MAX_DOCUMENT_BYTES = 1_000_000;
+/** Raw pasted text may be padded with whitespace or wrapped JSON, so allow a little more. */
+export const MAX_TEXT_CHARS = 2_000_000;
+/** Base64url expands bytes by 4/3; leave room for a fragment prefix. */
+export const MAX_FRAGMENT_CHARS = 1_500_000;
+
+const tooLarge = () => new ShareError("El escenario supera el tamaño máximo de 1 MB.");
+
 const toBase64Url = (bytes: Uint8Array) => {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
@@ -26,16 +35,35 @@ const fromBase64Url = (text: string) => {
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 };
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
-  const out = new Blob([bytes as BlobPart]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(out).arrayBuffer());
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, maxBytes = MAX_DOCUMENT_BYTES) {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }
 
 /** The fragment that rebuilds this scenario, without the "#". */
 export async function fragmentOf(scenario: AppDocument): Promise<string> {
   const json = new TextEncoder().encode(JSON.stringify(portableDocument(scenario)));
+  if (json.byteLength > MAX_DOCUMENT_BYTES) throw tooLarge();
   if (typeof CompressionStream === "undefined") return `j=${toBase64Url(json)}`;
-  return `e=${toBase64Url(await pipe(json, new CompressionStream("deflate-raw")))}`;
+  return `e=${toBase64Url(await pipe(json, new CompressionStream("deflate-raw"), MAX_DOCUMENT_BYTES * 2))}`;
 }
 
 export async function linkOf(scenario: AppDocument, base: string): Promise<string> {
@@ -47,11 +75,14 @@ export class ShareError extends Error {}
 
 /** The scenario in a link's fragment ("#e=…", "#j=…"), or null when the fragment carries none. */
 export async function fromFragment(fragment: string): Promise<AppDocument | null> {
+  if (fragment.length > MAX_FRAGMENT_CHARS + 16) throw tooLarge();
   const m = /(?:^#?|&)([ej])=([A-Za-z0-9_-]+)/.exec(fragment);
   if (!m) return null;
+  if (m[2].length > MAX_FRAGMENT_CHARS) throw tooLarge();
   let json: string;
   try {
     const bytes = fromBase64Url(m[2]);
+    if (m[1] === "j" && bytes.byteLength > MAX_DOCUMENT_BYTES) throw tooLarge();
     if (m[1] === "e" && typeof DecompressionStream === "undefined") throw new ShareError("Este navegador no puede abrir enlaces comprimidos.");
     json = new TextDecoder().decode(m[1] === "e" ? await pipe(bytes, new DecompressionStream("deflate-raw")) : bytes);
   } catch (error) {
@@ -62,6 +93,7 @@ export async function fromFragment(fragment: string): Promise<AppDocument | null
 }
 
 function fromJson(json: string): AppDocument {
+  if (json.length > MAX_TEXT_CHARS || new TextEncoder().encode(json).byteLength > MAX_DOCUMENT_BYTES) throw tooLarge();
   let value: unknown;
   try {
     value = JSON.parse(json);
@@ -72,6 +104,9 @@ function fromJson(json: string): AppDocument {
     return parseDocument(value);
   } catch (error) {
     // The parser's wording is the engine's (English); the person gets the field it stopped at.
+    if (error instanceof NewerVersionError) {
+      throw new ShareError("Este escenario se hizo con una versión más nueva del simulador: actualiza la página para abrirlo.");
+    }
     if (error instanceof ScenarioError) {
       throw new ShareError(error.path === "schema" ? "No es un escenario del simulador." : `El escenario no es válido: revisa «${error.path}».`);
     }
@@ -83,6 +118,7 @@ function fromJson(json: string): AppDocument {
 export async function fromText(text: string): Promise<AppDocument> {
   const t = text.trim();
   if (!t) throw new ShareError("No hay nada que pegar.");
+  if (t.length > MAX_TEXT_CHARS) throw tooLarge();
   if (t.startsWith("{")) return fromJson(t);
   const hash = t.indexOf("#");
   const scenario = hash >= 0 ? await fromFragment(t.slice(hash)) : null;

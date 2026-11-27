@@ -1,4 +1,4 @@
-import type { ScenarioNozzle } from "./scenario.ts";
+import { DEFAULT_AIM_DEG, type ScenarioNozzle } from "./scenario.ts";
 import { STANDARD_GRAVITY } from "./units.ts";
 import { nozzleExitVelocityMps } from "./velocity.ts";
 
@@ -25,9 +25,6 @@ import { nozzleExitVelocityMps } from "./velocity.ts";
  * A fog pattern shortens either by up to 70 % at the widest setting
  * (illustrative; no data).
  */
-
-/** Legacy drawing angle for scenarios without an explicit aim. */
-export const DEFAULT_AIM_DEG = 32;
 
 /** Published rows grouped by the ring setting or exposed tip. Distances are in metres. */
 type TestPoint = readonly [pressurePsi: number, flowGpm: number, effectiveM: number, overallM: number];
@@ -139,7 +136,7 @@ export function reachTableFor(nozzle: ScenarioNozzle) {
   const tests = fit.tests;
   if ("tipIn" in tests)
     return nozzle.design === "smooth-bore" && nozzle.tipIn === tests.tipIn ? fit : undefined;
-  return (nozzle.design ?? "fog") === "fog" && nozzle.kind === "selectable"
+  return nozzle.design === "fog" && nozzle.kind === "selectable"
     && nozzle.ratedPressurePsi === tests.ratedPressurePsi && Object.hasOwn(tests.settings, nozzle.ratedFlowGpm)
     ? fit : undefined;
 }
@@ -155,8 +152,8 @@ export function streamReach(nozzle: ScenarioNozzle, flowGpm: number, nozzlePress
   const nearest = inRange ? points.reduce((best, row) =>
     Math.abs(row[0] - nozzlePressurePsi) < Math.abs(best[0] - nozzlePressurePsi) ? row : best) : null;
 
-  const spread = (nozzle.design ?? "fog") === "fog" ? nozzle.pattern : 0;
-  const aimDeg = nozzle.aimDeg ?? DEFAULT_AIM_DEG;
+  const spread = nozzle.design === "fog" ? nozzle.pattern : 0;
+  const aimDeg = nozzle.aimDeg;
   const angle = aimDeg * Math.PI / 180;
   const hasAngleReference = !!nearest && fit?.testAngleDeg != null && spread === 0;
   const fitted = hasAngleReference && aimDeg === fit.testAngleDeg;

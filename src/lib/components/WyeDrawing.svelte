@@ -1,5 +1,6 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
+  import { pathKey } from "$lib/document.ts";
   // A gated wye on the side-view canvas (UX.md §2 "Branched lays"), in
   // screen px with the flow to the right, drawn as one reads from the side:
   // the inlet swivel with its rocker lugs, the round casting, the outlets
@@ -32,7 +33,7 @@
   const behind = $derived(outlets.filter((o) => !o.active).slice(0, far));
   const spill = (n: number) => {
     const o = behind[n - 1];
-    return o?.empty ? { open: o.open, gpm: flows[o.path.join("/")] ?? 0 } : null;
+    return o?.empty ? { open: o.open, gpm: flows[pathKey(o.path)] ?? 0 } : null;
   };
 </script>
 

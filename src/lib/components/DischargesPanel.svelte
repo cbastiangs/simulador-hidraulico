@@ -1,6 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import type { Scenario, ScenarioTreeResult } from "$hydraulics/scenario.ts";
+  import type { Scenario } from "$hydraulics/scenario.ts";
+import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
   import { toggleGate } from "$lib/branch-edit.ts";
   let { scenario, network, onchange, onLine, onConfigure }: {
     scenario: Scenario; network: ScenarioTreeResult | null;

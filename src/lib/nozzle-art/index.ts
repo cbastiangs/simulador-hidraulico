@@ -67,7 +67,7 @@ const ART: Record<string, NozzleArt | null> = {
 };
 
 function artOf(nozzle: ScenarioNozzle): NozzleArt | null {
-  const design = nozzle.design ?? "fog";
+  const design = nozzle.design;
   if (design === "open-end") return null;
   if (nozzle.specId === null) return null;
   return ART[nozzle.specId] ?? null;

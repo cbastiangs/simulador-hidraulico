@@ -12,7 +12,7 @@
   // On a branched lay there is no single split: every line spends the whole
   // pump pressure on its own path (owner, 2026-10-17). `line` names the one
   // detailed here; `lines` adds a row per line, in outlet order, to switch.
-  type LineRow = { key: string; name: string; color: string; result: SeriesResult; openEnd: boolean; shut: boolean; edited: boolean };
+  type LineRow = { key: string; path: string[]; name: string; color: string; result: SeriesResult; openEnd: boolean; shut: boolean; edited: boolean };
   let {
     result,
     reference = null,
@@ -30,7 +30,7 @@
     openEnd?: boolean;
     line?: { name: string; color: string } | null;
     lines?: LineRow[];
-    onPickLine?: (key: string) => void;
+    onPickLine?: (path: string[]) => void;
   } = $props();
   /** With no nozzle the last slice is the pressure left at the hose's end (MODEL.md §3.4d). */
   const endName = $derived(openEnd ? "Punta" : "Pitón");
@@ -76,7 +76,7 @@
       {#each lines as l (l.key)}
         {@const sp = splitOf(l.result)}
         <li>
-          <button type="button" class:edited={l.edited} aria-pressed={l.edited} onclick={() => onPickLine?.(l.key)}>
+          <button type="button" class:edited={l.edited} aria-pressed={l.edited} onclick={() => onPickLine?.(l.path)}>
             <span class="who"><span class="line-dot" style:background={l.color}></span>{l.name}<span class="q">{l.shut ? "cerrada" : l.result.state === "flowing" ? `${u.q(l.result.flowGpm, 0)} ${u.flow}` : "sin caudal"}</span></span>
             <span class="bar mini">
               {#if l.result.state === "flowing"}

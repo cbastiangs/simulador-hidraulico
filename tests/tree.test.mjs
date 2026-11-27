@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pathResult, solveScenarioTree } from "../src/hydraulics/tree.ts";
+import { pathResult, solveScenarioTree as solveScenarioTreeParsed } from "../src/hydraulics/solve.ts";
+import { parseScenario } from "../src/hydraulics/scenario.ts";
+// The solver reads parsed scenarios only (ARCHITECTURE.md §5.3); these literals pass the parser first.
+const solveScenarioTree = (scenario, methodId) => solveScenarioTreeParsed(parseScenario(scenario), methodId);
 
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected} ± ${tolerance}, got ${actual}`);

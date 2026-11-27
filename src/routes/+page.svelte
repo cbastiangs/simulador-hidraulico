@@ -24,7 +24,8 @@
   import { resolve } from "$app/paths";
   import { u } from "$lib/display-units.svelte.ts";
   import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
-  import { pathResult, solveScenario, solveScenarioTree, type Scenario, type TreeSegmentResult } from "$hydraulics/scenario.ts";
+  import { withElementIds, type Scenario } from "$hydraulics/scenario.ts";
+import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
   import BudgetBar from "$lib/components/BudgetBar.svelte";
   import PowerSplit from "$lib/components/PowerSplit.svelte";
@@ -46,7 +47,7 @@
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
   import * as share from "$lib/share.ts";
-  import type { Selection } from "$lib/selection.ts";
+  import { selectionIndex, selectionExists, type Selection } from "$lib/selection.ts";
   import TreeResults from "$lib/components/TreeResults.svelte";
   import * as branch from "$lib/branch-edit.ts";
   import { leafColor } from "$lib/line-colors.ts";
@@ -62,7 +63,7 @@
   import { drainTank, tankMinutes } from "$hydraulics/tank.ts";
   import { workingLay, saveWorking, downloadScenario } from "$lib/library.ts";
   import { LESSONS } from "$lib/lessons.ts";
-  import { parseDocument, wrapScenario, withScenario, type Exercise } from "$lib/document.ts";
+  import { parseDocument, pathKey, wrapScenario, withScenario, type Exercise } from "$lib/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
   import PracticeSummary from "$lib/components/PracticeSummary.svelte";
@@ -187,7 +188,7 @@
     const c = { scenario: lineScenario, target, requiredPsi: result.requiredPumpPressurePsi };
     if (action.blocked?.(c)) return;
     const out = action.run(c);
-    if (out.scenario) applyLine(out.scenario, "", "index" in target ? target.index : undefined);
+    if (out.scenario) applyLine(out.scenario, "", target.kind === "line" ? undefined : selectionIndex(lineScenario, target) ?? undefined);
     if (out.tree) {
       apply(out.tree.tree);
       selectedPath = out.tree.path;
@@ -223,7 +224,8 @@
 
   function apply(next: Scenario, key = "") {
     if (next === scenario) return;
-    const updated = withScenario(activeDocument, next);
+    // Edits may create or copy elements; every element keeps a unique id (ARCHITECTURE.md §5.2).
+    const updated = withScenario(activeDocument, withElementIds(next));
     const removed = (activeDocument.exercise?.assignments.length ?? 0) - (updated.exercise?.assignments.length ?? 0);
     applyDocument(updated, key);
     if (removed > 0) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
@@ -243,10 +245,7 @@
 
   /** Keeps the selection pointing at something that still exists. */
   function keepSelection() {
-    const n = lineScenario.sections.length;
-    if ((selection?.kind === "section" && selection.index >= n) || (selection?.kind === "joint" && selection.index > n)) {
-      selection = null;
-    }
+    if (selection && !selectionExists(lineScenario, selection)) selection = null;
   }
 
   /** Draw another outlet's line; what stays on the drawing stays selected. */
@@ -271,7 +270,7 @@
    */
   function applyLine(next: Scenario, key = "", hint?: number) {
     if (!view) return apply(next, key);
-    apply(branch.applyPathEdit(scenario, view, next, hint), key && `${view.path.join("/")}:${key}`);
+    apply(branch.applyPathEdit(scenario, view, next, hint), key && `${pathKey(view.path)}:${key}`);
     keepSelection();
   }
 
@@ -346,7 +345,8 @@
     !network && scenario.sections.length === 1 && !!practiceReadings?.lines[0]?.assigned);
   async function inspectPracticeHose() {
     practiceOpen = false;
-    select({ kind: "section", index: 0 });
+    const first = lineScenario.sections[0]?.id;
+    if (first) select({ kind: "section", id: first });
     await tick();
     document.getElementById("section-hose-size")?.focus();
   }
@@ -373,11 +373,11 @@
     if (dischargeValues.every(v => v !== null)) dischargeBaseline = { key: dischargeKey, values: dischargeValues as number[] };
   }
 
-  /** Each outlet's reading, keyed by its path joined with "/". */
+  /** Each outlet's reading, keyed by the one canonical path key. */
   const outlets = $derived.by(() => {
     const out: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }> = {};
     const walk = (node: TreeSegmentResult, path: string[]) => {
-      if (path.length) out[path.join("/")] = { flowGpm: deliveredFlow(node.result), isolated: node.isolated, nozzlePsi: node.branches.length ? null : node.outletPressurePsi };
+      if (path.length) out[pathKey(path)] = { flowGpm: deliveredFlow(node.result), isolated: node.isolated, nozzlePsi: node.branches.length ? null : node.outletPressurePsi };
       for (const b of node.branches) walk(b, [...path, b.id!]);
     };
     if (network) walk(network.root, []);
@@ -388,25 +388,25 @@
     if (!network || !view) return [];
     const drawn = view.path;
     return branch.leafPaths(scenario)
-      .filter((p) => p.join("/") !== drawn.join("/"))
+      .filter((p) => pathKey(p) !== pathKey(drawn))
       .map((p) => {
         const v = branch.pathView(scenario, p);
         const shared = p.findIndex((id, i) => drawn[i] !== id);
         const shut = p.some((_, i) => !(branch.segmentAt(scenario, p.slice(0, i + 1)) as { open: boolean }).open);
-        return { path: p, name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, scenario: v.scenario, result: pathResult(network.root, p), from: v.junctions[shared].joint, shut };
+        return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, scenario: v.scenario, result: pathResult(network.root, p), from: v.junctions[shared].joint, shut };
       });
   });
   /** The pressure split's rows on a branched lay (BudgetBar): every line, outlet order, the edited one marked. */
   const budgetLines = $derived.by(() => {
     if (!network || !view) return [];
-    const edited = view.path.join("/");
+    const edited = pathKey(view.path);
     return branch.leafPaths(scenario).map((p) => {
-      const key = p.join("/");
+      const key = pathKey(p);
       if (key === edited) {
-        return { key, name: lineName.split(" › ").at(-1) ?? "", color: leafColor(scenario, p) ?? "", result, openEnd: lineScenario.nozzle.design === "open-end", shut: false, edited: true };
+        return { key, path: p, name: lineName.split(" › ").at(-1) ?? "", color: leafColor(scenario, p) ?? "", result, openEnd: lineScenario.nozzle.design === "open-end", shut: false, edited: true };
       }
-      const o = others.find((x) => x.path.join("/") === key)!;
-      return { key, name: o.name, color: leafColor(scenario, p) ?? "", result: o.result, openEnd: o.scenario.nozzle.design === "open-end", shut: o.shut, edited: false };
+      const o = others.find((x) => pathKey(x.path) === key)!;
+      return { key, path: p, name: o.name, color: leafColor(scenario, p) ?? "", result: o.result, openEnd: o.scenario.nozzle.design === "open-end", shut: o.shut, edited: false };
     });
   });
   const budgetLine = $derived(budgetLines.find((l) => l.edited) ?? null);
@@ -497,7 +497,7 @@
   function newLine() {
     practiceEpoch += 1;
     pauseClock();
-    applyDocument(wrapScenario(edit.blankLine(scenario)));
+    applyDocument(wrapScenario(withElementIds(edit.blankLine(scenario))));
     selectedPath = [];
     loads += 1;
     deselect();
@@ -663,7 +663,7 @@
   async function importFile(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 1_000_000) throw new Error("El archivo supera 1 MB.");
+      if (file.size > share.MAX_DOCUMENT_BYTES) throw new Error("El archivo supera 1 MB.");
       const next = parseDocument(JSON.parse(await file.text()));
       loadShared(next, true); say(`Archivo abierto: ${next.scenario.name}`);
     } catch { say("No se pudo abrir: el archivo debe contener un escenario JSON válido de hasta 1 MB."); }
@@ -737,7 +737,7 @@
     {#if pumpTab === "truck"}
       <TruckPanel {scenario} onchange={next => { pauseClock(); applyTree(next); }} />
     {:else if pumpTab === "discharges"}
-      <DischargesPanel {scenario} {network} onchange={applyTree} onConfigure={() => pumpTab = "truck"} onLine={path => { selectLine(path); select({ kind: "section", index: 0 }); }} />
+      <DischargesPanel {scenario} {network} onchange={applyTree} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = branch.pathView(scenario, path).scenario.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
     {:else if pumpTab === "tank"}
       <SupplyPanel {scenario} operation={pumpResult.pump} onchange={next => { pauseClock(); applyTree(next); }} />
       {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} flowGpm={totalFlow} running={clockRunning} onchange={changeTank} onToggle={toggleClock} />{/if}
@@ -775,7 +775,7 @@
     <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
   {:else}
   {#if !network && comparisonResult?.pump?.pressurePsi === null}<p class="card">{refName} · {pumpLimitMessage(comparisonResult.pump)}</p>{/if}
-  <div bind:this={budgetEl} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} lines={budgetLines} onPickLine={(key) => selectLine(key.split("/"))} /></div>
+  <div bind:this={budgetEl} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} lines={budgetLines} onPickLine={selectLine} /></div>
   {#if network}<PowerSplit split={power} flowGpm={network.totalFlowGpm} pumpPsi={pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi} lines={budgetLines} reference={referencePower} referenceLabel={refName} />{/if}
   <details class="card">
     <summary>Ver cálculo ({result.terms.length} fórmulas) · {methodName}{comparing ? ` y ${refName}` : ""}</summary>
@@ -916,7 +916,7 @@
       bottomInsetPx={pressureDockHeight}
       topInsetPx={activeDocument.exercise ? practiceHeaderHeight + 12 : 0}
       floorM={edit.floorOf(scenario)}
-      onShowReach={() => { select({ kind: "nozzle", reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
+      onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
       initialOverview={presetId === DEFAULT_PRESET || others.length > 0}
       resetKey={`${presetId}#${loads}`}
       onSelect={select}

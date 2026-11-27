@@ -1,4 +1,5 @@
-import { solveScenario, solveScenarioTree, type Scenario } from "./scenario.ts";
+import { type Scenario } from "./scenario.ts";
+import { solveScenario, solveScenarioTree } from "./solve.ts";
 import { scaledPumpCurve, dischargePressureAt } from "./pump.ts";
 import { POOL } from "./pool.ts";
 import { smoothBoreFlowGpm } from "./nozzle.ts";

@@ -369,7 +369,7 @@ const OPEN_END: NozzleAnatomy = anatomy({
 
 /** The anatomy the drawings use for a nozzle in a scenario. */
 export function anatomyOf(nozzle: ScenarioNozzle): NozzleAnatomy {
-  const design = nozzle.design ?? "fog";
+  const design = nozzle.design;
   if (design === "open-end") return OPEN_END;
   const known = nozzle.specId === null ? undefined : RESEARCHED[nozzle.specId];
   if (known) return known;

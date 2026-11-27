@@ -1,6 +1,7 @@
 <script lang="ts">
   import { kilowatts, type PowerSplit } from "$hydraulics/power.ts";
   import { GPM_PSI_PER_HORSEPOWER } from "$hydraulics/units.ts";
+  import { pathKey } from "$lib/document.ts";
 
   // Where the pump's work goes across the whole lay (MODEL.md §3.8, UX.md §3):
   // the one quantity that adds up across lines. Percentages lead; hp and kW
@@ -33,7 +34,7 @@
   const width = (hp: number) => `${share(hp)}%`;
   const hp = (v: number) => v.toLocaleString("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const kw = (v: number) => hp(kilowatts(v));
-  const lineOf = (path: string[]) => lines.find((l) => l.key === path.join("/"));
+  const lineOf = (path: string[]) => lines.find((l) => l.key === pathKey(path));
   const allOpen = $derived(lines.length > 0 && lines.every((l) => l.openEnd));
   const streamWord = $derived(allOpen ? "las puntas abiertas" : "los chorros");
   /** The sentence's parts, largest first after the streams; empty ones left out. */
@@ -69,7 +70,7 @@
     {#if split.streams.length > 1}
       <ul class="streams" aria-label="Chorros por línea">
         <li>Chorros por línea:</li>
-        {#each split.streams as s (s.path.join("/"))}
+        {#each split.streams as s (pathKey(s.path))}
           {@const l = lineOf(s.path)}
           <li><span class="line-dot" style:background={l?.color ?? "var(--muted)"}></span>{l?.name ?? "Salida vacía"}{l?.openEnd ? " (punta abierta)" : ""} <b>{pct(s.hp)}</b></li>
         {/each}

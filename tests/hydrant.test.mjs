@@ -35,7 +35,7 @@ test("Kennedy K81-D whole-hydrant loss uses its outlet configuration and total f
 
 test("saved sandbox supply balances both attack lines and follows a discharge closure", async () => {
   const { readFile } = await import("node:fs/promises");
-  const { parseScenario, solveScenarioTree } = await import("../src/hydraulics/scenario.ts");
+  const { parseScenario } = await import("../src/hydraulics/scenario.ts"); const { solveScenarioTree } = await import("../src/hydraulics/solve.ts");
   const s = JSON.parse(await readFile(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
   s.source.pump.mode = "rpm";
   s.source.tank = { capacityGal: 500, remainingGal: 0 };
@@ -72,7 +72,7 @@ test("saved sandbox supply balances both attack lines and follows a discharge cl
 
 test("series hydrant agrees with the guided rig and a governor holds discharge, not net boost", async () => {
   const { readFile } = await import("node:fs/promises");
-  const { parseScenario, solveScenario } = await import("../src/hydraulics/scenario.ts");
+  const { parseScenario } = await import("../src/hydraulics/scenario.ts"); const { solveScenario } = await import("../src/hydraulics/solve.ts");
   const preset = JSON.parse(await readFile(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
   const outlet = preset.discharges[0];
   const h = { layout: "siamese", outlet: "2.5", testFlowGpm: 500, intakeRefPsi: 4, siameseRefPsi: 6 };

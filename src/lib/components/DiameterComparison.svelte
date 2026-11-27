@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { solveScenario, type Scenario } from '$hydraulics/scenario.ts';
+  import { type Scenario } from '$hydraulics/scenario.ts';
+import { solveScenario } from '$hydraulics/solve.ts';
   import type { SeriesResult } from '$hydraulics/series.ts';
   import { u } from '$lib/display-units.svelte.ts';
   import { setSectionHose } from '$lib/edit.ts';

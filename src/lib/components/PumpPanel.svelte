@@ -1,6 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import { missingAdapters, type ScenarioTreeResult, type TreeSegmentResult, type Scenario } from "$hydraulics/scenario.ts";
+  import { missingAdapters, type Scenario } from "$hydraulics/scenario.ts";
+import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import * as edit from "$lib/edit.ts";
   import Gauge from "./Gauge.svelte";

@@ -2,6 +2,7 @@
   import { jointName } from "$lib/names.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
   import { actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import { selectionIndex } from "$lib/selection.ts";
 
   // The canvas's context menu: right click, or a long press on touch. Its
   // entries come from lib/actions.ts, where every one is also in the
@@ -31,13 +32,14 @@
   const ctx = $derived({ scenario, target, requiredPsi });
   const items = $derived(actionsFor(target, "menu").map((a) => ({ a, label: labelOf(a, ctx, "menu"), why: a.blocked?.(ctx) ?? null })));
 
-  const title = $derived(
-    target.kind === "section" ? `Tramo ${target.index + 1}`
-    : target.kind === "joint" ? jointName(scenario, target.index)
-    : target.kind === "nozzle" ? "Pitón"
-    : target.kind === "pump" ? "Bomba"
-    : "Línea",
-  );
+  const title = $derived.by(() => {
+    if (target.kind === "line") return "Línea";
+    if (target.kind === "pump") return "Bomba";
+    if (target.kind === "nozzle") return "Pitón";
+    const index = selectionIndex(scenario, target);
+    if (index === null) return target.kind === "section" ? "Tramo" : "Acople";
+    return target.kind === "section" ? `Tramo ${index + 1}` : jointName(scenario, index);
+  });
 
   let menu: HTMLDivElement | undefined = $state();
   let width = $state(0);

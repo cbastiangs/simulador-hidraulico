@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import { DEFAULT_AIM_DEG, streamReach, reachTableFor } from "$hydraulics/reach.ts";
+  import { streamReach, reachTableFor } from "$hydraulics/reach.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import { hoseSizeName, jointName } from "$lib/names.ts";
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
@@ -10,7 +10,7 @@
   import type { SeriesResult } from "$hydraulics/series.ts";
   import * as edit from "$lib/edit.ts";
   import { runsOf } from "$lib/geometry/world.ts";
-  import type { Selection } from "$lib/selection.ts";
+  import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
   import type { Action, Target } from "$lib/actions.ts";
   import Actions from "./Actions.svelte";
   import JointControls from "./JointControls.svelte";
@@ -63,6 +63,9 @@
 
   const unavailable = $derived(result.pump?.pressurePsi === null && result.pump?.status !== "empty");
   const last = $derived(scenario.sections.length - 1);
+  const hoseSelectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
+  const jointSelectionIndex = $derived(selection?.kind === "joint" ? jointIndex(scenario, selection.id) : null);
+  const selectedJunction = $derived(jointSelectionIndex === null ? undefined : junctionAt(scenario, jointSelectionIndex));
   const floorOf = (m: number) => {
     const n = Math.round((m / floorM) * 1000) / 1000;
     if (n < 0) return Number.isInteger(n) ? `piso ${n}` : `entre pisos (${n.toFixed(1)})`;
@@ -74,9 +77,9 @@
       : spec.design === "smooth-bore"
         ? `${tipName(spec.tipIn ?? 0)} · ${u.q(spec.ratedFlowGpm)} ${u.flow}`
         : spec.kind === "selectable" ? `Selector ${u.q(spec.settingsGpm[0], 0)}–${u.q(spec.settingsGpm.at(-1), 0)} ${u.flow}` : `${u.q(spec.ratedFlowGpm)} ${u.flow}`;
-  const design = $derived(scenario.nozzle.design ?? "fog");
+  const design = $derived(scenario.nozzle.design);
   const displayNozzle = $derived(resolvedNozzle(scenario.sections, scenario.nozzle));
-  const aim = $derived(scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG);
+  const aim = $derived(scenario.nozzle.aimDeg);
   const reach = $derived(streamReach(scenario.nozzle, result.flowGpm, result.nozzlePressurePsi ?? 0));
   const reachTable = $derived(reachTableFor(scenario.nozzle));
   const nozzleSpec = $derived(NOZZLE_SPECS.find((spec) => spec.id === scenario.nozzle.specId));
@@ -179,11 +182,11 @@
     </header>
     <nav class="parts" aria-label="Partes de la línea">
       <button type="button" onclick={() => onSelect({ kind: "pump" })}>Bomba · descargas</button>
-      {#each scenario.sections as s, i (i)}
-        <button type="button" onclick={() => onSelect({ kind: "section", index: i })}>Tramo {i + 1} · {u.l(s.lengthM)} {u.length} de {s.diameterIn.toString().replace(".5", "½")}″</button>
-        {#if i < last}<button type="button" class="joint" onclick={() => onSelect({ kind: "joint", index: i + 1 })}>{jointName(scenario, i + 1)}</button>{/if}
+      {#each scenario.sections as s, i (s.id)}
+        <button type="button" onclick={() => onSelect({ kind: "section", id: s.id! })}>Tramo {i + 1} · {u.l(s.lengthM)} {u.length} de {s.diameterIn.toString().replace(".5", "½")}″</button>
+        {#if i < last}<button type="button" class="joint" onclick={() => onSelect({ kind: "joint", id: s.id! })}>{jointName(scenario, i + 1)}</button>{/if}
       {/each}
-      {#if !scenario.wye}<button type="button" onclick={() => onSelect({ kind: "nozzle" })}>{scenario.nozzle.design === "open-end" ? "Punta abierta · sin pitón" : `Pitón · ${scenario.nozzle.open ? "abierto" : "cerrado"}`}</button>{/if}
+      {#if !scenario.wye}<button type="button" onclick={() => onSelect({ kind: "nozzle", id: scenario.nozzle.id! })}>{scenario.nozzle.design === "open-end" ? "Punta abierta · sin pitón" : `Pitón · ${scenario.nozzle.open ? "abierto" : "cerrado"}`}</button>{/if}
     </nav>
   {:else if selection.kind === "pump"}
     {@const outlet = scenario.source.outletSizeIn}
@@ -381,16 +384,16 @@
     {/if}
 
     <JointControls {scenario} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => onchange(edit.toggleFitting(scenario, last + 1, kind))} />
-  {:else if selection.kind === "joint" && tree && onTree && onLine && junctionAt(scenario, selection.index) && !junctionAt(scenario, selection.index)?.pump}
-    {@const wye = junctionAt(scenario, selection.index)!}
+  {:else if selection.kind === "joint" && tree && onTree && onLine && selectedJunction && !selectedJunction.pump}
+    {@const wye = selectedJunction}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
-      <h3>{jointName(scenario, selection.index)}</h3>
+      <h3>{jointName(scenario, jointSelectionIndex!)}</h3>
       <p>Cada salida tiene su válvula: toca la palanca para abrir o cerrar · arrastra el bifurco para moverlo</p>
     </header>
     <JunctionPanel {tree} junction={wye} {outlets} {onTree} {onLine} />
   {:else if selection.kind === "joint"}
-    {@const j = selection.index}
+    {@const j = jointSelectionIndex ?? 0}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
       <h3>{jointName(scenario, j)}</h3>
@@ -398,7 +401,7 @@
     </header>
     <JointControls {scenario} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => onchange(edit.toggleFitting(scenario, j, kind))} />
   {:else}
-    {@const i = selection.index}
+    {@const i = hoseSelectionIndex}
     {@const s = scenario.sections[i]}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}

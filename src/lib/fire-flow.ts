@@ -1,4 +1,4 @@
-import { pathResult, type ScenarioTreeResult } from '../hydraulics/scenario.ts';
+import { pathResult, type ScenarioTreeResult } from '../hydraulics/solve.ts';
 import type { SeriesResult } from '../hydraulics/series.ts';
 import { compareNfaFireFlow, calculateNfaFireFlow } from '../extinguishment/fire-flow.ts';
 import { pathKey, terminals, type AppDocument } from './document.ts';

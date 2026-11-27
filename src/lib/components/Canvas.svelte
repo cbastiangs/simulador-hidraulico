@@ -19,7 +19,8 @@
   } from "$lib/geometry/world.ts";
   import { hoseSizeName, jointName, jointNameIn } from "$lib/names.ts";
   import { junctionsOf, type Junction } from "$lib/branch-edit.ts";
-  import type { Selection } from "$lib/selection.ts";
+  import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
+  import { pathKey } from "$lib/document.ts";
     import ContextMenu from "./ContextMenu.svelte";
   import Actions from "./Actions.svelte";
   import type { Action, Target } from "$lib/actions.ts";
@@ -34,7 +35,7 @@
   import PieceStrip from "./PieceStrip.svelte";
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/pieces.ts";
   import { hoseVelocityMps, nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
-  import { DEFAULT_AIM_DEG, reachTableFor, streamReach } from "$hydraulics/reach.ts";
+  import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
   import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
   import { jointFlowGpm, deliveredFlow, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
@@ -295,7 +296,7 @@
    */
   function ratedStream(line: Scenario) {
     const n = line.nozzle;
-    const design = n.design ?? "fog";
+    const design = n.design;
     if (design === "open-end") return streamReach(n, 250, 50);
     const gpm = design === "smooth-bore" ? smoothBoreFlowGpm(n.tipIn!, n.ratedPressurePsi) : n.ratedFlowGpm;
     return streamReach({ ...n, pattern: 0 }, gpm, n.ratedPressurePsi);
@@ -421,7 +422,10 @@
     ),
   );
   const last = $derived(layout.nodes.length - 1);
-  const isSection = (i: number) => selection?.kind === "section" && selection.index === i;
+  const authoredId = (i: number) => scenario.sections[i]?.id ?? "";
+  const selectedSectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
+  const selectedJointIndex = $derived(selection?.kind === "joint" ? jointIndex(scenario, selection.id) : null);
+  const isSection = (i: number) => selection?.kind === "section" && selection.id === authoredId(i);
   const outletIn = $derived(scenario.source.outletSizeIn);
   // A wye on a branched lay's drawn path (UX.md §2) is drawn by itself, not as an adapter.
   const pumpJunction = $derived(junctionsOf(scenario).find(j => j.pump));
@@ -437,10 +441,10 @@
   // 2026-10-17). What hides behind is reached by hover (desktop), a second
   // tap on the same spot, the long-press list, or the "×2" badge.
   const otherLines = $derived(
-    others.map((o) => ({ ...o, key: o.path.join("/"), layout: layoutWorld(o.scenario.sections, o.result.nodes.map((n) => n.pressurePsi), filled, floorM, hoseBounds.maxY) })),
+    others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.scenario.sections, o.result.nodes.map((n) => n.pressurePsi), filled, floorM, hoseBounds.maxY) })),
   );
-  const editedKey = $derived(editedPath.join("/"));
-  const lineOrder = $derived(linePaths.map((p) => p.join("/")));
+  const editedKey = $derived(pathKey(editedPath));
+  const lineOrder = $derived(linePaths.map((p) => pathKey(p)));
   /** A line's colour dot (line-colors.ts), by its place in outlet order. */
   const colorOf = (key: string) => lineColor(Math.max(0, lineOrder.indexOf(key)));
   const nameOf = (key: string) => (key === editedKey ? editedName : (otherLines.find((o) => o.key === key)?.name ?? ""));
@@ -504,7 +508,9 @@
     if (next === editedKey) return;
     e.stopPropagation();
     e.preventDefault();
-    onPick?.(pathOf(next), { kind: "section", index: stack.find((l) => l.key === next)!.index });
+    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.scenario;
+    const id = line?.sections[stack.find((l) => l.key === next)!.index]?.id;
+    onPick?.(pathOf(next), id === undefined ? { kind: "pump" } : { kind: "section", id });
     say(`${nameOf(next)} · toca de nuevo para la siguiente`);
   }
 
@@ -525,7 +531,8 @@
   function nextNozzle(group: { key: string }[]) {
     const keys = lineOrder.filter((k) => group.some((g) => g.key === k));
     const next = keys[(keys.indexOf(editedKey) + 1) % keys.length];
-    onPick?.(pathOf(next), { kind: "nozzle" });
+    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.scenario;
+    onPick?.(pathOf(next), line?.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id });
     say(`Pitón de ${nameOf(next)}`);
   }
 
@@ -543,7 +550,11 @@
   const overlapChoices = (x: number, y: number) =>
     linesAt(x, y)
       .filter((l) => l.key !== editedKey)
-      .map((l) => ({ label: `Editar ${nameOf(l.key)}`, run: () => onPick?.(pathOf(l.key), { kind: "section", index: l.index }) }));
+      .map((l) => {
+        const line = l.key === editedKey ? scenario : otherLines.find((o) => o.key === l.key)?.scenario;
+        const id = line?.sections[l.index]?.id;
+        return { label: `Editar ${nameOf(l.key)}`, run: () => onPick?.(pathOf(l.key), id === undefined ? { kind: "pump" } : { kind: "section", id }) };
+      });
 
   function openMenu(event: MouseEvent, target: Target) {
     event.preventDefault();
@@ -595,7 +606,13 @@
     else run();
   };
 
-  const nodeTarget = (node: number): Selection => (node === last ? { kind: "nozzle" } : { kind: "joint", index: node });
+  function targetAt(line: Scenario, node: number): Selection {
+    if (node <= 0) return { kind: "pump" };
+    if (node >= line.sections.length) return line.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id };
+    const id = line.sections[node - 1].id;
+    return id === undefined ? { kind: "pump" } : { kind: "joint", id };
+  }
+  const nodeTarget = (node: number): Selection => targetAt(scenario, node);
 
   function setManualZoom(z: number) {
     manualZoom = Math.min(3, Math.max(0.1, z));
@@ -814,7 +831,7 @@
     if (event.button !== 0 || press) return;
     freezeCamera();
     const nodes = o.layout.nodes;
-    const target: Selection = node === nodes.length - 1 ? { kind: "nozzle" } : { kind: "joint", index: node };
+    const target: Selection = targetAt(o.scenario, node);
     holdStart(event, target);
     press = {
       node,
@@ -850,7 +867,8 @@
       if (Math.hypot(dx, dy) < TAP_PX) return;
       cancelHold();
       dragging = press.node;
-      onSelect(dragging === last ? { kind: "nozzle" } : { kind: "section", index: dragging - 1 }, false);
+      const id = dragging === last ? scenario.nozzle.id : scenario.sections[dragging - 1]?.id;
+      if (id !== undefined) onSelect(dragging === last ? { kind: "nozzle", id } : { kind: "section", id }, false);
     }
     const i = dragging - 1;
     // Pointer deltas over the pressed zoom: the mapping never moves mid-drag.
@@ -984,16 +1002,19 @@
     top: (camY / zoom - y) / nozzleK,
   });
 
-  const selectedHose = $derived(selection?.kind === "section" ? layout.hoses[selection.index] : undefined);
+  const selectedHose = $derived(selectedSectionIndex >= 0 ? layout.hoses[selectedSectionIndex] : undefined);
   // The nozzle joint's fittings are edited in the inspector: its handle works the bale.
-  const selectedJoint = $derived(selection?.kind === "joint" && selection.index < last && !junctionAtJoint(selection.index) ? layout.nodes[selection.index] : undefined);
+  const selectedJoint = $derived(selectedJointIndex !== null && selectedJointIndex < last && !junctionAtJoint(selectedJointIndex) ? layout.nodes[selectedJointIndex] : undefined);
   /** Where a selection is drawn, in world px. */
   function selectionPoint(sel: Selection) {
     if (sel.kind === "section") {
-      const h = layout.hoses[sel.index];
+      const h = layout.hoses[sectionIndex(scenario, sel.id)];
       return h ? { x: h.labelX, y: h.labelY } : null;
     }
-    if (sel.kind === "joint") return layout.nodes[sel.index] ?? null;
+    if (sel.kind === "joint") {
+      const index = jointIndex(scenario, sel.id);
+      return index === null ? null : layout.nodes[index] ?? null;
+    }
     if (sel.kind === "nozzle") return { x: layout.nodes[last].x + 40 * k, y: layout.nodes[last].y };
     return { x: layout.xAt(-5.75), y: layout.groundY - 1.6 * PX_PER_M };
   }
@@ -1013,7 +1034,7 @@
   function frameSelection(sel: Selection, cover: number) {
     const p = selectionPoint(sel);
     if (!p) return;
-    const index = sel.kind === "nozzle" ? last : sel.kind === "pump" ? 0 : sel.kind === "section" ? sel.index + 1 : sel.index;
+    const index = sel.kind === "nozzle" ? last : sel.kind === "pump" ? 0 : sel.kind === "section" ? sectionIndex(scenario, sel.id) + 1 : jointIndex(scenario, sel.id) ?? 0;
     const g = showGauges ? gaugeAt(index) : null;
     const left = Math.min(p.x * zoom - 36, g ? g.x * zoom - 38 * gaugeK * zoom : Infinity);
     const right = Math.max(p.x * zoom + 60, g ? g.x * zoom + 38 * gaugeK * zoom : -Infinity);
@@ -1513,7 +1534,7 @@
     const jd = drawing.joints[spot.kind === "joint" ? spot.index : spot.joint];
     if (spot.kind === "outlet") {
       if (spot.joint === 0 && pumpJunction) {
-        const index = pumpJunction.outlets.findIndex(o => o.path.join('/') === spot.path.join('/'));
+        const index = pumpJunction.outlets.findIndex(o => pathKey(o.path) === pathKey(spot.path));
         const y = truckY + rearOutletY(Math.max(0, index)) * k;
         return { x: layout.nodes[0].x + 28 * k, y: layout.groundY - (24 + Math.max(0, index) * 44) * k,
           from: { x: truckX + 68 * k, y } };
@@ -1621,9 +1642,9 @@
 </script>
 
 {#snippet aimControl()}
-  <label class="canvas-aim">Inclinación {scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG}°
-    <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG}
-      aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG} grados sobre la horizontal`}
+  <label class="canvas-aim">Inclinación {scenario.nozzle.aimDeg}°
+    <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg}
+      aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg} grados sobre la horizontal`}
       oninput={e => onEdit(edit.setNozzleAim(scenario, e.currentTarget.valueAsNumber), "nozzle:aim")} />
     <small>{selectedTestAngle != null ? `Ensayo a ${selectedTestAngle}°` : "Sin ángulo de ensayo registrado"}</small>
   </label>
@@ -1774,7 +1795,7 @@
           {@const end = o.layout.nodes[o.layout.nodes.length - 1]}
           {@const lastSection = o.scenario.sections.length - 1}
           <g class="other-line" class:peeked>
-            {#each branchHoses(o) as { h, sec, d, p, offsetPx } (h.index)}
+            {#each branchHoses(o) as { h, sec, d, p, offsetPx } (sec.id)}
               {#if peeked}<path class="peek-outline" {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn) + 6 * k} />{/if}
               <path class="hose-outline" {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn) + 2 * HOSE_BORDER * k} />
               <path class="hose" class:idle={!p} {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn)} />
@@ -1791,9 +1812,9 @@
                 role="button"
                 tabindex="0"
                 aria-label={`${o.name}, tramo ${h.index - o.from + 1}: ${u.l(sec.lengthM)} ${u.length} de ${sizeLabel(sec.diameterIn)}. Tocar para editar esta línea`}
-                onclick={tap(() => onPick?.(o.path, { kind: "section", index: h.index }))}
-                onkeydown={(e) => e.key === "Enter" && onPick?.(o.path, { kind: "section", index: h.index })}
-                oncontextmenu={(e) => (onPick?.(o.path, { kind: "section", index: h.index }), openMenu(e, { kind: "section", index: h.index }))}
+                onclick={tap(() => onPick?.(o.path, { kind: "section", id: sec.id! }))}
+                onkeydown={(e) => e.key === "Enter" && onPick?.(o.path, { kind: "section", id: sec.id! })}
+                oncontextmenu={(e) => (onPick?.(o.path, { kind: "section", id: sec.id! }), openMenu(e, { kind: "section", id: sec.id! }))}
               />
             {/each}
             {#each o.layout.nodes as n, i (i)}
@@ -1815,7 +1836,7 @@
                 />
               {/if}
             {/each}
-            <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG)}) scale(${nozzleK})`}>
+            <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
               <NozzleDrawing
                 jet={jetOf(o.scenario, o.result)}
                 view={jetView(end.x, end.y)}
@@ -1837,7 +1858,7 @@
         {#each otherLines.filter((o) => o.key !== peek?.key) as o (o.key)}{@render otherLine(o, false)}{/each}
 
         <!-- Hoses: one contour for the hose, the particles, the selection and the hit path -->
-        {#each drawing.hoses as hd (hd.index)}
+        {#each drawing.hoses as hd (scenario.sections[hd.index].id)}
           {@const s = scenario.sections[hd.index]}
           {@const lbl = hoseLabels[hd.index]}
           <path class="hose-outline" d={hd.d} stroke-width={hd.width + 2 * HOSE_BORDER * k} />
@@ -1853,7 +1874,7 @@
             />
           {/if}
           {#if isSection(hd.index)}<path class="hose-selected" d={hd.d} stroke-width={hd.width + 6 * k} />
-          {:else if hovered?.kind === "section" && hovered.index === hd.index}<path class="hose-hover" d={hd.d} stroke-width={hd.width + 3 * k} />{/if}
+          {:else if hovered?.kind === "section" && hovered.id === authoredId(hd.index)}<path class="hose-hover" d={hd.d} stroke-width={hd.width + 3 * k} />{/if}
           <path
             class="hit"
             d={hd.d}
@@ -1864,11 +1885,11 @@
             role="button"
             tabindex="0"
             aria-label={`Tramo ${hd.index + 1}: ${u.l(s.lengthM)} ${u.length} de ${sizeLabel(s.diameterIn)}`}
-            onclick={tap(() => onSelect({ kind: "section", index: hd.index }))}
-            onkeydown={(e) => e.key === "Enter" && onSelect({ kind: "section", index: hd.index })}
-            oncontextmenu={(e) => openMenu(e, { kind: "section", index: hd.index })}
-            onpointerdown={(e) => holdStart(e, { kind: "section", index: hd.index })}
-            onpointerenter={(e) => hoverOn(e, { kind: "section", index: hd.index })}
+            onclick={tap(() => onSelect({ kind: "section", id: authoredId(hd.index) }))}
+            onkeydown={(e) => e.key === "Enter" && onSelect({ kind: "section", id: authoredId(hd.index) })}
+            oncontextmenu={(e) => openMenu(e, { kind: "section", id: authoredId(hd.index) })}
+            onpointerdown={(e) => holdStart(e, { kind: "section", id: authoredId(hd.index) })}
+            onpointerenter={(e) => hoverOn(e, { kind: "section", id: authoredId(hd.index) })}
             onpointerleave={() => (hovered = null)}
           />
           <text class="tag" transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>{lbl.text}</text>
@@ -1922,7 +1943,7 @@
         <!-- The pump outlet's joint: tap only (the outlet doesn't move) -->
         <circle
           class="handle joint0"
-          class:selected={selection?.kind === "joint" && selection.index === 0}
+          class:selected={selection?.kind === "pump"}
           cx={layout.nodes[0].x}
           cy={layout.nodes[0].y}
           r={22 * k}
@@ -1930,10 +1951,10 @@
           role="button"
           tabindex="0"
           aria-label="Salida de la bomba: accesorios"
-          onclick={tap(() => onSelect({ kind: "joint", index: 0 }))}
-          onkeydown={(e) => e.key === "Enter" && onSelect({ kind: "joint", index: 0 })}
-          oncontextmenu={(e) => openMenu(e, { kind: "joint", index: 0 })}
-          onpointerdown={(e) => holdStart(e, { kind: "joint", index: 0 })}
+          onclick={tap(() => onSelect({ kind: "pump" }))}
+          onkeydown={(e) => e.key === "Enter" && onSelect({ kind: "pump" })}
+          oncontextmenu={(e) => openMenu(e, { kind: "pump" })}
+          onpointerdown={(e) => holdStart(e, { kind: "pump" })}
         />
 
         <!-- Handles: tap selects, drag moves. The three states read apart. -->
@@ -1941,7 +1962,7 @@
           {#if i > 0}
             <circle
               class="handle"
-              class:selected={i === last ? selection?.kind === "nozzle" : selection?.kind === "joint" && selection.index === i}
+              class:selected={i === last ? selection?.kind === "nozzle" && selection.id === scenario.nozzle.id : selection?.kind === "joint" && selectedJointIndex === i}
               class:active={dragging === i}
               class:constrained={dragging === i && constrained}
               cx={n.x}
@@ -2021,7 +2042,7 @@
           </g>
         {/each}
         <!-- The nozzle above its handle and the gauges: the highest event layer -->
-        <g data-tour="nozzle" transform={`translate(${layout.nodes[last].x} ${layout.nodes[last].y}) rotate(${-(scenario.nozzle.aimDeg ?? DEFAULT_AIM_DEG)}) scale(${nozzleK})`}>
+        <g data-tour="nozzle" transform={`translate(${layout.nodes[last].x} ${layout.nodes[last].y}) rotate(${-(scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
           <NozzleDrawing
             measureSpan
             jet={jetOf(scenario, result)}
@@ -2136,7 +2157,7 @@
             <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onLength(i, s.lengthM + 15)}>+{u.l(15, 0)} {u.length}</button>
             <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onToggleLock(i)}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
           </div>
-          <Actions target={{ kind: "section", index: i }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "section", id: s.id! }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
@@ -2152,14 +2173,16 @@
           bind:clientHeight={jointBarH}
         >
           <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
-          <JointControls {scenario} flowGpm={jointFlowGpm(result, selection.index)} joint={selection.index} onToggle={(kind) => onToggleFitting(selection.index, kind)} />
+          {#if selectedJointIndex !== null}
+            <JointControls {scenario} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onToggleFitting(selectedJointIndex!, kind)} />
+          {/if}
           <Actions target={selection} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
       <!-- A wye's and the pump's controls are their panels'; on the canvas they only offer Quitar, like everything else. -->
-      {#if ((selection?.kind === "joint" && junctionAtJoint(selection.index)) || selection?.kind === "pump") && removable && dragging === null && !phone}
-        {@const at = selection.kind === "joint" ? layout.nodes[selection.index] : selectionPoint(selection)!}
+      {#if ((selection?.kind === "joint" && selectedJointIndex !== null && junctionAtJoint(selectedJointIndex)) || selection?.kind === "pump") && removable && dragging === null && !phone}
+        {@const at = selection?.kind === "joint" && selectedJointIndex !== null ? layout.nodes[selectedJointIndex] : selectionPoint(selection!)!}
         {@const pos = overlayPos(at.x * zoom - camX, (at.y + 30 * k) * zoom - camY, wyeBarW, wyeBarH, "below")}
         <div class="hose-bar" style:left={`${pos.left}px`} style:top={`${pos.top}px`} style:max-width={`${pos.maxWidth}px`} bind:clientWidth={wyeBarW} bind:clientHeight={wyeBarH}>
           <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
@@ -2194,7 +2217,7 @@
                 {/each}
               </div>
             {/if}
-            {#if (n.design ?? "fog") === "fog"}
+            {#if n.design === "fog"}
               <div class="chips" role="radiogroup" aria-label="Patrón">
                 {#each PATTERN_STOPS as stop (stop.value)}
                   {@const on = stop.value === 0 ? n.pattern === 0 : Math.abs(n.pattern - stop.value) < 0.13}
@@ -2203,7 +2226,7 @@
               </div>
             {/if}
           {/if}
-          <Actions target={{ kind: "nozzle" }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
@@ -2251,12 +2274,12 @@
   <!-- Controls live below the drawing, never over it. -->
   <div class="toolbar" class:compact={compactToolbar} bind:clientHeight={toolbarHeight}>
   {#if missing.length > 0}
-    <button type="button" class="missing-note" onclick={() => onSelect({ kind: "joint", index: missing[0].index })}>
+    <button type="button" class="missing-note" onclick={() => onSelect(missing[0].index === 0 ? { kind: "pump" } : { kind: "joint", id: scenario.sections[missing[0].index - 1]!.id! })}>
       ⚠ Falta adaptador en {missing.map((j) => (j.index === 0 ? "la salida" : j.index === last ? "el pitón" : `el acople ${j.index}`)).join(", ")}
     </button>
   {/if}
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
-  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle" })}>{compactToolbar ? "Alcance" : `${reachText} ›`}</button>
+  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : `${reachText} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
   {#if !phone}<span class="badge">{Math.round(zoom * 100)} %{manualZoom === null ? (showAll ? " · todo" : " · auto") : ""}{trueScale ? "" : ` · grosor ×${EXAGGERATION}`}</span>{/if}
   {#if phone}

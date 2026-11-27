@@ -79,7 +79,8 @@ export function flattenSegments(scenario: Scenario): SegmentEntry[] {
   return entries;
 }
 
-const copyNozzle = (nozzle: ScenarioNozzle): ScenarioNozzle => ({ ...nozzle, settingsGpm: [...nozzle.settingsGpm] });
+/** A new nozzle like `nozzle`: a new part, so no id (withElementIds gives one). */
+const copyNozzle = ({ id: _, ...nozzle }: ScenarioNozzle): ScenarioNozzle => ({ ...nozzle, settingsGpm: [...nozzle.settingsGpm] });
 
 function nextId(scenario: Scenario, reservedIds: readonly string[]) {
   const used = new Set([...flattenSegments(scenario).flatMap(({ path }) => path), ...reservedIds]);
@@ -133,17 +134,21 @@ export function insertWye(scenario: Scenario, path: readonly string[], at: numbe
   const segment = segmentAt(scenario, path);
   if (!segment || at < 1 || at > segment.sections.length || (at === segment.sections.length && segment.wye)) return scenario;
   const number = nextId(scenario, []);
-  const first: ScenarioBranch = at === segment.sections.length
+  const made: ScenarioBranch = at === segment.sections.length
     ? newBranch(scenario, segment)
     : {
         id: `line-${number}`, name: `Línea ${number}`, open: true,
         sections: segment.sections.slice(at), nozzle: copyNozzle(segment.nozzle),
         ...(segment.wye ? { wye: segment.wye } : {}),
       };
+  // The live nozzle moves to the first outlet with its id; the copy the
+  // segment keeps for removeWye is inactive and gives its id up.
+  const first: ScenarioBranch = { ...made, nozzle: { ...made.nozzle, ...(segment.nozzle.id === undefined ? {} : { id: segment.nozzle.id }) } };
   return editSegment(scenario, path, (s) => ({
     ...s,
+    nozzle: copyNozzle(s.nozzle),
     sections: s.sections.slice(0, at),
-    wye: { ...(device === "wye" ? {} : { device }), branches: outletsAfter(scenario, s, first, device) },
+    wye: { device, branches: outletsAfter(scenario, s, first, device) },
   }));
 }
 
@@ -212,7 +217,7 @@ export function setDevice(scenario: Scenario, path: readonly string[], device: W
       branches = branches.filter((_, j) => j !== i);
     }
     while (branches.length < WYE_DEVICES[device].outlets) branches.push(newOutlet(scenario, segment, branches.map((b) => b.id)));
-    return { ...segment, wye: { ...(device === "wye" ? {} : { device }), branches } };
+    return { ...segment, wye: { device, branches } };
   });
 }
 

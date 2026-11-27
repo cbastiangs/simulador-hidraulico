@@ -1,12 +1,11 @@
 import { parsePool, type PoolSupply } from "./pool.ts";
-import { solveScenarioTree } from "./tree.ts";
-import { parseTank, emptySupplyResult, type Tank } from "./tank.ts";
+import { parseTank, type Tank } from "./tank.ts";
 import { parseHydrant, type HydrantSupply } from "./supply.ts";
-import { parsePump, solvePump, type PumpConfig } from "./pump.ts";
+import { parsePump, type PumpConfig } from "./pump.ts";
 import { NOZZLE_SPECS, WYE_DEVICES, type WyeDevice } from "./catalog.ts";
 import { ratingOf, reactionOf, type NozzleDesign, type Reaction } from "./nozzle.ts";
 import { HOSE_SIZES, METHODS, type FittingKind, type MethodId } from "./references.ts";
-import { solveSeriesLine, type Fitting, type SeriesLine, type SeriesResult } from "./series.ts";
+import type { Fitting, SeriesLine, SeriesResult } from "./series.ts";
 
 /**
  * The scenario document: everything that decides a lay's hydraulics, as
@@ -28,6 +27,12 @@ import { solveSeriesLine, type Fitting, type SeriesLine, type SeriesResult } fro
  */
 
 export const SCENARIO_SCHEMA = "simulador-hidraulico/scenario";
+
+/** The drawing aim a scenario without one uses (docs/MODEL.md §3.14). */
+export const DEFAULT_AIM_DEG = 32;
+
+/** The scenario version this build writes and reads after migration. */
+export const SCENARIO_VERSION = 1;
 
 /**
  * Where the line starts: a pump outlet, or a standpipe outlet on the fire
@@ -51,6 +56,11 @@ export type ScenarioSource = {
 };
 
 export type ScenarioSection = {
+  /**
+   * Stable element id, unique in the document (ARCHITECTURE.md §5.2). Optional
+   * in stored documents; a parsed document always has it (`withElementIds`).
+   */
+  id?: string;
   /** Catalog row (references.ts HOSE_SIZES) the values came from; null when entered by hand. */
   hoseSizeId: string | null;
   diameterIn: number;
@@ -80,6 +90,8 @@ export type ScenarioSection = {
  * selected (MODEL.md §3.5). The solver sees only the selected rating.
  */
 export type ScenarioNozzle = {
+  /** Stable element id; see ScenarioSection.id. */
+  id?: string;
   kind: "fixed-orifice" | "selectable";
   /** Catalog spec (catalog.ts NOZZLE_SPECS) the values came from; null when entered by hand. */
   specId: string | null;
@@ -91,21 +103,26 @@ export type ScenarioNozzle = {
   ratedPressurePsi: number;
   /** 0 straight stream … 1 wide fog. Drawing only: the flow does not depend on it (MODEL.md §3.5). */
   pattern: number;
-  /** Drawing elevation above horizontal, degrees. Absent retains the original 32° aim. */
-  aimDeg?: number;
+  /** Drawing elevation above horizontal, degrees. Legacy documents default to 32°. */
+  aimDeg: number;
   open: boolean;
   /**
-   * Absent means `fog` (documents from before 2026-10-17). `smooth-bore`: the
-   * rating follows `tipIn` at `ratedPressurePsi`. `open-end`: no nozzle; the
+   * The parser resolves the legacy absence of this field to `fog`. A
+   * `smooth-bore` rating follows `tipIn` at `ratedPressurePsi`; an `open-end`
    * line flows through its last coupling and cannot be shut (MODEL.md §3.4d).
    */
-  design?: NozzleDesign;
+  design: NozzleDesign;
   /** A smooth bore's tip, inches. */
   tipIn?: number;
 };
 
-/** Absent `device` is a bifurco; `branches` holds one per outlet (WYE_DEVICES). */
-export type ScenarioWye = { device?: WyeDevice; branches: ScenarioBranch[] };
+/** `branches` holds one per outlet (WYE_DEVICES); legacy documents default to `wye`. */
+export type ScenarioWye = {
+  /** Stable element id; see ScenarioSection.id. */
+  id?: string;
+  device: WyeDevice;
+  branches: ScenarioBranch[];
+};
 
 /**
  * A hose path after one independently open/shut wye outlet. Heights stay
@@ -136,17 +153,18 @@ export type Scenario = {
   apparatusName?: string;
   methodId: MethodId;
   /**
-   * "Accesorios automáticos" (ROADMAP §11, decision 6). Absent or true: every
+   * "Accesorios automáticos" (ROADMAP §11, decision 6). True: every
    * coupling-size mismatch gets an adapter, derived, never stored. False:
    * adapters are placed by hand, and a mismatch without one leaves the line
-   * unconnected (`missingAdapters`).
+   * unconnected (`missingAdapters`). Legacy documents default to true.
    */
-  autoFittings?: boolean;
+  autoFittings: boolean;
   /**
    * The building's floor-to-floor height, metres (UX.md §2): the canvas's
-   * floor lines, snapping and "piso n" labels. Drawing only; absent means 3.
+   * floor lines, snapping and "piso n" labels. Drawing only; legacy documents
+   * default to 3.
    */
-  floorHeightM?: number;
+  floorHeightM: number;
   source: ScenarioSource;
   /** Optional independent pump outlets; root sections must then be empty. */
   discharges?: ScenarioDischarge[];
@@ -166,6 +184,50 @@ export class ScenarioError extends Error {
     this.path = path;
   }
 }
+
+/**
+ * A document written by a newer version of the app: not corrupt, just not
+ * readable here. Kept distinct so the screen can say "update the app"
+ * instead of "invalid document" (ARCHITECTURE.md §5.2).
+ */
+export class NewerVersionError extends ScenarioError {
+  readonly version: number;
+
+  constructor(path: string, version: number) {
+    super(path, `version ${version} is newer than this app reads`);
+    this.name = "NewerVersionError";
+    this.version = version;
+  }
+}
+
+/**
+ * One step of a migration chain: the raw document at version `n` in, the raw
+ * document at version `n + 1` out. Runs before validation, on untrusted data,
+ * so it must not assume any field is well-formed; the parser checks the result.
+ */
+export type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
+
+/**
+ * Brings a raw document up to `current` through `steps` (keyed by the version
+ * each step starts from), then returns it for validation. A version above
+ * `current` is a `NewerVersionError`; a missing or non-integer version, or
+ * one with no step, is invalid.
+ */
+export function migrate(raw: Record<string, unknown>, current: number, steps: Readonly<Record<number, Migration>>, path = "version"): Record<string, unknown> {
+  let doc = raw;
+  for (;;) {
+    const version = doc.version;
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 1) throw new ScenarioError(path, "must be a whole number from 1");
+    if (version === current) return doc;
+    if (version > current) throw new NewerVersionError(path, version);
+    const step = steps[version];
+    if (!step) throw new ScenarioError(path, `has no migration from ${version}`);
+    doc = step(doc);
+  }
+}
+
+/** Scenario migrations, keyed by the version each starts from. None yet: version 1 is the first. */
+const SCENARIO_MIGRATIONS: Readonly<Record<number, Migration>> = {};
 
 const MAX_SECTIONS = 100;
 
@@ -210,6 +272,17 @@ function fittingList(value: unknown, path: string): FittingKind[] {
   return FITTING_KINDS.filter((k) => kinds.includes(k));
 }
 
+const MAX_ELEMENT_ID = 40;
+
+/** A stored element id: absent (assigned later by `withElementIds`) or a short nonempty string. */
+function elementId(value: unknown, path: string): { id?: string } {
+  if (value === undefined) return {};
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_ELEMENT_ID) {
+    throw new ScenarioError(path, `must be a nonempty id of at most ${MAX_ELEMENT_ID} characters`);
+  }
+  return { id: value };
+}
+
 function idOrNull(value: unknown, path: string) {
   if (value === null) return null;
   if (typeof value !== "string" || value.length > 100) throw new ScenarioError(path, "must be an id or null");
@@ -219,7 +292,7 @@ function idOrNull(value: unknown, path: string) {
 function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
   const doc = record(value, "scenario");
   if (doc.schema !== SCENARIO_SCHEMA) throw new ScenarioError("schema", `must be "${SCENARIO_SCHEMA}"`);
-  if (doc.version !== 1) throw new ScenarioError("version", "must be 1");
+  if (doc.version !== SCENARIO_VERSION) throw new ScenarioError("version", `must be ${SCENARIO_VERSION}`);
   if (typeof doc.name !== "string" || doc.name.length > 200) {
     throw new ScenarioError("name", "must be text of at most 200 characters");
   }
@@ -253,11 +326,11 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
   if (nozzleKind === "selectable" && (settingsGpm.length < 2 || !settingsGpm.includes(ratedFlowGpm))) {
     throw new ScenarioError("nozzle.settingsGpm", "must list 2 or more settings, including ratedFlowGpm");
   }
-  const aimDeg = nozzle.aimDeg === undefined ? undefined : number(nozzle.aimDeg, "nozzle.aimDeg", "zero or more");
-  if (aimDeg !== undefined && aimDeg > 90) throw new ScenarioError("nozzle.aimDeg", "must be between 0 and 90");
+  const aimDeg = nozzle.aimDeg === undefined ? DEFAULT_AIM_DEG : number(nozzle.aimDeg, "nozzle.aimDeg", "zero or more");
+  if (aimDeg > 90) throw new ScenarioError("nozzle.aimDeg", "must be between 0 and 90");
   const pattern = number(nozzle.pattern, "nozzle.pattern", "zero or more");
   if (pattern > 1) throw new ScenarioError("nozzle.pattern", "must be between 0 and 1");
-  const design = nozzle.design === undefined ? undefined : oneOf(nozzle.design, "nozzle.design", ["fog", "smooth-bore", "open-end"] as const);
+  const design = nozzle.design === undefined ? "fog" : oneOf(nozzle.design, "nozzle.design", ["fog", "smooth-bore", "open-end"] as const);
   const tipIn = nozzle.tipIn === undefined ? undefined : number(nozzle.tipIn, "nozzle.tipIn", "greater than zero");
   if (design === "smooth-bore" && tipIn === undefined) throw new ScenarioError("nozzle.tipIn", "is required for a smooth bore");
   // An open end keeps the nozzle it came from (any kind) for "Poner pitón"; the solver ignores it.
@@ -271,8 +344,8 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
     name: doc.name,
     ...(doc.apparatusName === undefined ? {} : { apparatusName: doc.apparatusName as string }),
     methodId: oneOf(doc.methodId, "methodId", Object.keys(METHODS) as MethodId[]),
-    ...(doc.autoFittings === undefined ? {} : { autoFittings: boolFlag(doc.autoFittings, "autoFittings") }),
-    ...(doc.floorHeightM === undefined ? {} : { floorHeightM: number(doc.floorHeightM, "floorHeightM", "greater than zero") }),
+    autoFittings: doc.autoFittings === undefined ? true : boolFlag(doc.autoFittings, "autoFittings"),
+    floorHeightM: doc.floorHeightM === undefined ? 3 : number(doc.floorHeightM, "floorHeightM", "greater than zero"),
     source: {
       kind: oneOf(source.kind, "source.kind", ["fixed-pressure"] as const),
       ...(pool && { pool }),
@@ -289,6 +362,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       const path = `sections[${i}]`;
       const section = record(raw, path);
       return {
+        ...elementId(section.id, `${path}.id`),
         hoseSizeId: idOrNull(section.hoseSizeId, `${path}.hoseSizeId`),
         diameterIn: number(section.diameterIn, `${path}.diameterIn`, "greater than zero"),
         frictionCoefficient: number(section.frictionCoefficient, `${path}.frictionCoefficient`, "zero or more"),
@@ -300,6 +374,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       };
     }),
     nozzle: {
+      ...elementId(nozzle.id, "nozzle.id"),
       kind: nozzleKind,
       specId: idOrNull(nozzle.specId, "nozzle.specId"),
       ...(nozzle.inletIn === undefined ? {} : { inletIn: number(nozzle.inletIn, "nozzle.inletIn", "greater than zero") }),
@@ -307,10 +382,10 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       ratedFlowGpm,
       ratedPressurePsi: number(nozzle.ratedPressurePsi, "nozzle.ratedPressurePsi", "greater than zero"),
       pattern,
-      ...(aimDeg === undefined ? {} : { aimDeg }),
+      aimDeg,
       // An open end has nothing to shut (MODEL.md §3.4d).
       open: design === "open-end" ? true : nozzle.open,
-      ...(design === undefined ? {} : { design }),
+      design,
       ...(tipIn === undefined ? {} : { tipIn }),
     },
   };
@@ -332,18 +407,17 @@ function parseSourcePump(value: unknown): PumpConfig {
   catch { throw new ScenarioError("source.pump", "must contain a valid curve and control"); }
 }
 
-/** No supported operating point: do not expose a guessed discharge or delivery. */
-export function unavailablePumpResult(result: SeriesResult): SeriesResult {
-  return { ...result, state: "unbalanced", flowGpm: 0, nozzlePressurePsi: null,
-    nodes: result.nodes.map(n => ({ ...n, pressurePsi: null })), terms: [],
-    frictionLossPsi: 0, fittingLossPsi: 0, elevationPressurePsi: 0,
-    issues: [] };
-}
 
 /** Parse the optional tree without changing the version-1 series document. */
 export function parseScenario(value: unknown): Scenario {
-  const doc = record(value, "scenario");
-  const root = parseSingleScenario(value, doc.discharges !== undefined);
+  const raw = record(value, "scenario");
+  if (raw.schema !== SCENARIO_SCHEMA) throw new ScenarioError("schema", `must be "${SCENARIO_SCHEMA}"`);
+  const doc = migrate(raw, SCENARIO_VERSION, SCENARIO_MIGRATIONS);
+  return withElementIds(parseTree(doc));
+}
+
+function parseTree(doc: Record<string, unknown>): Scenario {
+  const root = parseSingleScenario(doc, doc.discharges !== undefined);
   if (doc.discharges !== undefined && (root.sections.length || doc.wye !== undefined)) {
     throw new ScenarioError("discharges", "requires an empty root with no wye");
   }
@@ -379,14 +453,14 @@ export function parseScenario(value: unknown): Scenario {
   function parseWye(value: unknown, path: string, depth: number): ScenarioWye {
     if (depth > 8) throw new ScenarioError(path, "must have at most 8 nested wyes");
     const wye = record(value, path);
-    const device = wye.device === undefined ? undefined : oneOf(wye.device, `${path}.device`, Object.keys(WYE_DEVICES) as WyeDevice[]);
-    const outlets = WYE_DEVICES[device ?? "wye"].outlets;
+    const device = wye.device === undefined ? "wye" : oneOf(wye.device, `${path}.device`, Object.keys(WYE_DEVICES) as WyeDevice[]);
+    const outlets = WYE_DEVICES[device].outlets;
     if (!Array.isArray(wye.branches) || wye.branches.length !== outlets) {
       throw new ScenarioError(`${path}.branches`, `must contain ${outlets} branches, one per outlet`);
     }
     const branches = wye.branches.map((b, i) => parseBranch(b, `${path}.branches[${i}]`, depth));
     if (!branches.some(b => b.sections.length)) throw new ScenarioError(`${path}.branches`, "must have at least one outlet with a hose");
-    return { ...(device === undefined ? {} : { device }), branches };
+    return { ...elementId(wye.id, `${path}.id`), device, branches };
   }
   if (doc.discharges !== undefined) {
     if (!Array.isArray(doc.discharges) || doc.discharges.length < 1 || doc.discharges.length > 8) {
@@ -397,6 +471,66 @@ export function parseScenario(value: unknown): Scenario {
   }
   return { ...root, ...(doc.wye === undefined ? {} : { wye: parseWye(doc.wye, "wye", 1) }) };
 }
+
+/**
+ * The scenario with every hose section, nozzle and wye carrying an id that is
+ * unique across the document, branch ids included (ARCHITECTURE.md §5.2).
+ *
+ * Deterministic: the walk is root first, then each segment's sections in
+ * order, its nozzle, its wye, then its branches in order. A valid id seen for
+ * the first time is kept. A missing id, or a repeat of one already seen (an
+ * edit that copied an element), gets the lowest free `h<n>` (hose), `n<n>`
+ * (nozzle) or `w<n>` (wye). So a document without ids gets the same ids on
+ * every parse, and running it twice changes nothing.
+ *
+ * The parser calls it, and so must every edit funnel that can create
+ * elements, until commands assign ids themselves (migration step 3).
+ */
+export function withElementIds(scenario: Scenario): Scenario {
+  const used = new Set<string>();
+  const collect = (segment: Scenario | ScenarioBranch) => {
+    for (const branch of branchesOf(segment)) { used.add(branch.id); collect(branch); }
+  };
+  collect(scenario);
+  // Pass 1: reserve every stored id at its first occurrence, so a new element
+  // inserted before it can never take it.
+  const keep: boolean[] = [];
+  const reserve = (id: string | undefined) => {
+    const kept = id !== undefined && !used.has(id);
+    if (kept) used.add(id);
+    keep.push(kept);
+  };
+  const walk = (s: Scenario | ScenarioBranch, visit: (id: string | undefined, prefix: Prefix) => void) => {
+    for (const section of s.sections) visit(section.id, "h");
+    visit(s.nozzle.id, "n");
+    if (s.wye) visit(s.wye.id, "w");
+    for (const branch of branchesOf(s)) walk(branch, visit);
+  };
+  walk(scenario, reserve);
+  // Pass 2, same order: kept ids stay; the rest get the lowest free one.
+  const next: Record<Prefix, number> = { h: 1, n: 1, w: 1 };
+  let at = 0;
+  const claim = (id: string | undefined, prefix: Prefix): string => {
+    if (keep[at++]) return id!;
+    while (used.has(`${prefix}${next[prefix]}`)) next[prefix]++;
+    const fresh = `${prefix}${next[prefix]}`;
+    used.add(fresh);
+    return fresh;
+  };
+  function segment<T extends Scenario | ScenarioBranch>(s: T): T {
+    const sections = s.sections.map((section) => ({ ...section, id: claim(section.id, "h") }));
+    const nozzle = { ...s.nozzle, id: claim(s.nozzle.id, "n") };
+    const out = { ...s, sections, nozzle } as T;
+    if (s.wye) {
+      const id = claim(s.wye.id, "w");
+      out.wye = { ...s.wye, id, branches: s.wye.branches.map(segment) };
+    }
+    if ("discharges" in s && s.discharges) (out as Scenario).discharges = s.discharges.map(segment);
+    return out;
+  }
+  return segment(scenario);
+}
+type Prefix = "h" | "n" | "w";
 
 /** A hose's coupling size: its catalog row's, else its diameter (hand-entered or large-diameter hose). */
 export function couplingOf(section: ScenarioSection): number {
@@ -423,17 +557,30 @@ export type Joint = {
   missing: boolean;
 };
 
-export const isAuto = (scenario: Scenario) => scenario.autoFittings !== false;
+export const isAuto = (scenario: Scenario) => scenario.autoFittings;
 
 export function joints(scenario: Scenario): Joint[] {
-  const { sections, source, nozzle } = scenario;
+  return jointsOf(scenario, scenario.source, isAuto(scenario));
+}
+
+/**
+ * The joints of one segment (a line, a discharge or a wye outlet's hoses):
+ * `start` is what sits upstream of its first hose (a pump outlet's size and
+ * fittings; nothing on a wye outlet). Joint 0 is that start, joint i the
+ * coupling after hose i − 1, the last the nozzle inlet.
+ */
+export function jointsOf(
+  segment: { sections: readonly ScenarioSection[]; nozzle: ScenarioNozzle; wye?: ScenarioWye },
+  start: { outletSizeIn?: number; fittings?: readonly FittingKind[] },
+  auto: boolean,
+): Joint[] {
+  const { sections, nozzle } = segment;
   // An open end has no nozzle to fit: water leaves through the hose's own coupling.
-  const nozzleInlet = scenario.wye || nozzle.design === "open-end" ? undefined : nozzle.inletIn ?? NOZZLE_SPECS.find((n) => n.id === nozzle.specId)?.inletIn;
-  const auto = isAuto(scenario);
+  const nozzleInlet = segment.wye || nozzle.design === "open-end" ? undefined : nozzle.inletIn ?? NOZZLE_SPECS.find((n) => n.id === nozzle.specId)?.inletIn;
   return Array.from({ length: sections.length + 1 }, (_, index) => {
-    const upIn = index === 0 ? source.outletSizeIn : couplingOf(sections[index - 1]);
+    const upIn = index === 0 ? start.outletSizeIn : couplingOf(sections[index - 1]);
     const downIn = index === sections.length ? nozzleInlet : couplingOf(sections[index]);
-    const placed = (index === 0 ? source.fittings : sections[index - 1].endFittings) ?? [];
+    const placed = [...((index === 0 ? start.fittings : sections[index - 1].endFittings) ?? [])];
     const mismatch = upIn !== undefined && downIn !== undefined && upIn !== downIn;
     const hasAdapter = placed.includes("adapter");
     return {
@@ -448,16 +595,17 @@ export function joints(scenario: Scenario): Joint[] {
   });
 }
 
+/** Every fitting a segment's joints hold, placed or derived, in joint order. */
+export const fittingsAt = (list: readonly Joint[]): Fitting[] => list.flatMap((j) => [
+  ...(j.auto ? [{ joint: j.index, kind: "adapter" as const }] : []),
+  ...j.placed.map((kind) => ({ joint: j.index, kind })),
+]);
+
 /** The joints a manual-mode line can't be connected at. */
 export const missingAdapters = (scenario: Scenario) => joints(scenario).filter((j) => j.missing);
 
 /** Every fitting the line has, placed or derived, in joint order. */
-export function fittingsOf(scenario: Scenario): Fitting[] {
-  return joints(scenario).flatMap((j) => [
-    ...(j.auto ? [{ joint: j.index, kind: "adapter" as const }] : []),
-    ...j.placed.map((kind) => ({ joint: j.index, kind })),
-  ]);
-}
+export const fittingsOf = (scenario: Scenario): Fitting[] => fittingsAt(joints(scenario));
 
 /**
  * The bore water leaves through when nothing is on the end: the last hose's
@@ -495,7 +643,10 @@ export function reactionAt(
   return reactionOf(segment.nozzle, endBoreIn(segment.sections), result.flowGpm, result.nozzlePressurePsi ?? 0, METHODS[methodId]);
 }
 
-/** The engine's input for a parsed document. */
+/**
+ * A single line as `series.ts`'s input: the oracle the one solver is tested
+ * against (tests/equivalence.test.mjs). The app solves through `solve.ts`.
+ */
 export function toSeriesLine(scenario: Scenario): SeriesLine {
   const nozzle = resolvedNozzle(scenario.sections, scenario.nozzle);
   return {
@@ -508,35 +659,3 @@ export function toSeriesLine(scenario: Scenario): SeriesLine {
     nozzle: { ratedFlowGpm: nozzle.ratedFlowGpm, ratedPressurePsi: nozzle.ratedPressurePsi, open: nozzle.open },
   };
 }
-
-/**
- * Solves under the document's method, or another one (the reference shown
- * beside it). A line with a missing adapter isn't connected, so no water
- * flows. Pressure beyond the disconnected joint is unknown.
- */
-export function solveScenario(scenario: Scenario, methodId: MethodId = scenario.methodId): SeriesResult {
-  if (scenario.discharges) return solveScenarioTree(scenario, methodId).root.result;
-  if (!scenario.source.hydrant && !scenario.source.pool && scenario.source.tank?.remainingGal === 0) {
-    return emptySupplyResult(solveScenario({ ...scenario, source: { ...scenario.source, tank: undefined, pump: undefined, pressurePsi: 0 } }, methodId));
-  }
-  if (scenario.source.pump) {
-    const fixed = (pressurePsi: number) => solveScenario({ ...scenario,
-      source: { ...scenario.source, tank: undefined, hydrant: undefined, pool: undefined, pump: undefined, pressurePsi } }, methodId);
-    const pump = solvePump(scenario.source.pump, scenario.source.pressurePsi, p => {
-      const r = fixed(p); return { flowGpm: r.flowGpm, balanced: !r.issues.length, issue: r.issues[0] };
-    }, scenario.source.hydrant ?? scenario.source.pool);
-    const result = fixed(pump.pressurePsi ?? 0);
-    return { ...(pump.pressurePsi === null ? unavailablePumpResult(result) : result), pump };
-  }
-
-  const line = toSeriesLine(scenario);
-  const missing = missingAdapters(scenario);
-  const result = solveSeriesLine(missing.length ? { ...line, nozzle: { ...line.nozzle, open: false } } : line, METHODS[methodId]);
-  if (!missing.length) return result;
-  return {
-    ...result, state: "isolated", issues: [], nozzlePressurePsi: null,
-    nodes: result.nodes.map((node, i) => i > missing[0].index ? { ...node, pressurePsi: null } : node),
-  };
-}
-
-export { solveScenarioTree, pathResult, type ScenarioTreeResult, type TreeSegmentResult, type TreeIssue } from "./tree.ts";

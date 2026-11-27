@@ -1,8 +1,10 @@
 <script lang="ts">
   import { deliveredFlow, pumpLimitMessage } from "$lib/readings.ts";
   import { u } from "$lib/display-units.svelte.ts";
-  import type { Scenario, ScenarioBranch, ScenarioTreeResult, TreeSegmentResult } from "$hydraulics/scenario.ts";
+  import type { Scenario, ScenarioBranch } from "$hydraulics/scenario.ts";
+import type { ScenarioTreeResult, TreeSegmentResult } from "$hydraulics/solve.ts";
   import * as branch from "$lib/branch-edit.ts";
+  import { pathKey } from "$lib/document.ts";
   import { leafColor } from "$lib/line-colors.ts";
 
   // Every line of a branched lay at once (UX.md §2/§3), read-only: the drawn
@@ -76,7 +78,7 @@
   {/if}
 
   <ul class="segments">
-    {#each entries as entry (entry.path.join("/") || "root")}
+    {#each entries as entry (pathKey(entry.path))}
       {@const r = entry.result}
       {@const ref = referenceAt(entry.path)}
       <li>

@@ -1,6 +1,6 @@
 import { NOZZLE_SPECS, type NozzleSpec } from "$hydraulics/catalog.ts";
 import { HOSE_SIZES, type FittingKind } from "$hydraulics/references.ts";
-import { endBoreIn, joints, type Scenario, type ScenarioSection, type ScenarioBranch } from "$hydraulics/scenario.ts";
+import { DEFAULT_AIM_DEG, endBoreIn, joints, type Scenario, type ScenarioSection, type ScenarioBranch } from "$hydraulics/scenario.ts";
 import type { MethodId } from "$hydraulics/references.ts";
 import { runsOf, tautRunM } from "$lib/geometry/world.ts";
 
@@ -58,7 +58,7 @@ function withFittings(scenario: Scenario, joint: number, kinds: readonly Fitting
 export function toggleFitting(scenario: Scenario, joint: number, kind: FittingKind): Scenario {
   const placed = placedAt(scenario, joint);
   if (placed.includes(kind)) return withFittings(scenario, joint, placed.filter((k) => k !== kind));
-  if (kind === "adapter" && (scenario.autoFittings !== false || !joints(scenario)[joint].mismatch)) return scenario;
+  if (kind === "adapter" && (scenario.autoFittings || !joints(scenario)[joint].mismatch)) return scenario;
   return withFittings(scenario, joint, [...placed, kind]);
 }
 
@@ -94,8 +94,7 @@ export function setAutoFittings(scenario: Scenario, on: boolean): Scenario {
       ...(segment.wye ? { wye: { ...segment.wye, branches: segment.wye.branches.map((b) => visit(b, false)) } } : {}),
     };
   }
-  const { autoFittings: _, ...changed } = visit(scenario, true);
-  return on ? changed : { ...changed, autoFittings: false };
+  return { ...visit(scenario, true), autoFittings: on };
 }
 
 export function setSourcePressure(scenario: Scenario, pressurePsi: number): Scenario {
@@ -208,7 +207,8 @@ export function insertSection(scenario: Scenario, at: number): Scenario {
   const n = scenario.sections.length;
   if (at < 0 || at > n) return scenario;
   const like = scenario.sections[Math.min(at, n - 1)];
-  const { endFittings: _, runM: __, lengthFree: ___, ...hose } = like;
+  // A new hose like its neighbour, but its own part: no id (withElementIds gives one).
+  const { endFittings: _, runM: __, lengthFree: ___, id: ____, ...hose } = like;
   const added: ScenarioSection = { ...hose, endElevationM: startElevationM(scenario, at) };
   if (at < n) return { ...scenario, sections: [...scenario.sections.slice(0, at), added, ...scenario.sections.slice(at)] };
   const { endFittings, ...joined } = scenario.sections[n - 1];
@@ -234,7 +234,9 @@ export function splitSection(scenario: Scenario, i: number): Scenario {
   const { endFittings: _, ...hose } = s;
   const half = (part: number) => (s.runM === undefined ? {} : { runM: (run * part) / s.lengthM });
   const a: ScenarioSection = { ...hose, lengthM: first, endElevationM: start + ((s.endElevationM - start) * first) / s.lengthM, ...half(first) };
-  const b: ScenarioSection = { ...s, lengthM: s.lengthM - first, ...half(s.lengthM - first) };
+  // The upstream half keeps the hose's id; the downstream half is a new part.
+  const { id: _id, ...rest } = s;
+  const b: ScenarioSection = { ...rest, lengthM: s.lengthM - first, ...half(s.lengthM - first) };
   return { ...scenario, sections: [...scenario.sections.slice(0, i), a, b, ...scenario.sections.slice(i + 1)] };
 }
 
@@ -287,8 +289,8 @@ function nozzleFromSpec(spec: NozzleSpec): Scenario["nozzle"] {
   return {
     kind: spec.kind, specId: spec.id, inletIn: spec.inletIn,
     settingsGpm: [...spec.settingsGpm], ratedFlowGpm: spec.ratedFlowGpm, ratedPressurePsi: spec.ratedPressurePsi,
-    pattern: 0, open: true,
-    ...(spec.design === "smooth-bore" ? { design: "smooth-bore", tipIn: spec.tipIn } : {}),
+    pattern: 0, open: true, design: spec.design, aimDeg: DEFAULT_AIM_DEG,
+    ...(spec.design === "smooth-bore" ? { tipIn: spec.tipIn } : {}),
   };
 }
 
@@ -300,8 +302,9 @@ export function setNozzleSpec(scenario: Scenario, specId: string): Scenario {
     ...scenario,
     nozzle: {
       ...nozzleFromSpec(spec),
+      ...(scenario.nozzle.id === undefined ? {} : { id: scenario.nozzle.id }),
       pattern: scenario.nozzle.pattern,
-      ...(scenario.nozzle.aimDeg === undefined ? {} : { aimDeg: scenario.nozzle.aimDeg }),
+      aimDeg: scenario.nozzle.aimDeg,
       // A nozzle put back on an open end starts shut, as one is screwed on.
       open: scenario.nozzle.design === "open-end" ? false : scenario.nozzle.open,
     },
@@ -348,6 +351,7 @@ export function setNozzleRating(
     nozzle: {
       ...fog,
       specId: null,
+      design: "fog",
       kind: typedFlow ? "fixed-orifice" : nozzle.kind,
       settingsGpm: typedFlow ? [] : nozzle.settingsGpm,
       ratedFlowGpm: within(rating.ratedFlowGpm ?? nozzle.ratedFlowGpm, LIMITS.ratedFlowGpm),
@@ -385,7 +389,7 @@ export function setFloorHeight(scenario: Scenario, floorHeightM: number): Scenar
   return { ...scenario, floorHeightM: within(floorHeightM, LIMITS.floorHeightM) };
 }
 
-export const floorOf = (scenario: Scenario) => scenario.floorHeightM ?? 3;
+export const floorOf = (scenario: Scenario) => scenario.floorHeightM;
 
 /**
  * "Línea nueva": one flat 15 m length of 1½″ and an Akron Turbojet 1720, the
@@ -401,6 +405,8 @@ export function blankLine(scenario: Scenario): Scenario {
     version: scenario.version,
     name: "Línea nueva",
     methodId: scenario.methodId,
+    autoFittings: scenario.autoFittings,
+    floorHeightM: scenario.floorHeightM,
     source: { kind: "fixed-pressure", pressurePsi: 100 },
     sections,
     nozzle: nozzleFromSpec(nozzle),

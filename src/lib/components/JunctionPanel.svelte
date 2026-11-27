@@ -2,6 +2,7 @@
   import { u } from "$lib/display-units.svelte.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
   import * as branch from "$lib/branch-edit.ts";
+  import { pathKey } from "$lib/document.ts";
   import { leafColor } from "$lib/line-colors.ts";
   import { prefs, setControls } from "$lib/prefs.svelte.ts";
   import WyeCloseUp from "./WyeCloseUp.svelte";
@@ -31,7 +32,7 @@
   const segments = $derived(junction.outlets.map((o) => ({ ...o, segment: branch.segmentAt(tree, o.path)! })));
   const DEVICES = [{ id: "wye", label: "Bifurco" }, { id: "trifurca", label: "Trifurco" }] as const;
   const readingOf = (o: { open: boolean; path: string[]; empty: boolean }) => {
-    const r = outlets[o.path.join("/")];
+    const r = outlets[pathKey(o.path)];
     const what = o.empty ? "Vacía · " : "";
     return !o.open ? `${what}Válvula cerrada` : r?.isolated ? "Aislada" : r ? `${what}${u.q(r.flowGpm, 0)} ${u.flow}` : "";
   };
@@ -54,7 +55,7 @@
 
 <ul class="outlets">
   {#each segments as o (o.id)}
-    {@const r = outlets[o.path.join("/")]}
+    {@const r = outlets[pathKey(o.path)]}
     <li class:active={o.active} class:empty={o.empty}>
       <div class="who">
         {#if o.empty}

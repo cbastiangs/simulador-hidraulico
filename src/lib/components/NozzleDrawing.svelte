@@ -4,7 +4,6 @@
   import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
   import { anatomyOf } from "$lib/nozzle-anatomy.ts";
   import { sideArtOf } from "$lib/nozzle-art/index.ts";
-  import { DEFAULT_AIM_DEG } from "$hydraulics/reach.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
@@ -51,7 +50,7 @@
     waterPhase?: (node: SVGPathElement, value: WaterMotion) => { update(v: WaterMotion): void; destroy(): void };
   } = $props();
 
-  const design = $derived(nozzle.design ?? "fog");
+  const design = $derived(nozzle.design);
   const anatomy = $derived(anatomyOf(nozzle));
   const art = $derived(sideArtOf(nozzle));
   const fog = $derived(design !== "open-end" && design !== "smooth-bore");
@@ -60,7 +59,7 @@
   // An open end has no rating; its stream grows with flow against a typical handline flow.
   const ratedFlow = $derived(design === "smooth-bore" ? smoothBoreFlowGpm(nozzle.tipIn!, nozzle.ratedPressurePsi) : nozzle.ratedFlowGpm);
   const flow = Tween.of(() => Math.min(flowGpm / (design === "open-end" ? 250 : ratedFlow), 1.3), { duration: 300 });
-  const aim = $derived(nozzle.aimDeg ?? DEFAULT_AIM_DEG);
+  const aim = $derived(nozzle.aimDeg);
   // Ease the size as flow changes. Read aim directly so the water always
   // leaves along the barrel while the operator moves the angle control.
   const arcScale = Tween.of(() => jet ? Math.hypot(jet.reachM, jet.riseScaleM) : 0, { duration: 300 });

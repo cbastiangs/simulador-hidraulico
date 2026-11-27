@@ -4,7 +4,10 @@ import { requiredPumpPressurePsi, solveAttackLine } from "../src/hydraulics/line
 import { METHODS } from "../src/hydraulics/references.ts";
 import { solveSeriesLine } from "../src/hydraulics/series.ts";
 import { feetToMeters } from "../src/hydraulics/units.ts";
-import { solveScenarioTree } from "../src/hydraulics/tree.ts";
+import { solveScenarioTree as solveScenarioTreeParsed } from "../src/hydraulics/solve.ts";
+import { parseScenario } from "../src/hydraulics/scenario.ts";
+// The solver reads parsed scenarios only (ARCHITECTURE.md §5.3); these literals pass the parser first.
+const solveScenarioTree = (scenario, methodId) => solveScenarioTreeParsed(parseScenario(scenario), methodId);
 
 // Expected values are worked by hand in the comments, or come from line.ts's
 // closed form -- an independent derivation of the same laws.

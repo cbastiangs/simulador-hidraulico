@@ -1,6 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import type { Scenario, ScenarioTreeResult } from "$hydraulics/scenario.ts";
+  import type { Scenario } from "$hydraulics/scenario.ts";
+import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
   import { PIECES, type PieceId } from "$lib/pieces.ts";
   import { rearTruckHeight } from "$lib/geometry/rear-truck";
   import RearTruck from "./RearTruck.svelte";

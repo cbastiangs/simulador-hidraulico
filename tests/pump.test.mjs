@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { WATEROUS_CX, scaledPumpCurve, pumpPressureAt, solvePump } from '../src/hydraulics/pump.ts';
-import { parseScenario, solveScenario, solveScenarioTree, pathResult } from '../src/hydraulics/scenario.ts';
+import { parseScenario } from '../src/hydraulics/scenario.ts';
+import { solveScenario as solveScenarioParsed, solveScenarioTree as solveScenarioTreeParsed, pathResult } from '../src/hydraulics/solve.ts';
+// The solver reads parsed scenarios only (ARCHITECTURE.md §5.3); these literals pass the parser first.
+const solveScenario = (scenario, methodId) => solveScenarioParsed(parseScenario(scenario), methodId);
+const solveScenarioTree = (scenario, methodId) => solveScenarioTreeParsed(parseScenario(scenario), methodId);
 const near=(a,b,t=1e-5)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b} ± ${t}`);
 const config=(mode='pressure',speedRpm=4000)=>({curve:structuredClone(WATEROUS_CX),mode,speedRpm});
 const hose={hoseSizeId:null,diameterIn:2.5,frictionCoefficient:2,lengthM:0,endElevationM:0};

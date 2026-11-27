@@ -53,7 +53,7 @@ test("6-inch suction and recirculation break-even at 500 gpm attack flow", () =>
 
 import { readFileSync } from "node:fs";
 import { assistedDraft } from "../src/hydraulics/jet-draft.ts";
-import { solveScenarioTree } from "../src/hydraulics/scenario.ts";
+import { solveScenarioTree } from "../src/hydraulics/solve.ts";
 
 test("the break-even inlet reading preserves both attack lines with the jet running", () => {
   const s = JSON.parse(readFileSync(new URL("../data/presets/segunda-descarga.json", import.meta.url)));

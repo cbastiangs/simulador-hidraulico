@@ -1,0 +1,42 @@
+{
+  "schema": "simulador-hidraulico/scenario",
+  "version": 1,
+  "name": "Reducción 2½″ a 1½″, un piso arriba",
+  "methodId": "physical",
+  "source": {
+    "kind": "fixed-pressure",
+    "pressurePsi": 135
+  },
+  "sections": [
+    {
+      "hoseSizeId": "2-1/2",
+      "diameterIn": 2.5,
+      "frictionCoefficient": 2,
+      "lengthM": 30,
+      "endElevationM": 3
+    },
+    {
+      "hoseSizeId": "1-1/2",
+      "diameterIn": 1.5,
+      "frictionCoefficient": 24,
+      "lengthM": 30,
+      "endElevationM": 3
+    }
+  ],
+  "nozzle": {
+    "kind": "selectable",
+    "specId": "AKR-17204001",
+    "settingsGpm": [
+      30,
+      60,
+      95,
+      125
+    ],
+    "ratedFlowGpm": 95,
+    "ratedPressurePsi": 100,
+    "pattern": 0,
+    "open": true,
+    "design": "fog",
+    "inletIn": 1.5
+  }
+}

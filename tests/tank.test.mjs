@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drainTank, tankMinutes } from '../src/hydraulics/tank.ts';
-import { parseScenario, solveScenarioTree } from '../src/hydraulics/scenario.ts';
+import { parseScenario } from '../src/hydraulics/scenario.ts';
+import { solveScenarioTree } from '../src/hydraulics/solve.ts';
 import { readFileSync } from 'node:fs';
 
 test('tank volume conservation: 1000 gal at 250 gpm lasts 4 min; empty supply stops all delivery',()=>{

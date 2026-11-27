@@ -5,7 +5,8 @@ import { NOZZLE_SPECS } from "../src/hydraulics/catalog.ts";
 import { readFileSync } from "node:fs";
 import { genericReachM, NOZZLE_REACH, nozzleReachM, streamReach } from "../src/hydraulics/reach.ts";
 import { METHODS } from "../src/hydraulics/references.ts";
-import { parseScenario, solveScenario } from "../src/hydraulics/scenario.ts";
+import { parseScenario } from "../src/hydraulics/scenario.ts";
+import { solveScenario } from "../src/hydraulics/solve.ts";
 
 // Expected values are worked by hand or read from the printed source, never
 // produced by the code under test. MODEL.md §3.4, §3.4d, §3.6.
@@ -107,7 +108,7 @@ const reachRows = readFileSync(new URL("../data/catalog/nozzle-reach.csv", impor
 
 function catalogNozzle(id, changes = {}) {
   const spec = NOZZLE_SPECS.find(spec => spec.id === id);
-  return { ...spec, specId: id, open: true, pattern: 0, ...changes };
+  return { ...spec, specId: id, open: true, pattern: 0, aimDeg: 32, ...changes };
 }
 // The generic tips' curves come from Akron's tip rows.
 const reachTable = { "smooth-bore-7-8": "AKR-1430-7-8", "smooth-bore-15-16": "AKR-439-15-16" };

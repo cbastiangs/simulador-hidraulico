@@ -1,10 +1,14 @@
-import { branchesOf, parseScenario, ScenarioError, type Scenario, type ScenarioBranch } from '../hydraulics/scenario.ts';
+import { branchesOf, migrate, parseScenario, ScenarioError, type Migration, type Scenario, type ScenarioBranch } from '../hydraulics/scenario.ts';
 
 export type Assignment = { path: string[]; role: 'attack' | 'confinement' | 'backup' };
 export const EXERCISE_LESSON_IDS = ['diameter', 'nozzle-capacity', 'second-discharge'] as const;
 export type ExerciseLessonId = typeof EXERCISE_LESSON_IDS[number];
 export type Exercise = { lessonId?: ExerciseLessonId; lengthM: number; widthM: number; involvedFraction: number; assignments: Assignment[] };
 export type AppDocument = { schema: 'simulador-hidraulico/document'; version: 1; scenario: Scenario; exercise?: Exercise };
+/** The document version this build writes and reads after migration. */
+export const DOCUMENT_VERSION = 1;
+/** Document migrations, keyed by the version each starts from (ARCHITECTURE.md §5.2). None yet. */
+const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {};
 export const wrapScenario = (scenario: Scenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: 1, scenario });
 export const pathKey = (path: readonly string[]) => JSON.stringify(path);
 export function terminals(scenario: Scenario) {
@@ -25,10 +29,10 @@ export function parseDocument(value: unknown): AppDocument {
   const raw = object(value, 'document');
   if (raw.schema === 'simulador-hidraulico/scenario') return wrapScenario(parseScenario(value));
   if (raw.schema !== 'simulador-hidraulico/document') throw new ScenarioError('schema', 'Unknown document');
-  if (raw.version !== 1) throw new ScenarioError('version', 'Unsupported document version');
-  const doc = wrapScenario(parseScenario(raw.scenario));
-  if (raw.exercise === undefined) return doc;
-  const e = object(raw.exercise, 'exercise');
+  const migrated = migrate(raw, DOCUMENT_VERSION, DOCUMENT_MIGRATIONS);
+  const doc = wrapScenario(parseScenario(migrated.scenario));
+  if (migrated.exercise === undefined) return doc;
+  const e = object(migrated.exercise, 'exercise');
   const number = (key: string, min: number, max: number) => {
     const n = e[key];
     if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) throw new ScenarioError(`exercise.${key}`, 'Outside supported range');

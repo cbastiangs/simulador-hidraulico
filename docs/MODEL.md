@@ -114,8 +114,15 @@ every link energy is conserved (link energy, eq. 12.3), and flow through an
 opening follows its own pressure–flow law — an emitter `q = C·p^γ`, γ ≈ 0.5
 for an open nozzle
 ([E2] §3.1) — so **nozzle flow is pressure-dependent, not a prescribed
-demand**. The algorithm is not fixed by the equations. Default lane: a
-single line by bisection (above), a one-source tree by nested bisection.
+demand**. The algorithm is not fixed by the equations. Default lane
+(2026-11-27): **one solver for every lay**. The document is compiled into a
+network (`network.ts`) and solved by the tree solver (`tree.ts`): a leaf by
+its analytical quadratic, each junction's head by safeguarded Newton inside
+a bisection bracket. A single line is a tree with one leaf. `series.ts`
+(bisection on Q, above) and `line.ts` (closed form) are kept as oracles: the
+one solver must read every single line exactly as they do, including the
+step's `unsatisfied` band and a missing adapter's static readings
+(`tests/equivalence.test.mjs`).
 When general networks (loops, reconverging feeds) are needed, the plan is an
 EPANET-style Global Gradient Algorithm (GGA) over the same equations. That
 is our implementation **guided by** EPANET's equations, not an EPANET

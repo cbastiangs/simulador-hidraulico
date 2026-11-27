@@ -1,7 +1,7 @@
 import { u } from "$lib/display-units.svelte.ts";
 import type { Scenario } from "$hydraulics/scenario.ts";
 import * as edit from "$lib/edit.ts";
-import type { Selection } from "$lib/selection.ts";
+import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
 import { insertWyeAtJoint, junctionAt, junctionsOf, wyeLimit } from "$lib/branch-edit.ts";
 
 /**
@@ -67,7 +67,11 @@ export type Place = "quick" | "menu" | "panel";
 
 export const QUICK_MAX = 4;
 
-const index = (t: Target) => ("index" in t ? t.index : 0);
+const index = (c: ActionContext) => {
+  if (c.target.kind === "section") return sectionIndex(c.scenario, c.target.id);
+  if (c.target.kind === "joint") return jointIndex(c.scenario, c.target.id) ?? 0;
+  return 0;
+};
 const count = (c: ActionContext) => c.scenario.sections.length;
 // A branched lay's drawn line (UX.md §2): hoses never merge across a wye,
 // and each of its lines keeps at least one hose.
@@ -79,10 +83,13 @@ function aloneInItsLine(c: ActionContext, i: number) {
   return end - start <= 1;
 }
 
-const insertAt = (c: ActionContext, at: number): Outcome => ({
-  scenario: edit.insertSection(c.scenario, at),
-  select: { kind: "section", index: at },
-});
+const insertAt = (c: ActionContext, at: number): Outcome => {
+  const neighbor = c.scenario.sections[Math.min(at, c.scenario.sections.length - 1)] ?? c.scenario.sections.at(-1);
+  return {
+    scenario: edit.insertSection(c.scenario, at),
+    select: neighbor?.id === undefined ? undefined : { kind: "section", id: neighbor.id },
+  };
+};
 
 export const ACTIONS: Action[] = [
   // Hose
@@ -92,7 +99,7 @@ export const ACTIONS: Action[] = [
     label: "Insertar tramo antes",
     on: ["section"],
     menu: true,
-    run: (c) => insertAt(c, index(c.target)),
+    run: (c) => insertAt(c, index(c)),
   },
   {
     id: "hose.insert-after",
@@ -100,7 +107,7 @@ export const ACTIONS: Action[] = [
     label: "Insertar tramo después",
     on: ["section"],
     menu: true,
-    run: (c) => insertAt(c, index(c.target) + 1),
+    run: (c) => insertAt(c, index(c) + 1),
   },
   {
     id: "hose.split",
@@ -109,24 +116,24 @@ export const ACTIONS: Action[] = [
     on: ["section"],
     quick: true,
     menu: true,
-    blocked: (c) => (c.scenario.sections[index(c.target)].lengthM < 2 ? `Muy corto para dividir (mínimo ${u.l(2)} ${u.length})` : null),
-    run: (c) => ({ scenario: edit.splitSection(c.scenario, index(c.target)), select: c.target as Selection }),
+    blocked: (c) => (c.scenario.sections[index(c)].lengthM < 2 ? `Muy corto para dividir (mínimo ${u.l(2)} ${u.length})` : null),
+    run: (c) => ({ scenario: edit.splitSection(c.scenario, index(c)), select: c.target as Selection }),
   },
   {
     id: "hose.join-next",
     label: "Unir con el siguiente",
     on: ["section"],
     menu: true,
-    blocked: (c) => (index(c.target) >= count(c) - 1 ? "Es el último tramo" : acrossWye(c, index(c.target) + 1)),
-    run: (c) => ({ scenario: edit.mergeAtJoint(c.scenario, index(c.target) + 1), select: c.target as Selection }),
+    blocked: (c) => (index(c) >= count(c) - 1 ? "Es el último tramo" : acrossWye(c, index(c) + 1)),
+    run: (c) => ({ scenario: edit.mergeAtJoint(c.scenario, index(c) + 1), select: c.target as Selection }),
   },
   {
     id: "hose.lock",
-    label: (c) => (c.scenario.sections[index(c.target)].lengthFree ? "Bloquear largo" : "Desbloquear largo"),
+    label: (c) => (c.scenario.sections[index(c)].lengthFree ? "Bloquear largo" : "Desbloquear largo"),
     on: ["section"],
     menu: true,
     field: true,
-    run: (c) => ({ scenario: edit.toggleLengthLock(c.scenario, index(c.target)) }),
+    run: (c) => ({ scenario: edit.toggleLengthLock(c.scenario, index(c)) }),
   },
   {
     id: "hose.remove",
@@ -136,10 +143,14 @@ export const ACTIONS: Action[] = [
     menu: true,
     danger: true,
     blocked: (c) =>
-      count(c) <= 1 ? "Una línea necesita al menos un tramo" : aloneInItsLine(c, index(c.target)) ? "Cada línea del bifurco necesita al menos un tramo" : null,
+      count(c) <= 1 ? "Una línea necesita al menos un tramo" : aloneInItsLine(c, index(c)) ? "Cada línea del bifurco necesita al menos un tramo" : null,
     run: (c) => ({
-      scenario: edit.removeSection(c.scenario, index(c.target)),
-      select: { kind: "section", index: Math.max(0, index(c.target) - 1) },
+      scenario: edit.removeSection(c.scenario, index(c)),
+      select: (() => {
+        const i = index(c);
+        const neighbor = c.scenario.sections[i - 1] ?? c.scenario.sections[i + 1];
+        return neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id };
+      })(),
     }),
   },
 
@@ -150,7 +161,7 @@ export const ACTIONS: Action[] = [
     label: "Insertar tramo aquí",
     on: ["joint"],
     menu: true,
-    run: (c) => insertAt(c, index(c.target)),
+    run: (c) => insertAt(c, index(c)),
   },
   {
     id: "joint.join",
@@ -158,11 +169,15 @@ export const ACTIONS: Action[] = [
     // Not in the toolbar: its "Quitar" removes a plain coupling by joining the hoses (lib/pieces.ts).
     on: ["joint"],
     menu: true,
-    blocked: (c) => (index(c.target) === 0 ? "La salida de la bomba no une tramos" : acrossWye(c, index(c.target))),
-    run: (c) => ({
-      scenario: edit.mergeAtJoint(c.scenario, index(c.target)),
-      select: { kind: "section", index: index(c.target) - 1 },
-    }),
+    blocked: (c) => (index(c) === 0 ? "La salida de la bomba no une tramos" : acrossWye(c, index(c))),
+    run: (c) => {
+      const j = index(c);
+      const neighbor = c.scenario.sections[j - 1];
+      return {
+        scenario: edit.mergeAtJoint(c.scenario, j),
+        select: neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id },
+      };
+    },
   },
   // A wye or trifurco at any coupling (ROADMAP §10e item 0): the line goes on through its first outlet.
   {
@@ -171,8 +186,8 @@ export const ACTIONS: Action[] = [
     label: "Bifurco aquí",
     on: ["joint"],
     menu: true,
-    blocked: (c) => wyeLimit(c.scenario, index(c.target), "wye"),
-    run: (c) => ({ tree: insertWyeAtJoint(c.scenario, index(c.target), "wye") }),
+    blocked: (c) => wyeLimit(c.scenario, index(c), "wye"),
+    run: (c) => ({ tree: insertWyeAtJoint(c.scenario, index(c), "wye") }),
   },
   {
     id: "joint.trifurca",
@@ -180,21 +195,27 @@ export const ACTIONS: Action[] = [
     label: "Trifurco aquí",
     on: ["joint"],
     menu: true,
-    blocked: (c) => wyeLimit(c.scenario, index(c.target), "trifurca"),
-    run: (c) => ({ tree: insertWyeAtJoint(c.scenario, index(c.target), "trifurca") }),
+    blocked: (c) => wyeLimit(c.scenario, index(c), "trifurca"),
+    run: (c) => ({ tree: insertWyeAtJoint(c.scenario, index(c), "trifurca") }),
   },
   {
     id: "joint.hose-before",
-    label: (c) => `Ver tramo ${index(c.target)}`,
+    label: (c) => `Ver tramo ${index(c)}`,
     on: ["joint"],
-    blocked: (c) => (index(c.target) === 0 ? "No hay tramo antes de la bomba" : null),
-    run: (c) => ({ select: { kind: "section", index: index(c.target) - 1 } }),
+    blocked: (c) => (index(c) === 0 ? "No hay tramo antes de la bomba" : null),
+    run: (c) => {
+      const neighbor = c.scenario.sections[index(c) - 1];
+      return { select: neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id } };
+    },
   },
   {
     id: "joint.hose-after",
-    label: (c) => `Ver tramo ${index(c.target) + 1}`,
+    label: (c) => `Ver tramo ${index(c) + 1}`,
     on: ["joint"],
-    run: (c) => ({ select: { kind: "section", index: index(c.target) } }),
+    run: (c) => {
+      const neighbor = c.scenario.sections[index(c)];
+      return { select: neighbor?.id === undefined ? null : { kind: "section", id: neighbor.id } };
+    },
   },
 
   // Nozzle
@@ -248,11 +269,9 @@ export const ACTIONS: Action[] = [
 
 /** The actions shown for a target in one place; danger last. */
 export function actionsFor(target: Target, place: Place): Action[] {
-  // The pump outlet's joint is the pump's.
-  const kind = target.kind === "joint" && target.index === 0 ? "pump" : target.kind;
   return ACTIONS.filter(
     (a) =>
-      a.on.includes(kind) && (place === "panel" ? !a.field && !a.placed : place === "quick" ? a.quick && !a.placed : a.menu),
+      a.on.includes(target.kind) && (place === "panel" ? !a.field && !a.placed : place === "quick" ? a.quick && !a.placed : a.menu),
   ).sort((a, b) => Number(!!a.danger) - Number(!!b.danger));
 }
 

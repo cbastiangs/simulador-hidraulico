@@ -8,6 +8,7 @@ import test from "node:test";
 
 const ENGINE = new URL("../src/hydraulics/", import.meta.url);
 const EXTINGUISHMENT = new URL("../src/extinguishment/", import.meta.url);
+const MODEL = new URL("../src/model/", import.meta.url);
 const SPECIFIER = /\b(?:import|export)\b[^'"]*?\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']|^\s*import\s*["']([^"']+)["']/gm;
 
 test("the engine imports only sibling files inside src/hydraulics/", async () => {
@@ -42,6 +43,26 @@ test("the extinguishment module imports only its siblings or ../hydraulics/units
         /^(?:\.\/[\w.-]+\.ts|\.\.\/hydraulics\/units\.ts)$/,
         `${name} imports "${specifier}"; the extinguishment module may import only ./<file>.ts or ../hydraulics/units.ts`,
       );
+    }
+  }
+});
+
+test("src/model imports no Svelte file and no alias", async () => {
+  let files;
+  try {
+    files = (await readdir(MODEL, { recursive: true })).filter((name) => name.endsWith(".ts") || name.endsWith(".svelte") || name.endsWith(".svelte.ts"));
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  assert.equal(files.filter((name) => name.endsWith(".svelte") || name.endsWith(".svelte.ts")).length, 0,
+    "src/model must not contain Svelte files");
+  for (const name of files) {
+    const source = await readFile(new URL(name, MODEL), "utf8");
+    for (const match of source.matchAll(SPECIFIER)) {
+      const specifier = match[1] ?? match[2] ?? match[3];
+      assert.doesNotMatch(specifier, /\.svelte(?:\.ts)?$/, `${name} imports the Svelte file "${specifier}"`);
+      assert.doesNotMatch(specifier, /^\$/, `${name} imports the alias "${specifier}"; src/model must use relative paths`);
     }
   }
 });

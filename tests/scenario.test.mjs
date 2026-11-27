@@ -3,23 +3,36 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { NOZZLE_SPECS } from "../src/hydraulics/catalog.ts";
 import { HOSE_SIZES, SOURCES } from "../src/hydraulics/references.ts";
-import { parseScenario, ScenarioError, solveScenario, solveScenarioTree, toSeriesLine, joints } from "../src/hydraulics/scenario.ts";
+import { parseDocument } from "../src/lib/document.ts";
+import { parseScenario, ScenarioError, toSeriesLine, joints } from "../src/hydraulics/scenario.ts";
+import { solveScenario, solveScenarioTree } from "../src/hydraulics/solve.ts";
 
 const PRESETS = new URL("../data/presets/", import.meta.url);
+const EXERCISES = new URL("../data/exercises/", import.meta.url);
 const preset = (name) => JSON.parse(readFileSync(new URL(name, PRESETS), "utf8"));
 
 function near(actual, expected, tolerance) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected} ± ${tolerance}, got ${actual}`);
 }
 
-test("every preset parses, survives a JSON round trip, and solves", () => {
-  const files = readdirSync(PRESETS).filter((f) => f.endsWith(".json"));
-  assert.ok(files.length > 0);
-  for (const file of files) {
-    const scenario = parseScenario(preset(file));
-    assert.deepEqual(parseScenario(JSON.parse(JSON.stringify(scenario))), scenario, file);
-    assert.equal(solveScenario(scenario).state, "flowing", file);
+test("every preset and exercise parses, survives a JSON round trip, and solves", () => {
+  for (const directory of [PRESETS, EXERCISES]) {
+    const files = readdirSync(directory).filter((f) => f.endsWith(".json"));
+    assert.ok(files.length > 0, directory.pathname);
+    for (const file of files) {
+      const document = parseDocument(JSON.parse(readFileSync(new URL(file, directory), "utf8")));
+      assert.deepEqual(parseDocument(JSON.parse(JSON.stringify(document))), document, file);
+      assert.equal(solveScenario(document.scenario).state, "flowing", file);
+    }
   }
+});
+
+test("solveScenario routes a wye to the tree solver", () => {
+  const scenario = parseScenario(preset("bifurcada.json"));
+  const tree = solveScenarioTree(scenario);
+  const series = solveScenario(scenario);
+  assert.equal(series.flowGpm, tree.totalFlowGpm);
+  assert.equal(tree.totalFlowGpm, tree.root.result.flowGpm);
 });
 
 test("preset linea-basica: 30 m of 1-1/2\" to a 95 gpm Turbojet", () => {
