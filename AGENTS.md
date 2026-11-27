@@ -5,6 +5,26 @@ from `fd-app` (2026-10): the engine, its tests, and the design documents moved
 here untouched; the screen and station-data integration are still open (see
 `docs/PLAN-simulador.md` §5–§8).
 
+**Non-goals.** Not an operational pump chart, a certification tool or a game.
+No backend, account or server state: the scenario document and this browser
+are the product.
+
+## Read order
+
+Start with this file. Read `docs/ROADMAP.md` for the product; then read only
+what the change touches. The map is the minimum sufficient set, not a cap.
+
+| If the change touches… | Read |
+| --- | --- |
+| A hydraulic law, constant or unit | `docs/MODEL.md` and the source it names |
+| A screen, gesture or control | `docs/UX.md` |
+| State, modules or persistence | `docs/ARCHITECTURE.md` and `docs/PATTERNS.md` |
+| A preset, exercise or catalog value | the data file and the source named in `docs/MODEL.md` |
+| A release or Novedad | `data/releases.json` and Releases below |
+
+Do not read the whole set by default. Read more only when the task enters that
+area.
+
 ## Layout
 
 - `src/hydraulics/` — the engine: plain TypeScript, no framework, no app
@@ -27,9 +47,10 @@ here untouched; the screen and station-data integration are still open (see
   follow it.
 - `docs/UX.md` — how screens behave and look: canvas, controls, layout,
   mobile, visual style, and how UI work is checked.
-- `docs/ARCHITECTURE.md` — current state ownership, the target core/app/
-  platform/ui layers, and the incremental migration plan. Read it before
-  moving state or modules.
+- `docs/ARCHITECTURE.md` — current state ownership, the target tiers
+  (engine → model → state → view), element ids, the document → network →
+  solution pipeline, and the migration plan. Read it before moving state or
+  modules.
 - `docs/PATTERNS.md` — architecture, code and UI/UX patterns, anti-patterns
   and the decision checklist. Read it before adding a pattern or a screen.
 - `docs/PLAN-simulador.md` — history and open questions: the licence and
@@ -42,10 +63,10 @@ here untouched; the screen and station-data integration are still open (see
 - `data/releases.json` + `scripts/release.mjs` — the in-app novedades
   catalog and the `pnpm release` command that maintains it (Releases below).
 
-## Foundation (2026-11-26)
+## Foundation (2026-11-26, revised 2026-11-27)
 
-The direction lives in `docs/ARCHITECTURE.md` (layers, state ownership,
-migration), `docs/PATTERNS.md` (architecture, code and UI/UX patterns,
+The direction lives in `docs/ARCHITECTURE.md` (tiers, element ids, state
+ownership, migration), `docs/PATTERNS.md` (architecture, code and UI/UX patterns,
 anti-patterns, checklists) and `docs/UX.md` (screen behaviour). Read the
 relevant one before moving state or modules, or adding a screen; use the
 decision checklist in `PATTERNS.md` §9. Do not invent a pattern when one is
@@ -53,20 +74,31 @@ already named there.
 
 Non-negotiables, including while old code is migrated:
 
-- **Layers:** `core → app → platform → ui`; a lower layer never imports a higher
-  one. New code follows the layers; touched code moves one step toward them.
-  Four layers are a convention, not a framework: the rule is the arrow.
-- **One owner per state:** document, session, view, preferences, runtime,
-  derived. The document is the only persisted user work; preferences persist
-  separately; view state is ephemeral; derived state is never stored.
+- **Tiers:** `engine → model → state → view` (`src/hydraulics/` +
+  `src/extinguishment/` → `src/model/` → `src/state/` → `src/lib/` +
+  `src/routes/`); a lower tier never imports a higher one. Engine and model
+  import no Svelte and run under `node --test`. New code follows the tiers;
+  touched code moves one step toward them. No interface layers for adapters
+  that have one implementation.
+- **One owner per state:** document, history, session, run, preferences,
+  view, derived. The document is the only persisted user work; preferences
+  persist separately; run state (the draining tank) never writes the
+  document; view state is ephemeral; derived state is never stored.
+- **Element ids:** every part of a lay (hose, nozzle, wye, discharge) has a
+  stable id. Selection, results, commands and exercise assignments key on
+  ids, never on list position or object identity. A line is a derived list
+  of ids, never a `Scenario`.
+- **One solve path:** document → `compile` → network → one solver. `line.ts`
+  and `series.ts` are test oracles. No code solves a projection of the lay.
 - **Edits are commands; reads are selectors; formatting lives at the UI edge.**
   Parse untrusted input only at the boundary.
-- **One lay representation:** the scenario tree plus an explicit line path.
-  No synthetic `Scenario` and no `WeakMap` identity bridge.
-- **Features are slices; availability is a composition decision.** A disabled
-  feature disappears from navigation/routes/commands; its document data still
-  parses and opens. No feature flags inside core/app logic.
-- **Persistence through the storage adapter once it exists.** Until then, keep
+- **One lay representation:** the scenario tree (a node/link graph only when
+  siamese or relay work is scheduled). No synthetic `Scenario` and no
+  `WeakMap` identity bridge.
+- **Availability is a composition decision.** A disabled feature disappears
+  from navigation/routes/commands; its document data still parses and opens.
+  No feature flags inside engine/model logic.
+- **Persistence through `src/state/storage.ts` once it exists.** Until then, keep
   storage in its owning module and add no new `localStorage` keys in
   components or routes.
 - **Four outcomes stay distinct:** invalid document, blocked action,
@@ -74,6 +106,16 @@ Non-negotiables, including while old code is migrated:
 - **UI:** selection never edits; one primary action; scope every reading;
   diagnose at the element; no hover-only; 44 px targets; reduced motion; one
   modal/sheet at a time.
+
+## Stop and ask
+
+- A new hydraulic law, constant or published source: write it in `MODEL.md`
+  first.
+- A document schema change or migration: version and migration first.
+- A new dependency, framework or state library.
+- A new browser key or persistence outside its owning module.
+- Moving state ownership, a tier boundary or the one-lay model.
+- Changing the release catalog or `package.json` version.
 
 ## Engine rules
 
@@ -105,6 +147,15 @@ Non-negotiables, including while old code is migrated:
   Build directly; **no mock-ups unless the owner asks for one** (owner,
   2026-10-15: they cost tokens). Before handing back, check it in a browser at
   390 px and 1024 px and send a screenshot.
+
+## Before a screen
+
+For a new screen or substantial UI change, write down: the user's task and
+starting point; the step sequence and what they see; empty, blocked, error,
+cancel and undo states; what is primary versus secondary; and the phone
+(390 px) and desktop (1024 px) path. Then build. Selection never edits; one
+primary action; scope every reading; diagnose at the element; no hover-only;
+44 px targets; reduced motion; one modal/sheet at a time.
 
 ## Design documents over code
 
@@ -139,11 +190,25 @@ would be invisible: document parse/migrations, commands, line/path mapping,
 exercise aggregation, share and storage codecs. Exercises in
 `data/exercises/` count as presets for the parse/solve check.
 
+Focused first: run the test for the area you changed, then `pnpm typecheck` and
+`pnpm build`; do not loop the full suite or chase unrelated failures. At most
+two fix attempts, then report. Run `pnpm test` once before handback.
+
 No database, no Docker. Before handing work back, run all three. UI work
 also gets its screenshots (e.g.
 `pnpm shot --viewport-size=390,844 http://localhost:5173/ /tmp/opencode/390.png`).
 `pnpm dev` serves the app locally; the model contact sheet is `pnpm dev`'s
 `/boquillas` (UX.md §3.1).
+
+## Definition of done
+
+- [ ] The change fits a tier and one state owner; no new upward import.
+- [ ] No new browser key or persistence outside its owning module.
+- [ ] Untrusted input is parsed at the boundary; the four outcomes stay distinct.
+- [ ] `pnpm test`, `pnpm typecheck` and `pnpm build` pass.
+- [ ] UI: screenshots at 390 and 1024 px; keyboard path; empty/blocked/error
+      states checked.
+- [ ] Docs updated where the decision lives; no commit unless asked.
 
 ## Releases
 
