@@ -201,10 +201,6 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
   },
 ];
 
-// Both fixed supply exercises use this selector at its 250 gpm detent.
-const protek368 = NOZZLE_SPECS.find(spec => spec.id === "PRO-368")!;
-export const SUPPLY_RIG_NOZZLE = { specId: protek368.id, ratedFlowGpm: 250, ratedPressurePsi: protek368.ratedPressurePsi, open: true } as const;
-
 /** A junction device (MODEL.md §2 "Devices and empty outlets"). */
 export type WyeDevice = "wye" | "trifurca";
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hydrantPressurePsi, solveHydrantSupply } from "../src/hydraulics/hydrant.ts";
+import { hydrantPressurePsi } from "../src/hydraulics/supply.ts";
+import { hydrantRigReading } from "../src/lib/rigs.ts";
 
 test("USFA flow analysis problem 1 reproduces its static and residual readings", () => {
   assert.equal(hydrantPressurePsi(0), 65);
@@ -11,7 +12,7 @@ test("USFA flow analysis problem 1 reproduces its static and residual readings",
 
 test("equal feeds share hose loss and spend each traversed component loss once", () => {
   for (const [layout, hoses, ports] of [["single",1,1], ["separate",2,2], ["siamese",2,1]]) {
-    const r = solveHydrantSupply(layout, 4, 6);
+    const r = hydrantRigReading({ layout, outlet: "ideal", testFlowGpm: 500, intakeRefPsi: 4, siameseRefPsi: 6 });
     const q = r.totalGpm;
     assert.equal(r.perHoseGpm, q / hoses);
     assert.equal(r.portGpm, q / ports);
@@ -25,7 +26,7 @@ test("equal feeds share hose loss and spend each traversed component loss once",
 });
 
 test("Kennedy K81-D whole-hydrant loss uses its outlet configuration and total flow", async () => {
-  const { hydrantLossPsi } = await import("../src/hydraulics/hydrant.ts");
+  const { hydrantLossPsi } = await import("../src/hydraulics/supply.ts");
   for (const [size, layout, q, expected] of [
     ["2.5","single",250,0.4351], ["2.5","separate",500,1.0498],
     ["4","siamese",1000,2.9422], ["4.5","single",1000,2.7778],
@@ -78,7 +79,7 @@ test("series hydrant agrees with the guided rig and a governor holds discharge, 
   const h = { layout: "siamese", outlet: "2.5", testFlowGpm: 500, intakeRefPsi: 4, siameseRefPsi: 6 };
   const s = parseScenario({ ...preset, discharges: undefined, sections: outlet.sections, nozzle: outlet.nozzle,
     source: { ...preset.source, hydrant: h, pump: { ...preset.source.pump, mode: "rpm", speedRpm: 4000 } } });
-  const lesson = solveHydrantSupply(h.layout, h.intakeRefPsi, h.siameseRefPsi, h.outlet, h.testFlowGpm);
+  const lesson = hydrantRigReading(h);
   const actual = solveScenario(s);
   assert.ok(Math.abs(actual.flowGpm - lesson.totalGpm) < 1e-6);
   assert.ok(Math.abs(actual.pump.intakePsi - lesson.intakePsi) < 1e-6);

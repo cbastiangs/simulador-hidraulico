@@ -34,7 +34,9 @@ test('pump/lay balance: governor, RPM, shared branches, closed nozzle and domain
   const branch=id=>({id,name:id,open:true,sections:[hose],nozzle:{...nozzle,ratedFlowGpm:500,ratedPressurePsi:197}});
   const tree={...s,methodId:'cgbvp-2019',wye:{branches:[branch('a'),branch('b')]}};
   const both=solveScenarioTree(tree);near(both.totalFlowGpm,1000);near(both.root.result.pump.pressurePsi,202);
-  near(pathResult(both.root,['a']).flowGpm,500);
+  const branchReading = pathResult(both.root, ['a']);
+  assert.ok(branchReading.ok);
+  near(branchReading.result.flowGpm, 500);
   const one=solveScenarioTree({...tree,wye:{branches:[branch('a'),{...branch('b'),open:false}]}});
   assert.ok(one.root.result.pump.pressurePsi>both.root.result.pump.pressurePsi);
   near(one.root.result.terms.reduce((n,t)=>n+t.valuePsi,0)+one.root.outletPressurePsi,one.root.inletPressurePsi);

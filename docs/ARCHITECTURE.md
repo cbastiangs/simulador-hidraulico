@@ -278,15 +278,9 @@ documents to test it against, each such change breaks shared work.
 
 Ten storage keys; display units imported by `actions.ts`, `readings.ts`,
 `lessons.ts`, `exercise-lessons.ts`; content order and descriptions split
-between the page, the picker and lesson files; the exercises in
-`data/exercises` are missing from the preset test; `/boquillas` is built
-into production; nozzle art loads with the main bundle; `BudgetBar` rebuilds a path with
-`key.split("/")`; the engine's `catalog.ts` holds Spanish labels and
-`hydrant.ts`/`drafting.ts` hold the rigs' fixed hose and nozzle (app
-content inside the future `fire-calc`); the parser leaves defaults as absent
-fields (`design` absent = fog, `autoFittings` absent = true, `floorHeightM`
-absent = 3), so components re-derive them with scattered `??`; the repository
-has no CI. Each is real, low-risk and fixable whenever convenient.
+between the page, the picker and lesson files; `/boquillas` is built into
+production; nozzle art loads with the main bundle; the engine's `catalog.ts`
+holds Spanish labels. Each is real, low-risk and fixable whenever convenient.
 
 **Drawing annotations in the document.** `runM`, `lengthFree`,
 `floorHeightM`, `pattern` and `aimDeg` are stored in the `Scenario`, while
@@ -559,7 +553,7 @@ parsing taken out of the solve; one pump/tank wrapper; `solveScenario` and
 (D3), and their comparison (§9) becomes a test.
 *Acceptance:* the step-0 tests are unchanged; no preset number moves.
 
-*Status 2026-11-27: baseline done.*
+*Status 2026-11-27: done.*
 
 - `src/hydraulics/network.ts`: `compile(scenario, method)` → `Network`, with
   segment-level joints (`jointsOf`, `fittingsAt` in `scenario.ts`); no
@@ -570,9 +564,9 @@ parsing taken out of the solve; one pump/tank wrapper; `solveScenario` and
   did; on a branched lay a missing adapter now shows those readings too,
   where it used to blank the whole outlet. `TreeSegmentResult` carries
   `sectionIds`, `nozzleId` and `wyeId`.
-- `src/hydraulics/solve.ts`: the public `solveScenario`, `solveScenarioTree`
-  and `pathResult`. `scenario.ts` no longer imports the solver: the
-  `scenario ↔ tree` cycle is gone.
+- `src/hydraulics/solve.ts`: the public `solveScenario`, `solveScenarioTree`,
+  `pathResult` and `readingsById`. `scenario.ts` no longer imports the
+  solver: the `scenario ↔ tree` cycle is gone.
 - Tests: `tests/equivalence.test.mjs` compares every field of the one
   solver with the `series.ts` oracle over every single-line preset × method
   × pressure × height × {plain, closed, manual, high point}, plus the step
@@ -581,24 +575,24 @@ parsing taken out of the solve; one pump/tank wrapper; `solveScenario` and
 - Measured: pump lays solve 2.5–4× faster (re-parsing left the pump loop);
   `waterous-cx` 1.29 → 0.49 ms.
 
-*Remaining (for whoever picks it up):*
+Completed after the baseline:
 
-1. **Rigs onto the one solver (D3).** `/hidrante` and `/piscina` call
-   `solveScenario` on a rig scenario (`rigScenario` in
-   `tests/equivalence.test.mjs` is the template) and read the supply
-   breakdown with `supplyAtFlow` / `poolIntakePsi` at the solved flow.
-   Move the rig definitions (30 m hose, `SUPPLY_RIG_NOZZLE`, the CX at
-   reference speed) out of the engine into `src/lib/rigs.ts`. Before
-   deleting `solveHydrantSupply` and `solvePoolDraft`, freeze their outputs
-   for the cases `equivalence.test.mjs` sweeps into a fixture table, so the
-   rig test keeps an oracle. Acceptance: same numbers on both pages at 390
-   and 1024 px.
-2. **Readings by id.** A selector `readingsById(result)` in the engine:
-   hose id → flow, inlet and outlet pressure, friction; nozzle id → flow and
-   pressure. Consumers move to it in step 3 with the commands; this item is
-   only the selector and its test on `bifurcada` and `segunda-descarga`.
-3. **`pathResult` on an unknown id** reports "no such line" (a typed
-   result) instead of silently stopping early. One test.
+1. **Rigs onto the one solver (D3).** `/hidrante` and `/piscina` build a
+   parsed rig scenario and call `solveScenario`; the supply breakdown is read
+   with `supplyAtFlow` / `poolIntakePsi` at the solved flow. The fixed hose,
+   nozzle and CX setting live in `src/lib/rigs.ts`; `solveHydrantSupply`,
+   `solvePoolDraft`, `hydraulics/hydrant.ts` and `hydraulics/drafting.ts` are
+   gone. Their pre-compile outputs are frozen in `tests/fixtures/v1/rigs.json`
+   (144 hydrant cases, 11 pool lifts) and compared by the rig tests. Both
+   pages look unchanged at 390 and 1024 px.
+2. **Readings by id.** `readingsById(result)` in `solve.ts` maps hose ids to
+   flow, inlet/outlet pressure and section friction, and nozzle ids to flow
+   and pressure (an inactive nozzle is zero-flow with unknown pressure).
+   Tested on `bifurcada` and `segunda-descarga`.
+3. **`pathResult` on an unknown id** returns the typed
+   `{ ok: false, reason: "unknown-line", missingId }`; consumers and tests
+   handle it, and a test covers both a missing first id and a missing deeper
+   id.
 
 **Step 3 · Commands by id (≈4–6 days, high).**
 Intents target ids; `edit.ts`, `pieces.ts` and the `actions` logic move to
@@ -652,7 +646,7 @@ solver. Only the engine and the parser change.
 
 Read `AGENTS.md`, `ROADMAP.md` (§1–§4, §7, §9), the 2026-11-26 review (both
 passes), `PATTERNS.md`, and the engine (`scenario.ts`, `tree.ts`,
-`series.ts`, `pump.ts`, `hydrant.ts`, `drafting.ts`), `+page.svelte`,
+`series.ts`, `pump.ts`, `jet-draft.ts`, `rigs.ts`), `+page.svelte`,
 `branch-edit.ts`, `edit.ts`, `document.ts` and the Canvas imports. Four checks
 were run outside the repository against HEAD `b72f8ba`:
 
@@ -684,7 +678,8 @@ against the source. No profiler and no browser session were run.
 | `hydraulics/scenario.ts` | engine: `scenario.ts` (types, parse, migrate) + `network.ts` (compile) + `solve.ts` (facade) |
 | `hydraulics/tree.ts` | engine: the one solver, reading `Network` |
 | `hydraulics/series.ts`, `line.ts` | engine: oracles for tests |
-| `hydraulics/hydrant.ts`, `drafting.ts`, `jet-draft.ts` | engine: rig scenarios through the one solver (D3) |
+| `hydraulics/jet-draft.ts` | engine: assisted-draft law |
+| `lib/rigs.ts` | app content: fixed hydrant/pool rig scenarios and readings |
 | `extinguishment/*` | engine, unchanged |
 | `lib/document.ts` | `model/document.ts` |
 | `lib/edit.ts`, `branch-edit.ts` (edits), `pieces.ts` (placement), `actions.ts` (logic), `apparatus.ts` (apply) | `model/commands/` |

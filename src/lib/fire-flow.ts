@@ -11,9 +11,10 @@ export function exerciseReadings(doc: AppDocument, single: SeriesResult, network
   const empty = root.pump?.status === 'empty';
   const unavailable = !empty && (root.pump?.pressurePsi === null || (network ? !network.balanced : single.issues.length > 0));
   const lines = terminals(doc.scenario).map(t => {
-    const r = network ? pathResult(network.root, t.path) : single;
-    const flowGpm = empty ? 0 : unavailable || r.issues.length > 0 ? null : r.flowGpm;
-    return { ...t, flowGpm, status: empty ? 'Tanque vacío' : r.state === 'isolated' ? 'Aislada' : !t.nozzle.open ? 'Pitón cerrado' : null, assigned: e.assignments.find(a => pathKey(a.path) === pathKey(t.path)) };
+    const reading = network ? pathResult(network.root, t.path) : null;
+    const r = reading ? (reading.ok ? reading.result : null) : single;
+    const flowGpm = r === null ? null : empty ? 0 : unavailable || r.issues.length > 0 ? null : r.flowGpm;
+    return { ...t, flowGpm, status: r === null ? 'Línea no encontrada' : empty ? 'Tanque vacío' : r.state === 'isolated' ? 'Aislada' : !t.nozzle.open ? 'Pitón cerrado' : null, assigned: e.assignments.find(a => pathKey(a.path) === pathKey(t.path)) };
   });
   const selected = lines.filter(t => t.assigned);
   const delivered = selected.length && selected.every(t => t.flowGpm !== null)

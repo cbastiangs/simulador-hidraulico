@@ -4,6 +4,11 @@ import { pathResult, solveScenarioTree as solveScenarioTreeParsed } from "../src
 import { parseScenario } from "../src/hydraulics/scenario.ts";
 // The solver reads parsed scenarios only (ARCHITECTURE.md §5.3); these literals pass the parser first.
 const solveScenarioTree = (scenario, methodId) => solveScenarioTreeParsed(parseScenario(scenario), methodId);
+const reading = (root, path) => {
+  const result = pathResult(root, path);
+  assert.ok(result.ok, `expected ${path.join("/")}`);
+  return result.result;
+};
 
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected} ± ${tolerance}, got ${actual}`);
@@ -29,7 +34,7 @@ test("a branched path's terms: feed friction at the total flow, the wye once, an
   };
   const tree = solveScenarioTree(scenario);
   near(tree.totalFlowGpm, 2 * q, 1e-4);
-  const path = pathResult(tree.root, ["a"]);
+  const path = reading(tree.root, ["a"]);
   near(path.flowGpm, q, 1e-4);
   near(path.terms.reduce((sum, t) => sum + t.valuePsi, 0), 150, 1e-4);
   const feed = path.terms.find((t) => t.lawId === "hose.friction" && t.sectionIndex === 0);
@@ -44,7 +49,7 @@ test("a branched path's terms: feed friction at the total flow, the wye once, an
   scenario.wye.branches[0] = { ...scenario.wye.branches[0], nozzle: { ...nozzle, open: false } };
   const one = solveScenarioTree(scenario);
   const qb = Math.sqrt(145 / (2 * ft / 1e4 + 24 * ft / 1e4 + 100 / 1e4));
-  const shut = pathResult(one.root, ["a"]);
+  const shut = reading(one.root, ["a"]);
   near(one.totalFlowGpm, qb);
   assert.equal(shut.state, "nozzle-closed");
   assert.equal(shut.flowGpm, 0);
@@ -56,7 +61,7 @@ test("a branched path's terms: feed friction at the total flow, the wye once, an
   scenario.wye.branches[0].open = false;
   const isolated = solveScenarioTree(scenario);
   near(isolated.totalFlowGpm, qb);
-  const gated = pathResult(isolated.root, ["a"]);
+  const gated = reading(isolated.root, ["a"]);
   assert.equal(gated.state, "isolated");
   assert.equal(gated.nozzlePressurePsi, null);
   assert.equal(gated.nodes.at(-1).pressurePsi, null);
@@ -82,4 +87,17 @@ test("an empty wye outlet opened flows as an open end through its 1½″ bore (M
   assert.equal(a.flowGpm, 0);
   assert.equal(c.flowGpm, 0);
   near(tree.root.wyeLossPsi, 5);
+});
+
+
+test("pathResult reports an unknown line instead of shortening it", () => {
+  const scenario = {
+    schema: "simulador-hidraulico/scenario", version: 1, name: "t", methodId: "physical",
+    source: { kind: "fixed-pressure", pressurePsi: 150 },
+    sections: [hose("2-1/2", 2.5, 2)], nozzle,
+    wye: { branches: [line("a"), line("b")] },
+  };
+  const tree = solveScenarioTree(scenario);
+  assert.deepEqual(pathResult(tree.root, ["nope"]), { ok: false, reason: "unknown-line", missingId: "nope" });
+  assert.deepEqual(pathResult(tree.root, ["a", "nope"]), { ok: false, reason: "unknown-line", missingId: "nope" });
 });

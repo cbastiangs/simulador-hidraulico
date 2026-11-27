@@ -26,6 +26,7 @@
   import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
   import { withElementIds, type Scenario } from "$hydraulics/scenario.ts";
 import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } from "$hydraulics/solve.ts";
+  import type { SeriesResult } from "$hydraulics/series.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
   import BudgetBar from "$lib/components/BudgetBar.svelte";
   import PowerSplit from "$lib/components/PowerSplit.svelte";
@@ -339,7 +340,26 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   const network = $derived((scenario.wye || scenario.discharges) ? solveScenarioTree(scenario) : null);
   const view = $derived((scenario.wye || scenario.discharges) ? branch.pathView(scenario, selectedPath) : null);
   const lineScenario = $derived(view?.scenario ?? scenario);
-  const result = $derived(network && view ? pathResult(network.root, view.path) : solveScenario(scenario));
+  /** A path from the current view is always known; a stale one must not borrow another line's numbers. */
+  function pathReading(root: TreeSegmentResult, path: string[]): SeriesResult {
+    const reading = pathResult(root, path);
+    if (reading.ok) return reading.result;
+    return {
+      ...root.result,
+      state: "isolated",
+      issues: [],
+      flowGpm: 0,
+      nozzlePressurePsi: null,
+      nodes: root.result.nodes.map((node) => ({ ...node, pressurePsi: null })),
+      terms: [],
+      frictionLossPsi: 0,
+      fittingLossPsi: 0,
+      elevationPressurePsi: 0,
+      requiredPumpPressurePsi: null,
+      unsatisfied: null,
+    };
+  }
+  const result = $derived(network && view ? pathReading(network.root, view.path) : solveScenario(scenario));
   const practiceReadings = $derived(exerciseReadings(activeDocument, result, network));
   const diameterPractice = $derived(activeDocument.exercise?.lessonId === "diameter" &&
     !network && scenario.sections.length === 1 && !!practiceReadings?.lines[0]?.assigned);
@@ -393,7 +413,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
         const v = branch.pathView(scenario, p);
         const shared = p.findIndex((id, i) => drawn[i] !== id);
         const shut = p.some((_, i) => !(branch.segmentAt(scenario, p.slice(0, i + 1)) as { open: boolean }).open);
-        return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, scenario: v.scenario, result: pathResult(network.root, p), from: v.junctions[shared].joint, shut };
+        return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, scenario: v.scenario, result: pathReading(network.root, p), from: v.junctions[shared].joint, shut };
       });
   });
   /** The pressure split's rows on a branched lay (BudgetBar): every line, outlet order, the edited one marked. */
@@ -450,7 +470,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   function closeNovedades() { novedadesOpen = false; unread = []; markSeen(); }
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
   const referenceNetwork = $derived(comparing && network ? solveScenarioTree(scenario, comparing) : null);
-  const comparisonResult = $derived(comparing ? referenceNetwork && view ? pathResult(referenceNetwork.root, view.path) : solveScenario(scenario, comparing) : null);
+  const comparisonResult = $derived(comparing ? referenceNetwork && view ? pathReading(referenceNetwork.root, view.path) : solveScenario(scenario, comparing) : null);
   /** The whole lay's power split (MODEL.md §3.8): on a single line, the Conceptos card's pump power instead. */
   const power = $derived(powerSplit(network?.root ?? result));
   const reference = $derived(comparisonResult?.pump?.pressurePsi === null ? null : comparisonResult);

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { solvePoolDraft } from "../src/hydraulics/drafting.ts";
+import { poolRigReading } from "../src/lib/rigs.ts";
 
 test("pool draft balances intake, net pressure and line demand at both lifts", () => {
   // Independent hand calculation: solve the quadratic for Q on the two intersecting
@@ -9,7 +9,7 @@ test("pool draft balances intake, net pressure and line demand at both lifts", (
   for (const [lift, intake, discharge, flow] of [
     [0.5, -1.142, 219.269, 349.328], [3, -4.686, 215.769, 346.528],
   ]) {
-    const r = solvePoolDraft(lift);
+    const r = poolRigReading({ liftM: lift });
     for (const [actual, expected] of [[r.intakePsi, intake], [r.dischargePsi, discharge], [r.flowGpm, flow]]) {
       assert.ok(Math.abs(actual - expected) < 0.001, `${actual} differs from ${expected}`);
     }

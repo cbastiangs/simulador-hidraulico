@@ -2,8 +2,8 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
-  import { SUPPLY_RIG_NOZZLE } from "$hydraulics/catalog.ts";
-  import { CAPACITY, HYDRANT_OUTLETS, HYDRANT_CASES, MAX_REFERENCE_PSI, solveHydrantSupply, type HydrantCase, type HydrantSupply } from "$hydraulics/hydrant.ts";
+  import { CAPACITY, HYDRANT_OUTLETS, HYDRANT_CASES, MAX_REFERENCE_PSI, type HydrantCase, type HydrantSupply } from "$hydraulics/supply.ts";
+  import { SUPPLY_RIG_NOZZLE, hydrantRigReading } from "$lib/rigs.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import HydrantControls from "$lib/components/HydrantControls.svelte";
   import RearTruck from "$lib/components/RearTruck.svelte";
@@ -32,7 +32,7 @@
     const keys = { layout: "caso", outlet: "salida", testFlowGpm: "capacidad", intakeRefPsi: "entrada", siameseRefPsi: "siamesa" };
     for (const [key, value] of Object.entries(changes)) update(keys[key as keyof HydrantSupply], value);
   }
-  const cases = $derived(HYDRANT_CASES.map(id => ({ id, ...solveHydrantSupply(id, intake, siamese, outlet, capacity) })));
+  const cases = $derived(HYDRANT_CASES.map(id => ({ id, ...hydrantRigReading({ layout: id, outlet, testFlowGpm: capacity, intakeRefPsi: intake, siameseRefPsi: siamese }) })));
   const selected = $derived(cases.find(c => c.id === layout)!);
   function update(key: string, value: string | number) {
     const url = new URL(page.url);

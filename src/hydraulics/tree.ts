@@ -32,6 +32,11 @@ export type ScenarioTreeResult = {
   issues: TreeIssue[];
 };
 
+/** A path selector's outcome: a reading, or the first branch id that does not exist. */
+export type PathResult =
+  | { ok: true; result: SeriesResult }
+  | { ok: false; reason: "unknown-line"; missingId: string };
+
 type Prepared = NetworkSegment;
 type Evaluation = {
   q: number;
@@ -250,13 +255,13 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
  * then the branch's own terms. Its terms sum to the pump pressure, so the
  * pressure split and the breakdown read the same as a single line's. Section
  * and joint indices count along the path. `path` names one branch per wye and
- * should end at a nozzle; it stops early at a missing id.
+ * should end at a nozzle; an unknown id is reported, never silently shortened.
  */
-export function pathResult(root: TreeSegmentResult, path: readonly string[]): SeriesResult {
+export function pathResult(root: TreeSegmentResult, path: readonly string[]): PathResult {
   const chain = [root];
   for (const id of path) {
     const next = chain.at(-1)!.branches.find((b) => b.id === id);
-    if (!next) break;
+    if (!next) return { ok: false, reason: "unknown-line", missingId: id };
     chain.push(next);
   }
   const leaf = chain.at(-1)!;
@@ -282,7 +287,7 @@ export function pathResult(root: TreeSegmentResult, path: readonly string[]): Se
   }
   terms.push({ lawId: "elevation", inputs: { psiPerMeter, heightM }, valuePsi: elevationPsi });
   const sum = (f: (r: SeriesResult) => number) => chain.reduce((a, s) => a + f(s.result), 0);
-  return {
+  return { ok: true, result: {
     state: leaf.result.state,
     ...(root.result.pump ? { pump: root.result.pump } : {}),
     issues: chain.flatMap((s) => s.result.issues),
@@ -295,5 +300,5 @@ export function pathResult(root: TreeSegmentResult, path: readonly string[]): Se
     requiredPumpPressurePsi: null,
     unsatisfied: null,
     terms,
-  };
+  } };
 }

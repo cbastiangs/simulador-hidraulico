@@ -2,16 +2,13 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { SUPPLY_RIG_NOZZLE } from "../src/hydraulics/catalog.ts";
-import { solvePoolDraft } from "../src/hydraulics/drafting.ts";
-import { solveHydrantSupply } from "../src/hydraulics/hydrant.ts";
-import { WATEROUS_CX } from "../src/hydraulics/pump.ts";
+import { poolRigReading, hydrantRigReading } from "../src/lib/rigs.ts";
 import { METHODS } from "../src/hydraulics/references.ts";
 import { missingAdapters, parseScenario, toSeriesLine } from "../src/hydraulics/scenario.ts";
 import { solveSeriesLine } from "../src/hydraulics/series.ts";
 import { solveScenario } from "../src/hydraulics/solve.ts";
 import { feetToMeters } from "../src/hydraulics/units.ts";
-import { HYDRANT_CASES, HYDRANT_OUTLETS } from "../src/hydraulics/supply.ts";
+
 import { parseDocument } from "../src/lib/document.ts";
 
 const PRESSURES = [0, 50, 100, 125, 150, 200];
@@ -109,69 +106,30 @@ test("inside the step allowance's gap, the one solver reports what the oracle do
   }
 });
 
-function rigScenario(source) {
-  return parseScenario({
-    schema: "simulador-hidraulico/scenario",
-    version: 1,
-    name: "rig",
-    methodId: "physical",
-    source: {
-      kind: "fixed-pressure",
-      pressurePsi: 0,
-      pump: { curve: WATEROUS_CX, mode: "rpm", speedRpm: WATEROUS_CX.referenceRpm },
-      ...source,
-    },
-    sections: [{
-      hoseSizeId: "2-1/2",
-      diameterIn: 2.5,
-      frictionCoefficient: 2,
-      lengthM: 30,
-      endElevationM: 0,
-    }],
-    nozzle: {
-      kind: "fixed-orifice",
-      specId: SUPPLY_RIG_NOZZLE.specId,
-      inletIn: 2.5,
-      settingsGpm: [],
-      ratedFlowGpm: SUPPLY_RIG_NOZZLE.ratedFlowGpm,
-      ratedPressurePsi: SUPPLY_RIG_NOZZLE.ratedPressurePsi,
-      pattern: 0,
-      open: true,
-      design: "fog",
-    },
-  });
-}
+const RIGS = JSON.parse(readFileSync(new URL("./fixtures/v1/rigs.json", import.meta.url), "utf8"));
 
-test("the hydrant rig reproduces through the scenario solver", () => {
-  let cases = 0;
-  for (const layout of HYDRANT_CASES) {
-    for (const outlet of HYDRANT_OUTLETS) {
-      for (const testFlowGpm of [400, 500, 800, 1500]) {
-        for (const referencePsi of [0, 5, 10]) {
-          const hydrant = { layout, outlet, testFlowGpm, intakeRefPsi: referencePsi, siameseRefPsi: referencePsi };
-          const scenario = rigScenario({ hydrant });
-          const lesson = solveHydrantSupply(layout, referencePsi, referencePsi, outlet, testFlowGpm);
-          const actual = solveScenario(scenario);
-          const label = `${layout} ${outlet} ${testFlowGpm} gpm ${referencePsi} psi`;
-          assert.ok(same(actual.flowGpm, lesson.totalGpm, 1e-3), `${label}: flow`);
-          assert.ok(same(actual.pump?.intakePsi, lesson.intakePsi), `${label}: intake`);
-          assert.ok(same(actual.nodes[0]?.pressurePsi, lesson.dischargePsi), `${label}: discharge`);
-          cases++;
-        }
-      }
+test("the hydrant rig matches its frozen pre-compile readings", () => {
+  assert.ok(RIGS.hydrant.length > 0);
+  for (const expected of RIGS.hydrant) {
+    const actual = hydrantRigReading({
+      layout: expected.layout,
+      outlet: expected.outlet,
+      testFlowGpm: expected.testFlowGpm,
+      intakeRefPsi: expected.referencePsi,
+      siameseRefPsi: expected.referencePsi,
+    });
+    for (const key of ["totalGpm", "perHoseGpm", "portGpm", "hydrantPsi", "hoseLossPsi", "intakePsi", "intakeLossPsi", "siameseLossPsi", "dischargePsi"]) {
+      assert.ok(same(actual[key], expected[key], 1e-6), `${expected.layout} ${expected.outlet} ${expected.testFlowGpm} gpm ${expected.referencePsi} psi: ${key} ${actual[key]} vs ${expected[key]}`);
     }
   }
-  assert.ok(cases > 0);
 });
 
-test("the pool rig reproduces through the scenario solver", () => {
-  for (let i = 0; i < 11; i++) {
-    const liftM = 0.5 + i * 0.25;
-    const scenario = rigScenario({ pool: { liftM } });
-    const lesson = solvePoolDraft(liftM);
-    const actual = solveScenario(scenario);
-    assert.ok(same(actual.flowGpm, lesson.flowGpm, 1e-3), `${liftM} m: flow`);
-    assert.ok(same(actual.pump?.intakePsi, lesson.intakePsi), `${liftM} m: intake`);
-    assert.ok(same(actual.nodes[0]?.pressurePsi, lesson.dischargePsi), `${liftM} m: discharge`);
+test("the pool rig matches its frozen pre-compile readings", () => {
+  assert.ok(RIGS.pool.length > 0);
+  for (const expected of RIGS.pool) {
+    const actual = poolRigReading({ liftM: expected.liftM });
+    for (const key of ["flowGpm", "intakePsi", "dischargePsi"]) {
+      assert.ok(same(actual[key], expected[key], 1e-6), `${expected.liftM} m: ${key} ${actual[key]} vs ${expected[key]}`);
+    }
   }
 });

@@ -2,7 +2,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
-  import { POOL_RIG, solvePoolDraft } from "$hydraulics/drafting.ts";
+  import { POOL_RIG, poolRigReading } from "$lib/rigs.ts";
   import { feetToMeters } from "$hydraulics/units.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import RearTruck from "$lib/components/RearTruck.svelte";
@@ -13,7 +13,7 @@
     return Number.isFinite(value) && value >= POOL_RIG.minLiftM && value <= POOL_RIG.maxLiftM
       ? value : POOL_RIG.minLiftM;
   });
-  const result = $derived(solvePoolDraft(lift));
+  const result = $derived(poolRigReading({ liftM: lift }));
   const drop = $derived(16 + lift * 14);
   const waterY = $derived(83 + drop - 16);
 
