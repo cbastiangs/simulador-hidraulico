@@ -21,13 +21,13 @@
   const systemPath = (ps: (PumpPoint | null)[]) => ps.map((p, i) => p
     ? `${i === 0 || ps[i - 1] === null ? "M" : "L"}${x(p.flowGpm)},${y(p.pressurePsi)}` : "").join(" ");
   function status(op: PumpOperation) {
-    if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit);
+    if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit, u);
     switch (op.status) {
       case "holding": return "Mantiene la presión solicitada";
       case "limited": return "Capacidad alcanzada · la presión cae";
       case "rpm": return "RPM fijas · la presión depende de la tendida";
       case "stopped": return "Bomba detenida";
-      default: return pumpLimitMessage(op);
+      default: return pumpLimitMessage(op, u);
     }
   }
 </script>

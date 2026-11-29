@@ -1,6 +1,6 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import { resolvedNozzle, type Scenario } from "$hydraulics/scenario.ts";
+  import { resolvedNozzle, type LineData } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import { kilowatts, type PowerSplit } from "$hydraulics/power.ts";
   import { hoseVelocityMps, nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
@@ -10,7 +10,7 @@
   // with this scenario's own numbers. Every value comes from the engine's result.
   // `power`: the line's power split on a single line; null on a branched lay,
   // which has its own card for it (UX.md §3).
-  let { scenario, result, power = null }: { scenario: Scenario; result: SeriesResult; power?: PowerSplit | null } = $props();
+  let { scenario, result, power = null }: { scenario: LineData; result: SeriesResult; power?: PowerSplit | null } = $props();
 
   const flowing = $derived(result.state === "flowing" && result.issues.length === 0);
   const pump = $derived(result.nodes[0].pressurePsi);

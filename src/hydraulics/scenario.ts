@@ -174,6 +174,17 @@ export type Scenario = {
   wye?: ScenarioWye;
 };
 
+/**
+ * The line-wide values of a lay, without the document envelope: what a single
+ * line needs to be solved, drawn or edited. No schema, version, discharges or
+ * topology; `wye` is not part of it either. A `Scenario` is a `LineData`, but
+ * a `LineData` is not a document and cannot be parsed or persisted.
+ */
+export type LineData = Pick<
+  Scenario,
+  "sections" | "nozzle" | "source" | "name" | "methodId" | "floorHeightM" | "autoFittings"
+>;
+
 /** A document that can't be used, with the path of the first bad field (e.g. `sections[1].lengthM`). */
 export class ScenarioError extends Error {
   readonly path: string;
@@ -557,10 +568,12 @@ export type Joint = {
   missing: boolean;
 };
 
-export const isAuto = (scenario: Scenario) => scenario.autoFittings;
+export const isAuto = (line: Pick<LineData, "autoFittings">) => line.autoFittings;
 
-export function joints(scenario: Scenario): Joint[] {
-  return jointsOf(scenario, scenario.source, isAuto(scenario));
+export type JointsInput = Pick<LineData, "sections" | "nozzle" | "source" | "autoFittings"> & { wye?: ScenarioWye };
+
+export function joints(line: JointsInput): Joint[] {
+  return jointsOf(line, line.source, isAuto(line));
 }
 
 /**

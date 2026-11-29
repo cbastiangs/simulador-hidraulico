@@ -11,14 +11,21 @@
 > same day) was compared against this one; its verified findings are folded
 > in (§4.1 R3, R5; §4.4; §5).
 >
-> This document is the architectural direction. It changes no code. Line
-> numbers drift; function and file names are the durable references.
+> **Implementation status, 2026-11-28.** The migration is largely
+> implemented; §7 records what shipped per step and what remains. This
+> document is the architectural direction: line numbers drift; function and
+> file names are the durable references.
+>
+> **Status map.** §1–§4 are the baseline narrative (HEAD `b72f8ba`,
+> 2026-11-27), kept as the diagnosis that motivated the migration, not as the
+> current state. §5 is the target; §6 maps baseline to target; §7 is the
+> implementation record.
 
 **Contents**
 
 1. [Read this first](#1-read-this-first)
 2. [What kind of software this is](#2-what-kind-of-software-this-is)
-3. [Current architecture](#3-current-architecture)
+3. [Baseline architecture](#3-baseline-architecture)
 4. [Findings](#4-findings)
 5. [Target architecture](#5-target-architecture)
 6. [Where a change lands](#6-where-a-change-lands)
@@ -92,14 +99,14 @@ Engineers who build tools like this (EPANET, process simulators, circuit
 editors) converge on four things: **stable ids for every part**, **a
 compile step** from the editable document to a solver network, **one
 solver** plus oracles that check it, and **the design kept apart from the
-running state**. This codebase has none of the four yet. It does have
-something many lack: a carefully tested core of laws.
+running state**. At the `b72f8ba` baseline this codebase had none of the four
+yet. It did have something many lack: a carefully tested core of laws.
 
 ---
 
-## 3. Current architecture
+## 3. Baseline architecture (HEAD `b72f8ba`, 2026-11-27)
 
-### 3.1 At a glance
+### 3.1 At a glance at the baseline
 
 ```
 routes/+page.svelte (1,171 lines, 47 $state, 33 $derived, 9 $effect)
@@ -116,7 +123,7 @@ extinguishment/ (3 files)            NFA laws
 data/                                presets · exercises · apparatus · catalog
 ```
 
-### 3.2 How a solve happens today
+### 3.2 How a solve happened at the baseline
 
 ```
 Scenario ──┬─ no wye/discharges ─► solveScenario ─► series.ts (bisection on Q)
@@ -132,7 +139,7 @@ The page then derives the drawn line with `branch.pathView`, a synthetic
 same way, and maps edits back with `applyPathEdit`, using section counts
 and a positional hint.
 
-### 3.3 State ownership today
+### 3.3 State ownership at the baseline
 
 | Kind | Examples | Owner | Persisted |
 | --- | --- | --- | --- |
@@ -147,7 +154,7 @@ and a positional hint.
 | Hidden identity | path ↔ tree, junction lists | `WeakMap`s in `branch-edit.ts` | no |
 | Cross-route | document/session snapshot | module-level `workspaceReturn` | no |
 
-### 3.4 Browser storage today
+### 3.4 Browser storage at the baseline
 
 Ten keys in seven modules: `simulador.working.v1` and `simulador.library.v1`
 (`library.ts`), `simulador.apparatus.v1` (`apparatus.ts`), `view.units.v1`
@@ -156,7 +163,7 @@ Ten keys in seven modules: `simulador.working.v1` and `simulador.library.v1`
 `novedades.seen.v1` (`novedades.ts`), and `tour.seen` (`Tour.svelte`).
 Versioning and failure handling differ between modules.
 
-### 3.5 Measurements (2026-11-27, HEAD `b72f8ba`)
+### 3.5 Measurements at the baseline (2026-11-27, HEAD `b72f8ba`)
 
 | Measure | Value |
 | --- | --- |
@@ -274,7 +281,10 @@ documents to test it against, each such change breaks shared work.
 | N6 Hidden per-line work in derived state | Confirmed (not a measured cost) | R1, R2 |
 | Four layers, ports, repositories, slices manifest, fifth outcome, file budgets | **Not adopted.** Ceremony for one-implementation adapters; §5.1 keeps the arrow with three tiers | — |
 
-### 4.4 Incidental debt
+### 4.4 Incidental debt (baseline)
+
+Several items below were resolved in Step 6 (§7); this list is kept as the
+baseline record.
 
 Ten storage keys; display units imported by `actions.ts`, `readings.ts`,
 `lessons.ts`, `exercise-lessons.ts`; content order and descriptions split
@@ -307,8 +317,14 @@ state       src/state/                              Svelte runes, browser APIs
 view        src/lib/ (components, canvas, geometry, art, format), src/routes/
 ```
 
-- **A lower tier never imports a higher one.** `tests/boundaries.test.mjs`
-  enforces it.
+- **A lower tier never imports a higher one.** This rule remains the target.
+  `tests/boundaries.test.mjs` enforces it only partially today: it checks that
+  the engine imports only sibling `./<file>.ts`, that extinguishment imports
+  only siblings or `../hydraulics/units.ts`, and that `src/model/` contains no
+  Svelte files and imports no alias. It has no `src/state/` check and does not
+  reject relative upward imports (for example `src/model/` reaching
+  `../state/` or `../lib/`). Strengthening the test is a follow-up (§7); the
+  rule does not relax meanwhile.
 - `engine` and `model` import no Svelte file, no `.svelte.ts`, no DOM and no
   `localStorage`. Everything in them is testable with `node --test`.
 - `engine` and `model` use **relative imports with the `.ts` extension**, as
@@ -422,14 +438,32 @@ type Outcome =
 function run(doc: AppDocument, intent: Intent): Outcome;
 ```
 
-- Commands live in `model/commands/`. They target ids, clamp to what the
-  parser accepts, and prune exercise assignments whose nozzle disappeared.
-- Selectors live in `model/selectors/`: `lineTo`, line readings from a
-  `Solution`, budget rows, exercise readings, pump limits. Values only.
-- `view/format` turns values and `Reason`s into Spanish text with the unit
-  preference passed in; there is no singleton import in logic.
-- `actions.ts` splits into the command registry (model: applicability,
-  `blocked`, `run`) and labels and grouping (view).
+**Target, not current.** The typed `Intent`/`Outcome` API above remains the
+target. Today `state/workspace.svelte.ts` exposes `dispatch(nextScenario,
+key?)`: the page and panels call model helpers (`model/commands/*`, plus
+`model/line.ts` `editLine`) and dispatch the whole next `Scenario`.
+`Canvas.svelte` emits value callbacks (`onHoseSize`, `onLength`,
+`onToggleFitting`, `onAction`, …), not intents, while `Inspector`, `Settings`
+and `PumpPanel` still call `lib/edit.ts` helpers and `JunctionPanel` and
+`DischargesPanel` call `lib/branch-edit.ts` (`toggleGate`, `setDevice`).
+
+- **Commands** live in `model/commands/`, target ids and clamp to what the
+  parser accepts. (Implemented.) Exercise assignments whose nozzle
+  disappeared are pruned by `withScenario` in `model/document.ts`, which
+  `dispatch` runs on every edit, not by the commands themselves.
+- **Selectors** target `model/selectors/`, which is not built. Today `lineTo`
+  is in `model/line.ts` (it takes a branch path) and `readingsById` is in
+  `hydraulics/solve.ts`. Line readings, exercise aggregation, budget rows and
+  pump limits remain in `lib/readings.ts`, `lib/fire-flow.ts` and components.
+- **Formatting** turns values and `Reason`s into Spanish text with the unit
+  preference passed in; there is no singleton import in logic. (Implemented
+  in `lib/format/`.)
+- **Actions** split into the command registry (model: applicability,
+  `blocked`, `run`) and labels and grouping (view). (Implemented in
+  `model/commands/actions.ts` and `lib/format/actions.ts`; the `lib/actions.ts`
+  facade remains.)
+- The `share` codec target, `model/share.ts`, is not built; `lib/share.ts`
+  remains. The unbuilt selector and share moves are follow-ups (§7).
 
 ### 5.5 State holders
 
@@ -446,8 +480,11 @@ for the app's lifetime (client-only, `ssr = false`).
 | **View** | components | selection (an id), sheet, dialogs, camera, gesture state | no |
 | **Derived** | `$derived` | network, solution, line, readings, layout | never |
 
-- The workspace exposes `dispatch(intent)`, `undo`, `redo`, `load(doc,
-  origin)`, `tick(dt)`. Edits go nowhere else.
+- **Target:** the workspace exposes `dispatch(intent)`, `undo`, `redo`,
+  `load(doc, origin)` and `tick(dt)`; edits go nowhere else. **Today** the
+  workspace has `undo`, `redo`, `load` and `tick`, but its edit entry point is
+  `dispatch(nextScenario, key?)`: callers build the next whole `Scenario`.
+  The typed intent API is the remaining piece of Steps 3–4.
 - `solve(network, run)` reads the run state as an input. The document keeps
   the tank's capacity and starting level; the draining never writes it.
 - Because the store outlives routes, `workspaceReturn` disappears. Visiting
@@ -492,7 +529,10 @@ Keep the budget: tests catch wrong numbers that look right. Add only:
 
 ## 6. Where a change lands
 
-| Change | Today | Target |
+The "Baseline" column describes `b72f8ba`; §7 records what has shipped
+since.
+
+| Change | Baseline | Target |
 | --- | --- | --- |
 | A new element law (PRV, automatic nozzle) | `series.ts` + `tree.ts` (+ `line.ts` for rigs) | `MODEL.md`, then one link type in `compile` + the solver |
 | Siamese or relay | Not expressible | Document v2 (node/link) + `compile` + general solver; app unchanged |
@@ -510,6 +550,11 @@ Keep the budget: tests catch wrong numbers that look right. Add only:
 Each step ships on its own, keeps links and saved work opening, and changes
 no hydraulic number. Verify with `pnpm test`, `pnpm typecheck`, `pnpm build`,
 and 390/1024 px screenshots when the screen changes.
+
+Status lines record implementation against the baseline and were reconciled
+on 2026-11-28. Steps 3–4 are implemented except the typed intent API (§5.4);
+Steps 5–6 are dated to that review, and Step 5's 4/5 px delta is still under
+investigation. What remains is under "What's left" below.
 
 **Step 0 · Guardrails (≈1–2 days, low risk).**
 Add the solver-equivalence and rig tests (§5.8). Include `data/exercises` in
@@ -575,7 +620,7 @@ parsing taken out of the solve; one pump/tank wrapper; `solveScenario` and
 - Measured: pump lays solve 2.5–4× faster (re-parsing left the pump loop);
   `waterous-cx` 1.29 → 0.49 ms.
 
-Completed after the baseline:
+Completed after the first pass:
 
 1. **Rigs onto the one solver (D3).** `/hidrante` and `/piscina` build a
    parsed rig scenario and call `solveScenario`; the supply breakdown is read
@@ -604,12 +649,13 @@ fixtures. N4 becomes a blocked reason. The canvas emits intents.
 commands; every interaction on single, branched and multi-discharge lays
 matches at 390 and 1024 px.
 
-*Status 2026-11-27: baseline done.*
+*Status 2026-11-27: first pass done.*
 
 - **Document version 2.** An exercise assignment names its nozzle
-  (`{ nozzleId, role }`). The `1 → 2` migration in `src/lib/document.ts`
-  maps each v1 path to that terminal's nozzle id (the ids are deterministic,
-  so the stored scenario gets the same ones) and leaves an unknown path as it
+  (`{ nozzleId, role }`). The `1 → 2` migration in `src/model/document.ts`
+  (the old `src/lib/document.ts` path is now a re-export shim) maps each v1
+  path to that terminal's nozzle id (the ids are deterministic, so the stored
+  scenario gets the same ones) and leaves an unknown path as it
   was, so validation still rejects it. Assignments now follow their nozzle:
   adding a wye after an assigned line keeps the assignment, where v1 dropped
   it. A v2 document with an exercise does not open in a build older than
@@ -634,38 +680,58 @@ matches at 390 and 1024 px.
   ("La presión ideal para varias salidas aún no se calcula") because a
   branched line has no required pressure, and every surface shows it.
 
-*Remaining (for whoever picks it up), in this order:*
+*Status 2026-11-27: first pass complete.*
 
-1. **Switch the callers.** In `+page.svelte`, `view` comes from `lineTo`,
-   `others` from `lineTo` per leaf path, and `applyLine` calls
-   `editLine(scenario, view, next, anchor)`. Callers that pass a hint pass
-   an id: `runAction` already has the target's id (`selection.ts`), and
-   `pieces.place` should return the id of the hose it acted at instead of
-   `hint` (or `anchorAt(view, hint)` as a stopgap). Code that recovers
-   context from the line through `WeakMap`s (`junctionsOf`, `junctionAt`,
-   `treeOf`, `drawnPathOf` in `Canvas`, `Inspector`, `actions.ts`,
-   `pieces.ts`, `names.ts`) receives the `LineView` (or its `junctions`
-   and the tree) explicitly instead: a prop for components, an argument for
-   `ActionContext` and `pieces`. Then delete `pathView`, `applyPathEdit`,
-   `locate`, both `WeakMap`s, `treeOf`, `drawnPathOf`, `junctionsOf` and
-   `junctionAt`. Before deleting, point `tests/path-edit.test.mjs` at
-   `lineTo`/`editLine` and turn `tests/line.test.mjs` into a test of
-   `editLine` alone (its oracle disappears with `applyPathEdit`).
-   Acceptance: 390 and 1024 px, single line, `bifurcada` and
-   `segunda-descarga`: select, add, split, remove and merge hoses, drag a
-   wye's coupling, add and remove a wye, open and shut a gate.
-2. **The canvas emits intents.** `Canvas.svelte` stops importing
-   `$lib/edit.ts`; its toolbar and nozzle controls call a callback with
-   what was asked (an action id and target, or a value) and the page runs
-   it. Same acceptance.
-3. **Commands into `src/model/commands/`.** `edit.ts`, the logic of
-   `pieces.ts` and of `actions.ts` (applicability, `blocked`, `run`) move;
-   labels and Spanish reasons go to `src/lib/format/`, keyed by a closed
-   `Reason` union. Two dependencies must move first: `edit.ts` uses
-   `runsOf`/`tautRunM` from `lib/geometry/world.ts` (pure line geometry:
-   move them to `src/model/line.ts`), and `actions.ts` formats with the
-   `u` units singleton (labels only: they go to `lib/format`). Then
-   `actions` can get a node test for its blocked reasons, N4's included.
+Implemented after the first pass:
+
+1. **Callers on the explicit `LineView`.** In `+page.svelte`, `view` comes
+   from `lineTo`, `others` from `lineTo` per sibling leaf path, and
+   `applyLine` calls `editLine(scenario, view, next, anchor)` with an id.
+   `Canvas`, `Inspector`, `Actions`, `ContextMenu`, `pieces` and `names`
+   receive the view (or its junctions and the tree) as a prop or argument
+   instead of recovering it. The legacy bridge is gone: `pathView`,
+   `applyPathEdit`, `locate`, both `WeakMap`s, `treeOf`, `drawnPathOf`,
+   `junctionsOf` and `junctionAt` no longer exist.
+   `tests/path-edit.test.mjs` runs against `lineTo`/`editLine`, and
+   `tests/line.test.mjs` tests `editLine` without the old oracle.
+2. **Canvas sends value callbacks.** `Canvas.svelte` no longer imports
+   `$lib/edit.ts`; toolbar, nozzle, hose and joint controls call
+   `onAction` or a value callback (`onNozzleOpen`, `onNozzleSetting`,
+   `onNozzlePattern`, `onNozzleAim`, `onHoseSize`, `onLength`, `onMove`,
+   `onToggleFitting`) and the page runs the edit.
+3. **Commands in `src/model/commands/`.** `edit.ts`, the logic of
+   `pieces.ts` and of `actions.ts` (applicability, `blocked`, `run`) moved
+   there. Four compatibility facades remain: `lib/edit.ts` is a pure relative
+   re-export; `lib/actions.ts` re-exports the actions plus the label/reason
+   formatters; `lib/pieces.ts` and `lib/branch-edit.ts` re-export the model
+   commands and add Spanish formatting wrappers (`spotsFor`, `removalFor`,
+   `disconnectLimit`, …). Screens still import them through the `$lib` alias.
+   Spanish labels and reasons live in `src/lib/format/`, keyed by closed
+   unions; `runsOf`/`tautRunM` moved from `lib/geometry/world.ts` to
+   `src/model/line.ts`. `tests/commands.test.mjs` covers blocked reasons,
+   N4's included on `bifurcada` and `segunda-descarga`, plus stale targets
+   and placement/removal.
+4. **`LineView.line` is `LineData`.** It carries the line's values —
+   sections, nozzle, source, method, fittings mode, floor height and name —
+   without schema or topology. `editLine` writes those values back by hose
+   id and reconstructs the canonical lay from the `Scenario`; nothing
+   recovers a tree from the flattened value. The diameter counterfactual
+   solves the full canonical lay (`edit.setSectionHose(scenario, …)`), only
+   in the diameter practice and while it is revealed.
+5. **Shared readings in the UI.** `Canvas` and `Inspector` take hose and
+   nozzle readings from the shared `readingsById` map, and exercise
+   delivery takes its nozzle flow from the same map. Ordered `pathResult`
+   results remain only for per-line diagnostics and the fire-flow budget.
+6. **Browser checks finished.** Production preview verified a real mouse
+   drag at 1024 px and a Chromium-emulated touch drag at 390 px on
+   `bifurcada`; wye insertion and removal through the context menu and the
+   keyboard on `linea-basica` at both widths. Earlier checks stand: add,
+   split, merge and remove hoses at 390 and 1024 px on `linea-basica`,
+   `bifurcada` and `segunda-descarga`; keyboard wye movement and gate
+   close/reopen on `bifurcada`.
+
+*Status 2026-11-28 review: implemented except the typed intent API (§5.4);
+the four compatibility facades remain until their callers migrate.*
 
 
 **Step 4 · Workspace store and run state (≈3–4 days, medium).**
@@ -676,14 +742,80 @@ can start alongside steps 1–2, as long as its command API waits for step 3.
 *Acceptance:* undo, reset, autosave and link load behave as before; the
 clock no longer marks the lay edited or triggers autosave.
 
+*Status 2026-11-28 review: done, except the typed intent dispatch noted under
+Step 3.* The app-lifetime `state/workspace.svelte.ts`
+owns the working document, baseline, undo/redo, practice session and autosave.
+It survives navigation to other app routes without a return snapshot. The
+storage adapter keeps all ten existing browser keys and their formats; a
+corrupt working payload suspends autosave even when a shared link opens.
+`model/run.ts` advances the live tank, which feeds the solver separately from
+the document. The stored `remainingGal` is the starting level. Clock ticks
+do not change the document, dirty state or undo history. Reset and reload
+restore the starting level; refill is an explicit edit when it changes that
+level.
+
+Verified in Chromium at 390 and 1024 px: link loading, depletion without
+changing the stored starting level or enabling Undo, reload, reset, and
+undo/redo of refill. Desktop checks also covered route return with history
+intact and opening a link without overwriting a corrupt working payload.
+
 **Step 5 · Canvas split (≈3–5 days, medium).**
 Layout model, camera, gesture machine and renderers.
 *Acceptance:* identical drawing at 390 and 1024 px; no `edit` import.
+
+*Status 2026-11-28 review: done except the pixel delta below.*
+`lib/canvas/layout.ts` computes bounds, ruler ticks, hose
+and fitting geometry, and overlay positions. `camera.svelte.ts` owns camera
+position, fit, zoom, lock and glide; `gestures.svelte.ts` owns pan, pinch
+and tap handling. `CanvasHose.svelte` renders the shared hose strokes.
+`Canvas.svelte` binds the SVG, hit targets and editor intents.
+
+Compared production screenshots of `linea-basica`, `bifurcada` and
+`segunda-descarga` at 390 and 1024 px: four pairs were pixel-identical;
+the two `bifurcada` pairs differed by four and five pixels. That 4/5 px
+delta is unexplained and under investigation, so the step's parity criterion
+(identical drawing at 390 and 1024 px) is not yet met. Chromium checks
+covered pinch and wheel zoom, pan, fit, the desktop follow toggle, and
+keyboard coupling movement.
 
 **Step 6 · Whenever convenient (low).**
 Units passed into formatting; the content catalog; `/boquillas` out of the
 production build (D4); Spanish labels out of `catalog.ts`; nozzle art loaded
 lazily.
+
+*Status 2026-11-28 review: done.* Scenario and practice entries, ordering,
+and descriptions live in `src/model/content/`. Display units are passed into
+the formatters for actions, readings, and lessons. Nozzle display labels live
+in `src/lib/format/nozzles.ts`; each nozzle's artwork is imported on demand
+and the emitted artwork chunks are included in the offline precache.
+The `/boquillas` contact sheet is served by the Vite development server
+and is absent from the production routes and build.
+
+**What's left (2026-11-28 review).**
+
+- **Typed intents.** `state/workspace` still exposes
+  `dispatch(nextScenario, key?)`; `Inspector`, `Settings` and `PumpPanel`
+  call `lib/edit.ts`, `JunctionPanel` and `DischargesPanel` call
+  `lib/branch-edit.ts`, and `Canvas` emits value callbacks, not intents. The
+  typed `Intent`/`Outcome` API (§5.4) is the remaining piece of Steps 3–4.
+- **Facade callers.** Migrate every caller of `lib/edit.ts`, `lib/actions.ts`,
+  `lib/pieces.ts` and `lib/branch-edit.ts`, tests included, to the model API
+  before removing those facades.
+- **Tier enforcement.** `tests/boundaries.test.mjs` enforces the engine's
+  sibling-only imports and the model's no-Svelte/no-alias rule, but not the
+  full rule that a lower tier never imports a higher one (for example
+  `model/` → `lib/` relative imports).
+- **Unbuilt model moves.** `model/selectors/` and `model/share.ts` are not
+  built: `lineTo` sits in `model/line.ts`, `readingsById` in
+  `hydraulics/solve.ts`, and line readings, exercise aggregation, budget rows
+  and pump limits remain in `lib/readings.ts`, `lib/fire-flow.ts` and
+  components; the share codec remains in `lib/share.ts`.
+- **Size and responsibilities.** The page is 1107 lines (baseline 1171) and
+  `Canvas.svelte` 2141 (baseline 2460), including what they still own: the
+  page wires panels, actions and practice state; Canvas binds the SVG, hit
+  targets, overlays and editor callbacks.
+- **Verification (2026-11-28):** 140 tests, `pnpm typecheck` and
+  `pnpm build` pass; UI checks at 390 and 1024 px are noted per step.
 
 **Step 7 · When `ROADMAP.md` §7.7 is scheduled.**
 Node/link document (next version) through the migration chain; `compile` for networks; the general
@@ -702,7 +834,7 @@ solver. Only the engine and the parser change.
 | D5 | The compare method stays a per-browser preference, never part of the document | **Accepted by the owner, 2026-11-27** |
 | D6 | When the document becomes a node/link graph | When siamese, relay or several sources are scheduled; not before |
 | D7 | Drawing annotations (`runM`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) stay in the document as per-element annotations that `compile` ignores, rather than a separate layout section | **Open.** Recommended; then update `ROADMAP.md` §4 and `PATTERNS.md` §3.1 wording |
-| D8 | Practice guesses (area and flow estimates): kept when the dialog closes, cleared on a scenario switch or a change of floor dimensions (today's behaviour, now owned by the session) | **Open.** Recommended: keep today's rule, tested |
+| D8 | Practice guesses (area and flow estimates): kept when the dialog closes, cleared on a scenario switch or a change of floor dimensions (today's behaviour, now owned by the session) | **Implemented, pending owner acceptance (2026-11-28 review).** |
 
 ---
 
@@ -734,27 +866,30 @@ against the source. No profiler and no browser session were run.
 
 ## 10. Appendices
 
-### A · Module inventory (current → target)
+### A · Module inventory (baseline → target)
 
-| Current | Target |
-| --- | --- |
-| `hydraulics/units`, `references`, `catalog`, `laws`, `nozzle`, `pump`, `supply`, `tank`, `pool`, `reach`, `power`, `velocity` | engine, unchanged |
-| `hydraulics/scenario.ts` | engine: `scenario.ts` (types, parse, migrate) + `network.ts` (compile) + `solve.ts` (facade) |
-| `hydraulics/tree.ts` | engine: the one solver, reading `Network` |
-| `hydraulics/series.ts`, `line.ts` | engine: oracles for tests |
-| `hydraulics/jet-draft.ts` | engine: assisted-draft law |
-| `lib/rigs.ts` | app content: fixed hydrant/pool rig scenarios and readings |
-| `extinguishment/*` | engine, unchanged |
-| `lib/document.ts` | `model/document.ts` |
-| `lib/edit.ts`, `branch-edit.ts` (edits), `pieces.ts` (placement), `actions.ts` (logic), `apparatus.ts` (apply) | `model/commands/` |
-| `lib/branch-edit.ts` (`pathView`, `applyPathEdit`, `WeakMap`s) | removed |
-| `lib/readings.ts` (values), `fire-flow.ts` | `model/selectors/` |
-| `lib/readings.ts` (text), `actions.ts` (labels), `names.ts`, `methods.ts`, `lessons.ts`, `exercise-lessons.ts` | `lib/format/` |
-| `lib/share.ts` | `model/share.ts` (pure codec) |
-| `lib/library.ts`, `apparatus.ts` (storage), `novedades.ts` (storage), `prefs.svelte.ts`, `display-units.svelte.ts`, page keys, `Tour` key | `state/storage.ts` + `state/prefs.svelte.ts` |
-| page document/history/session/clock | `state/workspace.svelte.ts` + `model/run.ts` |
-| `lib/geometry/*`, `nozzle-art/*`, `nozzle-anatomy.ts`, `water-motion.ts`, components | view (`lib/`) |
-| `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) |
+The left column is the `b72f8ba` baseline (§3), not the current tree. The
+status column records the 2026-11-28 review.
+
+| Baseline (`b72f8ba`) | Target | Status (2026-11-28) |
+| --- | --- | --- |
+| `hydraulics/units`, `references`, `catalog`, `laws`, `nozzle`, `pump`, `supply`, `tank`, `pool`, `reach`, `power`, `velocity` | engine, unchanged | In place |
+| `hydraulics/scenario.ts` | engine: `scenario.ts` (types, parse, migrate) + `network.ts` (compile) + `solve.ts` (facade) | Shipped |
+| `hydraulics/tree.ts` | engine: the one solver, reading `Network` | Shipped: `solveNetwork` |
+| `hydraulics/series.ts`, `line.ts` | engine: oracles for tests | Shipped: oracles only |
+| `hydraulics/jet-draft.ts` | engine: assisted-draft law | In place |
+| `hydraulics/hydrant.ts`, `hydraulics/drafting.ts` (fixed-rig solvers) | app content: `lib/rigs.ts` fixed hydrant/pool rig scenarios and readings on the one solver | Shipped: old solvers removed; `tests/fixtures/v1/rigs.json` freezes their outputs |
+| `extinguishment/*` | engine, unchanged | In place |
+| `lib/document.ts` | `model/document.ts` | Shipped: `model/document.ts` owns parse/migrate; `lib/document.ts` is a re-export shim |
+| `lib/edit.ts`, `branch-edit.ts` (edits), `pieces.ts` (placement), `actions.ts` (logic), `apparatus.ts` (apply) | `model/commands/` | Partial: commands moved; `lib/edit.ts`, `lib/actions.ts`, `lib/pieces.ts` and `lib/branch-edit.ts` remain compatibility facades; apparatus apply pending |
+| `lib/branch-edit.ts` (`pathView`, `applyPathEdit`, `WeakMap`s) | removed | Shipped: the bridge is gone; the file remains only as a facade |
+| `lib/readings.ts` (values), `fire-flow.ts` | `model/selectors/` | Pending: not built; `lineTo` is in `model/line.ts`, `readingsById` in `hydraulics/solve.ts`, values remain in `lib/readings.ts` and `lib/fire-flow.ts` |
+| `lib/readings.ts` (text), `actions.ts` (labels), `names.ts`, `methods.ts`, `lessons.ts`, `exercise-lessons.ts` | `lib/format/` | Partial: action labels are in `lib/format/` and display units are passed in; `readings.ts`, `names.ts`, `methods.ts`, `lessons.ts` and `exercise-lessons.ts` remain in `lib/` |
+| `lib/share.ts` | `model/share.ts` (pure codec) | Pending: the codec remains in `lib/share.ts` |
+| `lib/library.ts`, `apparatus.ts` (storage), `novedades.ts` (storage), `prefs.svelte.ts`, `display-units.svelte.ts`, page keys, `Tour` key | `state/storage.ts` + `state/prefs.svelte.ts` | Shipped: `state/storage.ts` owns the browser keys |
+| page document/history/session/clock | `state/workspace.svelte.ts` + `model/run.ts` | Shipped; the typed intent API is pending |
+| `lib/geometry/*`, `nozzle-art/*`, `nozzle-anatomy.ts`, `water-motion.ts`, components | view (`lib/`) | In place |
+| `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) | Partial extraction: `lib/canvas/` has layout, camera, gestures and `CanvasHose`; `Canvas.svelte` still binds the SVG, hit targets and editor callbacks |
 
 ### B · Glossary
 

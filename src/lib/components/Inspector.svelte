@@ -3,11 +3,14 @@
   import { streamReach, reachTableFor } from "$hydraulics/reach.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import { hoseSizeName, jointName } from "$lib/names.ts";
+  import { labelOfSpec } from "$lib/format/nozzles.ts";
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
   import { HOSE_SIZES, SOURCES, type Source } from "$hydraulics/references.ts";
-  import { couplingOf, endBoreIn, reactionAt, resolvedNozzle, type Scenario } from "$hydraulics/scenario.ts";
-  import { sectionFlowGpm, jointFlowGpm, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { couplingOf, endBoreIn, reactionAt, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { jointFlowGpm, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
+  import type { readingsById } from "$hydraulics/solve.ts";
+  import type { LineView } from "../../model/line.ts";
   import * as edit from "$lib/edit.ts";
   import { runsOf } from "$lib/geometry/world.ts";
   import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
@@ -18,20 +21,22 @@
   import NumberField from "./NumberField.svelte";
   import NozzleCloseUp from "./NozzleCloseUp.svelte";
   import JunctionPanel from "./JunctionPanel.svelte";
-  import { junctionAt } from "$lib/branch-edit.ts";
   import { prefs, setControls } from "$lib/prefs.svelte.ts";
 
   // Edits what is selected on the canvas (UX.md §3, design/main-screen.html).
-  // Every change goes through lib/edit.ts and comes back as a new scenario.
+  // Every change goes through lib/edit.ts and comes back as new line data.
   let {
     scenario,
+    view,
     selection,
     floorM = 3,
     onchange,
     onSelect,
     requiredPsi,
     diameterReferenceGpm,
+    diameterSmall = null,
     result,
+    readings,
     onAction,
     onClose,
     branched = false,
@@ -40,32 +45,41 @@
     onTree,
     onLine,
   }: {
-    scenario: Scenario;
+    scenario: LineData;
+    /** The edited line as a view of `tree` (model/line.ts). */
+    view: LineView;
     /** Null: nothing selected; the panel lists what can be. */
     selection: Selection | null;
     floorM?: number;
-    onchange: (s: Scenario) => void;
+    onchange: (line: LineData) => void;
     onSelect: (s: Selection) => void;
     requiredPsi: number | null;
     diameterReferenceGpm?: number;
+    /** The 1½″ counterfactual reading, or null when the comparison has no other column. */
+    diameterSmall?: SeriesResult | null;
     result: SeriesResult;
+    /** Every element's reading in the solved tree, by document id (solve.ts). */
+    readings: ReturnType<typeof readingsById>;
     /** Run an action from lib/actions.ts: the panel shows every action for the selection. */
     onAction: (action: Action, target: Target) => void;
     /** The header's ×: clear the selection. */
     onClose: () => void;
     branched?: boolean;
-    /** A branched lay (UX.md §2): `scenario` is its drawn path; `tree` the whole lay, for the wye's panel. */
-    tree?: Scenario;
+    /** The whole laid tree; `scenario` is the drawn line's projection of it. */
+    tree: Scenario;
     outlets?: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
     onTree?: (s: Scenario) => void;
     onLine?: (path: string[]) => void;
   } = $props();
 
   const unavailable = $derived(result.pump?.pressurePsi === null && result.pump?.status !== "empty");
+  const nozzleReading = $derived(readings.nozzles.get(view.nozzleId));
+  const nozzleFlowGpm = $derived(nozzleReading?.flowGpm ?? 0);
+  const nozzlePressurePsi = $derived(nozzleReading?.pressurePsi ?? null);
   const last = $derived(scenario.sections.length - 1);
   const hoseSelectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
   const jointSelectionIndex = $derived(selection?.kind === "joint" ? jointIndex(scenario, selection.id) : null);
-  const selectedJunction = $derived(jointSelectionIndex === null ? undefined : junctionAt(scenario, jointSelectionIndex));
+  const selectedJunction = $derived(jointSelectionIndex === null ? undefined : view.junctions.find((j) => j.joint === jointSelectionIndex));
   const floorOf = (m: number) => {
     const n = Math.round((m / floorM) * 1000) / 1000;
     if (n < 0) return Number.isInteger(n) ? `piso ${n}` : `entre pisos (${n.toFixed(1)})`;
@@ -80,9 +94,10 @@
   const design = $derived(scenario.nozzle.design);
   const displayNozzle = $derived(resolvedNozzle(scenario.sections, scenario.nozzle));
   const aim = $derived(scenario.nozzle.aimDeg);
-  const reach = $derived(streamReach(scenario.nozzle, result.flowGpm, result.nozzlePressurePsi ?? 0));
+  const reach = $derived(streamReach(scenario.nozzle, nozzleFlowGpm, nozzlePressurePsi ?? 0));
   const reachTable = $derived(reachTableFor(scenario.nozzle));
   const nozzleSpec = $derived(NOZZLE_SPECS.find((spec) => spec.id === scenario.nozzle.specId));
+  const specLabel = $derived(nozzleSpec ? labelOfSpec(nozzleSpec.id) : undefined);
   const manufacturer: Source | null = $derived(nozzleSpec?.manufacturerSource ? SOURCES[nozzleSpec.manufacturerSource] : null);
   const nozzleInlet = $derived(scenario.nozzle.inletIn ?? nozzleSpec?.inletIn);
   const hoseCoupling = $derived(couplingOf(scenario.sections[last]));
@@ -90,7 +105,7 @@
 
   /** Below its rating by more than 5 %: it gives less than its rated flow (MODEL §3.13). An open end has no rating. */
   const short = $derived(
-    design !== "open-end" && result.state === "flowing" && result.nozzlePressurePsi !== null && result.nozzlePressurePsi < scenario.nozzle.ratedPressurePsi * 0.95,
+    design !== "open-end" && result.state === "flowing" && nozzlePressurePsi !== null && nozzlePressurePsi < scenario.nozzle.ratedPressurePsi * 0.95,
   );
   const nozzleKind = $derived(
     design === "smooth-bore"
@@ -98,7 +113,7 @@
       : scenario.nozzle.kind === "selectable" ? "Selector de caudal" : "Caudal fijo",
   );
   /** The engine's reaction at the solved flow (MODEL.md §3.6); the panel only formats it. */
-  const reaction = $derived(reactionAt(scenario, result, scenario.methodId));
+  const reaction = $derived(reactionAt(scenario, { flowGpm: nozzleFlowGpm, nozzlePressurePsi }, scenario.methodId));
   const fmt = (x: number, digits = 2) => x.toLocaleString("es-PE", { maximumFractionDigits: digits });
   function tipName(d: number) {
     const eighths = Math.round(d * 16);
@@ -123,7 +138,7 @@
 
 {#snippet reachReading()}
   <section class="reach-reading" aria-label="Alcance del chorro">
-    <b>{unavailable ? "Alcance sin calcular" : result.state !== "flowing" ? "Sin chorro" : reachLabel(reach)}</b>
+    <b>{unavailable ? "Alcance sin calcular" : result.state !== "flowing" ? "Sin chorro" : reachLabel(reach, u)}</b>
     <div class="aim-control">
       <label for="stream-aim">Inclinación sobre la horizontal <strong>{aim}°</strong></label>
       <input id="stream-aim" type="range" min="0" max="90" step="1" value={aim} aria-valuetext={`${aim} grados sobre la horizontal`}
@@ -184,9 +199,9 @@
       <button type="button" onclick={() => onSelect({ kind: "pump" })}>Bomba · descargas</button>
       {#each scenario.sections as s, i (s.id)}
         <button type="button" onclick={() => onSelect({ kind: "section", id: s.id! })}>Tramo {i + 1} · {u.l(s.lengthM)} {u.length} de {s.diameterIn.toString().replace(".5", "½")}″</button>
-        {#if i < last}<button type="button" class="joint" onclick={() => onSelect({ kind: "joint", id: s.id! })}>{jointName(scenario, i + 1)}</button>{/if}
+        {#if i < last}<button type="button" class="joint" onclick={() => onSelect({ kind: "joint", id: s.id! })}>{jointName(scenario, i + 1, view.junctions)}</button>{/if}
       {/each}
-      {#if !scenario.wye}<button type="button" onclick={() => onSelect({ kind: "nozzle", id: scenario.nozzle.id! })}>{scenario.nozzle.design === "open-end" ? "Punta abierta · sin pitón" : `Pitón · ${scenario.nozzle.open ? "abierto" : "cerrado"}`}</button>{/if}
+      <button type="button" onclick={() => onSelect({ kind: "nozzle", id: scenario.nozzle.id! })}>{scenario.nozzle.design === "open-end" ? "Punta abierta · sin pitón" : `Pitón · ${scenario.nozzle.open ? "abierto" : "cerrado"}`}</button>
     </nav>
   {:else if selection.kind === "pump"}
     {@const outlet = scenario.source.outletSizeIn}
@@ -204,7 +219,7 @@
         {/each}
       </div>
     </div>
-    <JointControls {scenario} flowGpm={jointFlowGpm(result, 0)} joint={0} onToggle={(kind) => onchange(edit.toggleFitting(scenario, 0, kind))} />
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, 0)} joint={0} onToggle={(kind) => onchange(edit.toggleFitting(scenario, 0, kind))} />
   {:else if selection.kind === "nozzle"}
     {@const n = displayNozzle}
     <header class:sticky={selection !== null}>
@@ -213,7 +228,7 @@
         <h3>Sin pitón</h3>
         <p>Punta abierta · el agua sale por el acople de {tipName(endBoreIn(scenario.sections))}</p>
       {:else}
-        <h3>{manufacturer ? nozzleSpec?.label : design === "smooth-bore" ? "Pitón de chorro sólido" : n.kind === "selectable" ? "Pitón combinado" : "Pitón"}</h3>
+        <h3>{manufacturer ? specLabel : design === "smooth-bore" ? "Pitón de chorro sólido" : n.kind === "selectable" ? "Pitón combinado" : "Pitón"}</h3>
         <p>{nozzleKind} · {u.p(n.ratedPressurePsi)} {u.pressure} {design === "smooth-bore" ? "de referencia" : "nominal"}{manufacturer && design === "smooth-bore" ? " · dimensiones según fabricante" : manufacturer ? " · ficha del fabricante" : n.specId === null || !nozzleSpec ? " · personalizado" : " · genérico"}</p>
       {/if}
     </header>
@@ -242,7 +257,7 @@
     {#if prefs.controls === "drawn"}
       <NozzleCloseUp
         nozzle={n}
-        flowGpm={result.flowGpm}
+        flowGpm={nozzleFlowGpm}
         onOpen={(open) => onchange(edit.setNozzleOpen(scenario, open))}
         onSetting={(q) => onchange(edit.setNozzleSetting(scenario, q))}
         onPattern={(p) => onchange(edit.setNozzlePattern(scenario, p))}
@@ -294,7 +309,7 @@
     {#if manufacturer && nozzleSpec && design !== "open-end"}
       <section class="equipment-rating" aria-label="Ficha del pitón">
         <div><span>Nominal seleccionado</span><b>{u.q(n.ratedFlowGpm)} {u.flow} a {u.p(n.ratedPressurePsi)} {u.pressure}</b></div>
-        <div><span>Entrega calculada</span><b>{unavailable ? "—" : u.q(result.flowGpm)} {u.flow} · {u.p(result.nozzlePressurePsi)} {u.pressure}</b></div>
+        <div><span>Entrega calculada</span><b>{unavailable ? "—" : u.q(nozzleFlowGpm)} {u.flow} · {u.p(nozzlePressurePsi)} {u.pressure}</b></div>
         <div><span>Entrada</span><b>{tipName(nozzleInlet ?? nozzleSpec.inletIn)} · {nozzleInlet === hoseCoupling ? "acople directo" : "requiere adaptador"}</b></div>
         <details>
           <summary>Ficha y alcance del modelo</summary>
@@ -309,7 +324,7 @@
     <!-- The force on the hands at the solved flow (MODEL.md §3.6, §7): the engine's numbers, formula substituted. -->
     {#if result.pump?.status === "empty"}<p class="warn" role="status">Tanque vacío · 0 {u.flow}. Rellena el tanque en Abastecimiento; la presión aguas abajo es desconocida.</p>{/if}
     {#if unavailable}
-      <p class="warn" role="status">{pumpLimitMessage(result.pump!)}</p>
+      <p class="warn" role="status">{pumpLimitMessage(result.pump!, u)}</p>
     {:else}
     <div class="reaction" role="status">
       <div><span class="label">Reacción</span> <b>{fmt(reaction.lbf, 0)} lbf</b> · {fmt(reaction.kgf, 0)} kgf</div>
@@ -332,8 +347,8 @@
     <!-- After the controls, so it appearing mid-turn doesn't move them under the finger. -->
     {#if short}
       <p class="warn" role="status">
-        ⚠ {u.p(result.nozzlePressurePsi, 0)} {u.pressure} en el pitón, por debajo de sus {u.p(n.ratedPressurePsi)} {u.pressure} nominales: da
-        {u.q(result.flowGpm, 0)} {u.flow}, no {u.q(n.ratedFlowGpm, 0)} {u.flow}. {branched ? "Sube la presión de la bomba o revisa las líneas abiertas." : "Sube la presión o toca «Ideal» en la bomba."}
+        ⚠ {u.p(nozzlePressurePsi, 0)} {u.pressure} en el pitón, por debajo de sus {u.p(n.ratedPressurePsi)} {u.pressure} nominales: da
+        {u.q(nozzleFlowGpm, 0)} {u.flow}, no {u.q(n.ratedFlowGpm, 0)} {u.flow}. {branched ? "Sube la presión de la bomba o revisa las líneas abiertas." : "Sube la presión o toca «Ideal» en la bomba."}
       </p>
     {/if}
 
@@ -346,7 +361,7 @@
           {@const options = manufacturerSpecs.filter((spec) => (spec.inletIn === hoseCoupling) === direct)}
           {#if options.length}
             <optgroup label={direct ? "Acople directo" : "Requiere adaptador"}>
-              {#each options as spec (spec.id)}<option value={spec.id}>{spec.label}</option>{/each}
+              {#each options as spec (spec.id)}<option value={spec.id}>{labelOfSpec(spec.id) ?? spec.id}</option>{/each}
             </optgroup>
           {/if}
         {/each}
@@ -357,7 +372,7 @@
         <div class="seg wrap" role="radiogroup" aria-label={`Modelo de pitón: ${group.label}`}>
           {#each NOZZLE_SPECS.filter((spec) => !spec.manufacturerSource && spec.design === group.design) as spec (spec.id)}
             {@const on = spec.design === "open-end" ? design === "open-end" : design !== "open-end" && n.specId === spec.id}
-            <button type="button" role="radio" aria-checked={on} class:on title={spec.label} onclick={() => onchange(edit.setNozzleSpec(scenario, spec.id))}>{specShort(spec)}</button>
+            <button type="button" role="radio" aria-checked={on} class:on title={labelOfSpec(spec.id) ?? spec.id} onclick={() => onchange(edit.setNozzleSpec(scenario, spec.id))}>{specShort(spec)}</button>
           {/each}
           {#if group.design === "fog" && n.specId === null && design === "fog"}<button type="button" role="radio" aria-checked="true" class="on" disabled>Personalizado</button>{/if}
         </div>
@@ -383,12 +398,12 @@
     </details>
     {/if}
 
-    <JointControls {scenario} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => onchange(edit.toggleFitting(scenario, last + 1, kind))} />
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => onchange(edit.toggleFitting(scenario, last + 1, kind))} />
   {:else if selection.kind === "joint" && tree && onTree && onLine && selectedJunction && !selectedJunction.pump}
     {@const wye = selectedJunction}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
-      <h3>{jointName(scenario, jointSelectionIndex!)}</h3>
+      <h3>{jointName(scenario, jointSelectionIndex!, view.junctions)}</h3>
       <p>Cada salida tiene su válvula: toca la palanca para abrir o cerrar · arrastra el bifurco para moverlo</p>
     </header>
     <JunctionPanel {tree} junction={wye} {outlets} {onTree} {onLine} />
@@ -396,10 +411,10 @@
     {@const j = jointSelectionIndex ?? 0}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
-      <h3>{jointName(scenario, j)}</h3>
+      <h3>{jointName(scenario, j, view.junctions)}</h3>
       <p>{j === 0 ? "Entre la bomba y el tramo 1" : `Entre el tramo ${j} y el tramo ${j + 1}`} · arrastra el acople para moverlo</p>
     </header>
-    <JointControls {scenario} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => onchange(edit.toggleFitting(scenario, j, kind))} />
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => onchange(edit.toggleFitting(scenario, j, kind))} />
   {:else}
     {@const i = hoseSelectionIndex}
     {@const s = scenario.sections[i]}
@@ -416,7 +431,7 @@
       </select>
     </label>
     {#if diameterReferenceGpm !== undefined}
-      <DiameterComparison {scenario} {result} referenceGpm={diameterReferenceGpm} />
+      <DiameterComparison {scenario} {result} small={diameterSmall} referenceGpm={diameterReferenceGpm} />
     {/if}
     <div class="lock-row">
       <span class="label">Largo</span>
@@ -427,8 +442,9 @@
     {@const run = runsOf(scenario.sections)[i]}
     {@const rise = s.endElevationM - (i === 0 ? 0 : scenario.sections[i - 1].endElevationM)}
     {@const slack = s.lengthM - Math.hypot(run, rise)}
-    {@const loss = result.terms.find((t) => t.lawId === "hose.friction" && t.sectionIndex === i)}
-    {#if !unavailable}<p class="loss">Fricción en este tramo: <b>{u.p((loss?.valuePsi ?? 0), 1)} {u.pressure}</b> a {u.q(sectionFlowGpm(result, i), 0)} {u.flow}</p>{/if}
+    {@const hose = readings.hoses.get(s.id!)}
+    {@const sectionFlow = result.pump?.flowGpm === null || result.state === "unbalanced" ? null : hose?.flowGpm ?? null}
+    {#if !unavailable}<p class="loss">Fricción en este tramo: <b>{u.p((hose?.frictionLossPsi ?? 0), 1)} {u.pressure}</b> a {u.q(sectionFlow, 0)} {u.flow}</p>{/if}
     <p class="note">
       {floorOf(s.endElevationM)} · recorrido horizontal {u.l(run)} {u.length}{slack >= 0.5 ? ` · holgura ${u.l(slack, 1)} ${u.length}` : " · tenso"}
     </p>
@@ -439,7 +455,7 @@
     </p>
   {/if}
   {#if selection}
-    <Actions target={selection} {scenario} {requiredPsi} place="panel" {onAction} />
+    <Actions target={selection} {scenario} {view} tree={tree ?? scenario} {requiredPsi} place="panel" {onAction} />
   {/if}
 </aside>
 

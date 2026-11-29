@@ -1,36 +1,26 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { METERS_PER_FOOT } from '$hydraulics/units.ts';
   import { SOURCES } from '../../extinguishment/references.ts';
   import { pathKey, type AppDocument, type Assignment, type Exercise } from '$lib/document.ts';
   import type { exerciseReadings } from '$lib/fire-flow.ts';
-  import { EXERCISE_LESSONS } from '$lib/exercise-lessons.ts';
+  import { exerciseLessons } from '$lib/exercise-lessons.ts';
   import { u } from '$lib/display-units.svelte.ts';
   import { exerciseFloor } from '$lib/geometry/exercise.ts';
+  import type { PracticeGuesses } from '../../state/workspace.svelte.ts';
   import NumberField from './NumberField.svelte';
-  let { open, doc, readings, revealed, onReveal, resetKey, onClose, onAdd, onCompareHoses, onchange }: {
-    open: boolean; doc: AppDocument; readings: ReturnType<typeof exerciseReadings>; revealed: boolean; onReveal: (value: boolean) => void; resetKey: number;
+  let { open, doc, readings, revealed, guesses, onReveal, onClose, onAdd, onCompareHoses, onchange }: {
+    open: boolean; doc: AppDocument; readings: ReturnType<typeof exerciseReadings>; revealed: boolean; guesses: PracticeGuesses; onReveal: (value: boolean) => void;
     onClose: () => void; onAdd: () => void; onchange: (e: Exercise | undefined, key?: string) => void;
     onCompareHoses?: () => void;
   } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
-  let exploring = $state(false);
-  let areaGuessM2 = $state<number | null>(null);
-  let flowGuessGpm = $state<number | null>(null);
   const e = $derived(doc.exercise);
-  const lesson = $derived(e?.lessonId ? EXERCISE_LESSONS[e.lessonId] : null);
+  const lesson = $derived(e?.lessonId ? exerciseLessons(u)[e.lessonId] : null);
   const areaUnit = $derived(u.length === 'ft' ? 'ft²' : 'm²');
   const areaFactor = $derived(u.length === 'ft' ? 1 / METERS_PER_FOOT ** 2 : 1);
   const area = (m2: number) => (m2 * areaFactor).toFixed(1);
   const signed = (n: number, format: (v: number) => string) => `${n > 0 ? '+' : ''}${format(n)}`;
-  function retry() { onReveal(false); exploring = false; areaGuessM2 = null; flowGuessGpm = null; }
-  const estimateKey = $derived([resetKey, e?.lengthM, e?.widthM, e?.involvedFraction].join(':'));
-  let previousEstimateKey: string | undefined;
-  $effect(() => {
-    const key = estimateKey;
-    if (previousEstimateKey !== undefined && previousEstimateKey !== key) untrack(retry);
-    previousEstimateKey = key;
-  });
+  function retry() { onReveal(false); guesses.exploring = false; guesses.areaGuessM2 = null; guesses.flowGuessGpm = null; }
   $effect(() => {
     if (open && dialog && !dialog.open) dialog.showModal();
     else if (!open && dialog?.open) dialog.close();
@@ -77,20 +67,20 @@
         <section class="estimate" aria-label="Estimación y referencia">
           <h3>2. Haz tu estimación</h3>
           {#if !revealed}
-            <label>Área afectada estimada ({areaUnit})<input type="number" min="0" step="any" value={areaGuessM2 === null ? '' : Number(area(areaGuessM2))} oninput={event => { const v = event.currentTarget.valueAsNumber; areaGuessM2 = Number.isFinite(v) && v >= 0 ? v / areaFactor : null; }} /></label>
-            <label>Caudal estimado ({u.flow})<input type="number" min="0" step="any" value={flowGuessGpm === null ? '' : Number(u.q(flowGuessGpm))} oninput={event => { const v = event.currentTarget.valueAsNumber; flowGuessGpm = Number.isFinite(v) && v >= 0 ? u.from(v, 'gpm') : null; }} /></label>
+            <label>Área afectada estimada ({areaUnit})<input type="number" min="0" step="any" value={guesses.areaGuessM2 === null ? '' : Number(area(guesses.areaGuessM2))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.areaGuessM2 = Number.isFinite(v) && v >= 0 ? v / areaFactor : null; }} /></label>
+            <label>Caudal estimado ({u.flow})<input type="number" min="0" step="any" value={guesses.flowGuessGpm === null ? '' : Number(u.q(guesses.flowGuessGpm))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.flowGuessGpm = Number.isFinite(v) && v >= 0 ? u.from(v, 'gpm') : null; }} /></label>
             <p class="note">Puedes dejar las respuestas en blanco. Tu estimación no cambia el caudal de la tendida.</p>
-            <div class="buttons"><button type="button" class="primary" onclick={() => onReveal(true)}>Comprobar</button><button type="button" onclick={() => { exploring = true; onReveal(true); }}>Explorar sin estimar</button></div>
+            <div class="buttons"><button type="button" class="primary" onclick={() => onReveal(true)}>Comprobar</button><button type="button" onclick={() => { guesses.exploring = true; onReveal(true); }}>Explorar sin estimar</button></div>
           {:else}
             <div class="reference" data-testid="nfa-reference"><span>Caudal de referencia NFA</span><strong>{u.q(readings.reference.requiredFlowGpm)} <small>{u.flow}</small></strong></div>
             {#if onCompareHoses}<button type="button" class="primary" onclick={onCompareHoses}>Comparar mangueras en la tendida</button>{/if}
             <p>Área afectada: <b>{area(e.lengthM * e.widthM * e.involvedFraction)} {areaUnit}</b></p>
             <p class="formula">Q = {readings.reference.floorAreaFt2.toFixed(1)} ft² ÷ 3 × {Number(e.involvedFraction.toFixed(6))} = {readings.reference.requiredFlowGpm.toFixed(1)} US gpm</p>
             <p class="note">La fórmula usa el área total del piso en ft² y aplica una sola vez la fracción afectada. Las dimensiones en metros se convierten antes de calcular.</p>
-            {#if !exploring && (areaGuessM2 !== null || flowGuessGpm !== null)}
+            {#if !guesses.exploring && (guesses.areaGuessM2 !== null || guesses.flowGuessGpm !== null)}
               <div class="errors"><b>Tu estimación − referencia</b>
-                {#if areaGuessM2 !== null}<p>Área: {signed(areaGuessM2 - e.lengthM * e.widthM * e.involvedFraction, area)} {areaUnit}</p>{/if}
-                {#if flowGuessGpm !== null}<p>Caudal: {signed(flowGuessGpm - readings.reference.requiredFlowGpm, u.q)} {u.flow}</p>{/if}
+                {#if guesses.areaGuessM2 !== null}<p>Área: {signed(guesses.areaGuessM2 - e.lengthM * e.widthM * e.involvedFraction, area)} {areaUnit}</p>{/if}
+                {#if guesses.flowGuessGpm !== null}<p>Caudal: {signed(guesses.flowGuessGpm - readings.reference.requiredFlowGpm, u.q)} {u.flow}</p>{/if}
               </div>
             {/if}
             <button type="button" onclick={retry}>Reintentar</button>

@@ -28,9 +28,9 @@ area.
 ## Layout
 
 - `src/hydraulics/` — the engine: plain TypeScript, no framework, no app
-  imports. The seed of the future `fire-calc` package. `series.ts` is the
-  solver the app uses; `line.ts` is the closed-form oracle it is tested
-  against.
+  imports. The seed of the future `fire-calc` package. `compile` →
+  `solveNetwork` is the path the app uses; `series.ts` and `line.ts` are the
+  test oracles.
 - `src/routes/`, `src/lib/` — the app: SvelteKit, built to static files
   (`adapter-static`) as a client-rendered shell with a splash (`ssr = false`). Imports the engine through the `$hydraulics` alias.
 - `tests/` — `node --test`, checked against published tables (Colorado DFPC
@@ -98,9 +98,9 @@ Non-negotiables, including while old code is migrated:
 - **Availability is a composition decision.** A disabled feature disappears
   from navigation/routes/commands; its document data still parses and opens.
   No feature flags inside engine/model logic.
-- **Persistence through `src/state/storage.ts` once it exists.** Until then, keep
-  storage in its owning module and add no new `localStorage` keys in
-  components or routes.
+- **Persistence goes through `src/state/storage.ts`, which owns the browser
+  keys and the only direct `localStorage` access.** New persisted data adds
+  its key there, never in components or routes.
 - **Four outcomes stay distinct:** invalid document, blocked action,
   unavailable solve, platform failure. No silent failure.
 - **UI:** selection never edits; one primary action; scope every reading;

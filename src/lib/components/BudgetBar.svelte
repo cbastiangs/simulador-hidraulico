@@ -117,7 +117,7 @@
         {u.p(g.sparePsi)} {u.pressure} sin la pérdida de los acoples y faltan {f(g.stepPsi - g.sparePsi)} con ella; la barra no suma la bomba.
       </p>
     {:else if result.issues.length && !compact}
-      <p class="gap" role="status">{balanceMessage(result.issues[0])} La barra muestra un resultado aproximado.</p>
+      <p class="gap" role="status">{balanceMessage(result.issues[0], u)} La barra muestra un resultado aproximado.</p>
     {/if}
     {#if !compact}<ul class="legend">
       <li>
@@ -150,8 +150,8 @@
     </ul>{/if}
   {:else}
     <p class="small">
-      {#if result.pump?.pressurePsi === null}{pumpLimitMessage(result.pump, compact)}
-      {:else if result.issues.length}{balanceMessage(result.issues[0])}
+      {#if result.pump?.pressurePsi === null}{pumpLimitMessage(result.pump, u, compact)}
+      {:else if result.issues.length}{balanceMessage(result.issues[0], u)}
       {:else if result.state === "isolated"}Línea aislada: sin caudal y con presión desconocida aguas abajo.
       {:else if result.state === "no-pressure"}La bomba no alcanza el punto más alto de la línea: sin entrega de agua.
       {:else}Pitón cerrado: sin caudal en esta línea. La presión en el pitón es {u.p(result.nozzlePressurePsi)} {u.pressure}.{#if lines.length > 1} Otras salidas pueden seguir consumiendo presión en la alimentación común.{/if}

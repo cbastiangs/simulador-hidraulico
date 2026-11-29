@@ -1,17 +1,21 @@
 <script lang="ts">
   import { jointName } from "$lib/names.ts";
-  import type { Scenario } from "$hydraulics/scenario.ts";
-  import { actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import type { LineData, Scenario } from "$hydraulics/scenario.ts";
+  import { actionReasonText, actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import { u } from "$lib/display-units.svelte.ts";
   import { selectionIndex } from "$lib/selection.ts";
+  import type { LineView } from "../../model/line.ts";
 
   // The canvas's context menu: right click, or a long press on touch. Its
-  // entries come from lib/actions.ts, where every one is also in the
-  // selection panel, so nothing lives only here.
+  // entries come from model/commands/actions.ts, where every one is also in
+  // the selection panel, so nothing lives only here.
   let {
     target,
     x,
     y,
     scenario,
+    view,
+    tree,
     requiredPsi,
     onAction,
     onClose,
@@ -21,7 +25,9 @@
     /** Where it opened, in window pixels. */
     x: number;
     y: number;
-    scenario: Scenario;
+    scenario: LineData;
+    view: LineView;
+    tree: Scenario;
     requiredPsi: number | null;
     onAction: (action: Action, target: Target) => void;
     onClose: () => void;
@@ -29,8 +35,11 @@
     choices?: { label: string; run: () => void }[];
   } = $props();
 
-  const ctx = $derived({ scenario, target, requiredPsi });
-  const items = $derived(actionsFor(target, "menu").map((a) => ({ a, label: labelOf(a, ctx, "menu"), why: a.blocked?.(ctx) ?? null })));
+  const ctx = $derived({ scenario, tree, view, target, requiredPsi });
+  const items = $derived(actionsFor(target, "menu").map((a) => {
+    const blocked = a.blocked?.(ctx) ?? null;
+    return { a, label: labelOf(a, ctx, u, "menu"), why: blocked === null ? null : actionReasonText(blocked, u) };
+  }));
 
   const title = $derived.by(() => {
     if (target.kind === "line") return "Línea";
@@ -38,7 +47,7 @@
     if (target.kind === "nozzle") return "Pitón";
     const index = selectionIndex(scenario, target);
     if (index === null) return target.kind === "section" ? "Tramo" : "Acople";
-    return target.kind === "section" ? `Tramo ${index + 1}` : jointName(scenario, index);
+    return target.kind === "section" ? `Tramo ${index + 1}` : jointName(scenario, index, view.junctions);
   });
 
   let menu: HTMLDivElement | undefined = $state();

@@ -3,7 +3,8 @@
   import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
   import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
   import { anatomyOf } from "$lib/nozzle-anatomy.ts";
-  import { sideArtOf } from "$lib/nozzle-art/index.ts";
+  import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
+  import type { NozzleArt } from "$lib/nozzle-art/types.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
@@ -52,7 +53,13 @@
 
   const design = $derived(nozzle.design);
   const anatomy = $derived(anatomyOf(nozzle));
-  const art = $derived(sideArtOf(nozzle));
+  // The model's own side view arrives in its own chunk, keyed by spec id so
+  // opening, aiming or selecting the nozzle never drops the loaded artwork;
+  // the generic drawing shows until it lands and for unknown/open-end models.
+  const artSpec = $derived(artSpecOf(nozzle));
+  let loadedArt = $state<NozzleArt | null>(null);
+  $effect(() => watchNozzleArt(artSpec, (loaded) => (loadedArt = loaded)));
+  const art = $derived(loadedArt?.side ?? null);
   const fog = $derived(design !== "open-end" && design !== "smooth-bore");
   // One 0 → 1 tween; each shutoff reads its own motion out of it.
   const motion = Tween.of(() => (nozzle.open ? 1 : 0), { duration: 220 });

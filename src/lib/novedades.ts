@@ -1,4 +1,5 @@
 import catalog from "../../data/releases.json";
+import { readText, writeText } from "../state/storage.ts";
 
 // Novedades (UX.md §8.6): what changed for the user, from the catalog that
 // `pnpm release` maintains. Drafts (published_at null) are never shown.
@@ -7,7 +8,7 @@ import catalog from "../../data/releases.json";
 export type ReleaseItem = { kind: "new" | "fix"; text: string; href?: string };
 export type Release = { id: string; date: string; published_at: string | null; items: ReleaseItem[] };
 
-const SEEN = "novedades.seen.v1";
+const SEEN = "releasesSeen";
 /** At most this many releases open by themselves after an update; the rest are in the full list. */
 export const SUMMARY_LIMIT = 3;
 
@@ -31,13 +32,13 @@ export const releases: Release[] = (catalog as Release[])
 export const currentVersion: string | null = releases[0]?.id ?? null;
 
 function readSeen(): string | null {
-  try { return localStorage.getItem(SEEN); } catch { return null; }
+  try { return readText(SEEN); } catch { return null; }
 }
 
 /** Records every published release as read. A failed write only means they may show again. */
 export function markSeen() {
   if (!currentVersion) return;
-  try { localStorage.setItem(SEEN, currentVersion); } catch { /* shown again next time */ }
+  try { writeText(SEEN, currentVersion); } catch { /* shown again next time */ }
 }
 
 /**

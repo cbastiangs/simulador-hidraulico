@@ -2,19 +2,22 @@
   import { u } from "$lib/display-units.svelte.ts";
   import { jointName } from "$lib/names.ts";
   import { METHODS, type FittingKind } from "$hydraulics/references.ts";
-  import { isAuto, joints, type Scenario } from "$hydraulics/scenario.ts";
+  import { isAuto, joints, type LineData } from "$hydraulics/scenario.ts";
+  import type { Junction } from "../../model/line.ts";
 
   // A joint's fittings (UX.md §2 "Fittings"): the adapter its coupling sizes
   // need. Shown on the canvas toolbar and in the inspector.
   let {
     scenario,
     joint,
+    junctions = [],
     onToggle,
     titled = true,
     flowGpm = 0,
   }: {
-    scenario: Scenario;
+    scenario: LineData;
     joint: number;
+    junctions?: readonly Junction[];
     onToggle: (kind: FittingKind) => void;
     /** False where a header above already names the coupling. */
     titled?: boolean;
@@ -27,7 +30,7 @@
   /** Inner couplings carry their sizes in the name; the ends show them beside it. */
   const end = $derived(joint === 0 || joint === last);
   const size = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
-  const place = $derived(jointName(scenario, joint));
+  const place = $derived(jointName(scenario, joint, junctions));
   const adapterName = $derived(
     j.upIn === undefined || j.downIn === undefined ? "Adaptador" : j.downIn < j.upIn ? "Reducción" : "Ampliación",
   );

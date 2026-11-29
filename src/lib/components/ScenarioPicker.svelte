@@ -1,41 +1,34 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import type { AppDocument } from "$lib/document.ts";
+  import {
+    CONTENT_GROUP_LABELS,
+    PRACTICE_SECTION_LABELS,
+    type ContentGroup,
+    type ExampleEntry,
+    type PracticeEntry,
+  } from "../../model/content/catalog.ts";
 
   let { examples, practices, current, onPick }: {
-    examples: { id: string; scenario: AppDocument }[];
-    practices: { id: string; scenario: AppDocument }[];
+    examples: readonly ExampleEntry[];
+    practices: readonly PracticeEntry[];
     current: string | null;
     onPick: (id: string) => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
-  let group = $state<"examples" | "practices">("examples");
+  let group = $state<ContentGroup>("examples");
   let content: HTMLDivElement;
 
-  export function show(next: typeof group) {
+  export function show(next: ContentGroup) {
     group = next;
     dialog.showModal();
     content.scrollTop = 0;
   }
 
-  function switchGroup(next: typeof group) {
+  function switchGroup(next: ContentGroup) {
     group = next;
     content.scrollTop = 0;
   }
-
-  const descriptions: Record<string, string> = {
-    "practica-diametro": "Compara fricción y entrega con dos diámetros de manguera.",
-    "practica-piton": "Compara el ajuste nominal con el caudal que entrega el pitón.",
-    "practica-descargas": "Abre otra descarga con la bomba cerca de su límite.",
-    "practica-descargas-reserva": "Repite el ejercicio 3 con capacidad disponible.",
-    "practica-nfa": "Estima el caudal de referencia a partir del área afectada.",
-    "cambia-diametro": "Observa la fricción y el caudal al cambiar de manguera.",
-    "alcance-turbojet": "Explora el alcance de un chorro directo con datos publicados.",
-    "gira-selector": "Observa cómo cambia la entrega al girar el anillo del pitón.",
-    "sube-piso": "Compara presión y caudal al subir el pitón.",
-    "segunda-descarga": "Observa el reparto de caudal en una bomba con dos descargas.",
-  };
 
   function pick(id: string) {
     dialog.close();
@@ -49,28 +42,36 @@
     <button class="close" type="button" aria-label="Cerrar selector de escenarios" onclick={() => dialog.close()}>✕</button>
   </header>
   <div class="groups" role="group" aria-label="Tipo de tendida">
-    <button type="button" aria-pressed={group === "examples"} onclick={() => switchGroup("examples")}>Ejemplos</button>
-    <button type="button" aria-pressed={group === "practices"} onclick={() => switchGroup("practices")}>Prácticas guiadas</button>
+    <button type="button" aria-pressed={group === "examples"} onclick={() => switchGroup("examples")}>{CONTENT_GROUP_LABELS.examples}</button>
+    <button type="button" aria-pressed={group === "practices"} onclick={() => switchGroup("practices")}>{CONTENT_GROUP_LABELS.practices}</button>
   </div>
   <div class="choices" bind:this={content}>
-    {#if group === "practices"}<h3>Practicar en el editor</h3>{/if}
-    {#each (group === "examples" ? examples : practices) as item (item.id)}
-      <button type="button" class="option" aria-current={item.id === current} onclick={() => pick(item.id)}>
-        <strong>{item.id === "practica-descargas-reserva" ? "Variante · capacidad disponible" : item.scenario.scenario.name.replace(/^Práctica · /, "")}</strong>
-        {#if descriptions[item.id]}<span>{descriptions[item.id]}</span>{/if}
-        {#if item.id === current}<span class="current">Tendida actual</span>{/if}
-      </button>
-    {/each}
-    {#if group === "practices"}
-      <h3>Prácticas independientes</h3>
-      <a class="option practice-link" href={resolve("/hidrante")}>
-        <strong>Abastecimiento desde hidrante</strong>
-        <span>Compara una línea, dos entradas y una siamesa de 2½″.</span>
-      </a>
-      <a class="option practice-link" href={resolve("/piscina")}>
-        <strong>Abastecimiento desde piscina</strong>
-        <span>Varía la altura de aspiración con la bomba a rpm fijas.</span>
-      </a>
+    {#if group === "examples"}
+      {#each examples as item (item.id)}
+        <button type="button" class="option" aria-current={item.id === current} onclick={() => pick(item.id)}>
+          <strong>{item.title}</strong>
+          {#if item.description}<span>{item.description}</span>{/if}
+          {#if item.id === current}<span class="current">Tendida actual</span>{/if}
+        </button>
+      {/each}
+    {:else}
+      {#each practices as item, index (item.id)}
+        {#if index === 0 || practices[index - 1]?.section !== item.section}
+          <h3>{PRACTICE_SECTION_LABELS[item.section]}</h3>
+        {/if}
+        {#if item.kind === "route"}
+          <a class="option practice-link" href={resolve(item.path)}>
+            <strong>{item.title}</strong>
+            {#if item.description}<span>{item.description}</span>{/if}
+          </a>
+        {:else}
+          <button type="button" class="option" aria-current={item.id === current} onclick={() => pick(item.id)}>
+            <strong>{item.title}</strong>
+            {#if item.description}<span>{item.description}</span>{/if}
+            {#if item.id === current}<span class="current">Tendida actual</span>{/if}
+          </button>
+        {/if}
+      {/each}
     {/if}
   </div>
 </dialog>

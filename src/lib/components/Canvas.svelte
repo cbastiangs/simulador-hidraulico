@@ -2,23 +2,18 @@
   import { u } from "$lib/display-units.svelte.ts";
   import { tick, untrack } from "svelte";
   import { HOSE_SIZES, type FittingKind } from "$hydraulics/references.ts";
-  import { joints, type Scenario } from "$hydraulics/scenario.ts";
+  import { joints, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
+  import type { readingsById } from "$hydraulics/solve.ts";
+  import type { LineView } from "../../model/line.ts";
   import {
     PX_PER_M,
-    drawnHose,
     fillViewport,
-    fitBounds,
-    growBounds,
-    jointAngle,
-    streamBounds,
     layoutWorld,
     snapHeightM,
     type Bounds,
-    type PathAttachment,
   } from "$lib/geometry/world.ts";
   import { hoseSizeName, jointName, jointNameIn } from "$lib/names.ts";
-  import { junctionsOf, type Junction } from "$lib/branch-edit.ts";
   import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
   import { pathKey } from "$lib/document.ts";
     import ContextMenu from "./ContextMenu.svelte";
@@ -30,15 +25,28 @@
   import JointControls from "./JointControls.svelte";
   import NozzleDrawing from "./NozzleDrawing.svelte";
   import { lineColor } from "$lib/line-colors.ts";
-  import * as edit from "$lib/edit.ts";
   import WyeDrawing from "./WyeDrawing.svelte";
   import PieceStrip from "./PieceStrip.svelte";
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/pieces.ts";
-  import { hoseVelocityMps, nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
+  import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
   import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
-  import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
   import { jointFlowGpm, deliveredFlow, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
+  import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
+  import CanvasHose from "$lib/canvas/CanvasHose.svelte";
+  import {
+    GALLONS_PER_PARTICLE,
+    branchHoseLayout,
+    buildDrawing,
+    layBounds,
+    layoutPressures,
+    overlayPosition,
+    ratedStream,
+    rulerTicks,
+    streamKey,
+    type JointDrawing,
+  } from "$lib/canvas/layout.ts";
 
   // The canvas (UX.md §2, polish §10.8): one uniform scale, the lay auto-fitted
   // to the space available; gauges, labels, handles and the nozzle keep their
@@ -55,7 +63,10 @@
   // to run and height. Nothing re-fits or re-centres between press and release.
   let {
     scenario,
+    view,
+    tree,
     result,
+    readings,
     selection,
     floorM = 3,
     resetKey,
@@ -65,7 +76,10 @@
     onSelect,
     onMove,
     onToggleNozzle,
-    onEdit,
+    onNozzleOpen,
+    onNozzleSetting,
+    onNozzlePattern,
+    onNozzleAim,
     onHoseSize,
     onLength,
     onToggleFitting,
@@ -92,8 +106,14 @@
     showGauges = true,
     trueScale = false,
   }: {
-    scenario: Scenario;
+    scenario: LineData;
+    /** The edited line as a view of `tree` (model/line.ts). */
+    view: LineView;
+    /** The whole lay; a single line's tree is itself. */
+    tree: Scenario;
     result: SeriesResult;
+    /** The tree's reading by element id (`readingsById`): the canvas draws parts by their ids. */
+    readings: ReturnType<typeof readingsById>;
     selection: Selection | null;
     floorM?: number;
     /** Changes when a new lay is loaded: auto-fit is restored. */
@@ -104,11 +124,14 @@
     onToggleLock: (i: number) => void;
     /** Select; `open` false when a drag selects, so the phone's sheet stays shut over the canvas. */
     onSelect: (s: Selection, open?: boolean) => void;
-    /** Move the coupling at the end of a section to a horizontal run and height (edit.moveCoupling). */
+    /** Move the coupling at the end of a section to a horizontal run and height (onMove). */
     onMove: (sectionIndex: number, runM: number, elevationM: number) => void;
     onToggleNozzle: () => void;
-    /** An edit of the edited line from a canvas toolbar (lib/edit.ts); `key` merges a run of steps into one undo. */
-    onEdit: (next: Scenario, key?: string) => void;
+    /** The nozzle controls on a canvas toolbar; the page runs the edit. */
+    onNozzleOpen: (open: boolean) => void;
+    onNozzleSetting: (flowGpm: number) => void;
+    onNozzlePattern: (pattern: number) => void;
+    onNozzleAim: (aimDeg: number) => void;
     onHoseSize: (sectionIndex: number, hoseSizeId: string) => void;
     onLength: (sectionIndex: number, lengthM: number) => void;
     /** Place or remove a fitting at a joint (0 = pump outlet). */
@@ -135,10 +158,10 @@
     onDeselect: () => void;
     /**
      * A branched lay's other lines (owner, 2026-10-17: every line drawn), each
-     * as its own one-line scenario and reading; drawn from `from`, the joint of
+     * as its own line data and reading; drawn from `from`, the joint of
      * the wye it leaves the edited line at, in its own lane below.
      */
-    others?: { path: string[]; name: string; scenario: Scenario; result: SeriesResult; from: number; shut: boolean }[];
+    others?: { path: string[]; name: string; view: LineView; result: SeriesResult; from: number; shut: boolean }[];
     /** A tap on another line: edit that line, with this selected (its own coordinates). */
     /** Edit another line of a branched lay; `open` false when a drag picks it, as for `onSelect`. */
     onPick?: (path: string[], selection: Selection, open?: boolean) => void;
@@ -158,10 +181,6 @@
     showGauges?: boolean;
     trueScale?: boolean;
   } = $props();
-
-  const TAP_PX = 6;
-  /** Below this the constant-size gauges crowd each other. */
-  const MIN_FIT_ZOOM = 0.12;
 
   let viewWidth = $state(0);
   let viewHeight = $state(0);
@@ -196,76 +215,6 @@
     return () => mq.removeEventListener("change", on);
   });
 
-  /**
-   * The camera (owner, 2026-10-16): no native scrolling. camX / camY are the
-   * stage's offset in screen px, free to move past the world's edges (see
-   * moveCamera). `locked` makes it follow the selection, or the truck.
-   */
-  let camX = $state(0);
-  let camY = $state(0);
-  let locked = $state(false);
-  /** Programmatic moves glide; a finger or wheel moves it directly. */
-  let glide = $state(false);
-  let glideTimer: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * Move the camera, kept inside the world (owner, 2026-10-16: zooming out
-   * showed empty space above and left of the truck). The world always fills
-   * the view (fillViewport), so the view never shows past its edges.
-   */
-  function moveCamera(x: number, y: number, smooth = false) {
-    const stageW = layout.widthPx * zoom;
-    const stageH = layout.heightPx * zoom + coverPx;
-    camX = Math.min(Math.max(0, stageW - viewWidth), Math.max(0, x));
-    camY = Math.min(Math.max(0, stageH - viewHeight), Math.max(0, y));
-    clearTimeout(glideTimer);
-    glide = smooth && !reducedMotion;
-    if (glide) glideTimer = setTimeout(() => (glide = false), 300);
-  }
-
-  // A zoom or resize that shrinks the world pulls the camera back inside it.
-  $effect(() => {
-    const maxX = Math.max(0, layout.widthPx * zoom - viewWidth);
-    const maxY = Math.max(0, layout.heightPx * zoom + coverPx - viewHeight);
-    untrack(() => {
-      if (camX < 0 || camX > maxX) camX = Math.min(maxX, Math.max(0, camX));
-      if (camY < 0 || camY > maxY) camY = Math.min(maxY, Math.max(0, camY));
-    });
-  });
-
-  /** The home view: the truck at the canvas's left edge, the ground at the foot. */
-  async function goHome() {
-    await tick();
-    if (press || dragging !== null) return;
-    moveCamera(0, Math.max(0, layout.heightPx * zoom - viewHeight), true);
-  }
-  /** "Ver todo" and a double tap: the whole lay, however small. */
-  function showWhole() {
-    manualZoom = null;
-    showAll = true;
-    locked = false;
-    goHome();
-  }
-
-  let fittedFor = "";
-  $effect(() => {
-    if (resetKey !== fittedFor) {
-      fittedFor = resetKey;
-      manualZoom = null;
-      showAll = initialOverview;
-      // Start at the truck: the line reads from the pump (UX.md §8.1).
-      requestAnimationFrame(() => {
-        goHome();
-      });
-    }
-  });
-  let fitSeenHere = 0;
-  $effect(() => {
-    if (fitSignal !== fitSeenHere) {
-      fitSeenHere = fitSignal;
-      goHome();
-    }
-  });
-
   /** Drawn thickness over real thickness: the default exaggerates so a 1½″ hose is visible at a fitted zoom. */
   const EXAGGERATION = Math.round(4 / (0.0254 * PX_PER_M));
   const hoseWidth = (thicknessPx: number, diameterIn: number) =>
@@ -281,36 +230,9 @@
     inspected = null;
   });
 
-  let fitSeen = 0;
-  $effect(() => {
-    if (fitSignal !== fitSeen) {
-      fitSeen = fitSignal;
-      manualZoom = null;
-      showAll = true;
-    }
-  });
-
-  /**
-   * The world makes room for each stream at its nozzle's rating, not its
-   * solved flow, so working the pump doesn't refit the view (UX.md §10.10).
-   */
-  function ratedStream(line: Scenario) {
-    const n = line.nozzle;
-    const design = n.design;
-    if (design === "open-end") return streamReach(n, 250, 50);
-    const gpm = design === "smooth-bore" ? smoothBoreFlowGpm(n.tipIn!, n.ratedPressurePsi) : n.ratedFlowGpm;
-    return streamReach({ ...n, pattern: 0 }, gpm, n.ratedPressurePsi);
-  }
-  const hoseBounds = $derived(others.reduce(
-    (bounds, line) => growBounds(bounds, line.scenario.sections, floorM),
-    fitBounds(scenario.sections, floorM),
-  ));
-  const fitted = $derived(
-    others.reduce(
-      (b, o) => streamBounds(b, o.scenario.sections, ratedStream(o.scenario)),
-      streamBounds(hoseBounds, scenario.sections, ratedStream(scenario)),
-    ),
-  );
+  const layBox = $derived(layBounds(scenario, others.map((o) => o.view.line), floorM));
+  const hoseBounds = $derived(layBox.hoseBounds);
+  const fitted = $derived(layBox.fitted);
   let toolbarHeight = $state(82);
 
   // The canvas takes the height the window has (UX.md §2). Open space above
@@ -320,29 +242,16 @@
     phone ? viewHeight : Math.max(260, wide ? windowHeight - 68 - toolbarHeight - 8 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
   );
   // Display-only ruler: the geometry remains in metres, including in feet mode.
-  const horizontalTicks = $derived.by(() => {
-    const perUnit = PX_PER_M * zoom * u.from(1, "m");
-    const wanted = Math.min(72, Math.max(40, (viewWidth - 116) / 3)) / perUnit;
-    const power = 10 ** Math.floor(Math.log10(wanted));
-    const step = ([1, 2, 5, 10].find(n => n * power >= wanted) ?? 10) * power;
-    const left = Math.max(0, u.to(layout.distanceAt(camX / zoom), "m"));
-    const right = u.to(layout.distanceAt((camX + viewWidth) / zoom), "m");
-    const ticks: { value: number; x: number; label: string }[] = [];
-    for (let value = Math.ceil(left / step) * step; value <= right && ticks.length < 100; value += step) {
-      const x = layout.xAt(u.from(value, "m")) * zoom - camX;
-      if (x >= 18 && x <= viewWidth - 18) ticks.push({ value, x, label: value.toFixed(Math.max(0, -Math.floor(Math.log10(step)))) });
-    }
-    return ticks;
-  });
-
-  const fitZoom = $derived.by(() => {
-    if (viewWidth === 0) return 1;
-    const w = fitted.maxX * PX_PER_M;
-    const h = (fitted.maxY - fitted.minY) * PX_PER_M;
-    // Fit inside the usable height: the bottom inset keeps the ground caption clear.
-    const avail = Math.max(80, (phone ? canvasHeight : canvasHeight - 40) - groundInset);
-    return Math.min(2.2, Math.max(MIN_FIT_ZOOM, Math.min(Math.max(80, viewWidth - 140) / w, avail / h)));
-  });
+  const horizontalTicks = $derived.by(() =>
+    rulerTicks({
+      layout,
+      camX,
+      viewWidth,
+      zoom,
+      toDisplay: (meters) => u.to(meters, "m"),
+      fromDisplay: (value) => u.from(value, "m"),
+    }),
+  );
 
   // A drag or a press freezes the mapping: bounds, filled bounds and zoom are
   // captured at press start and held until release (§10.8). No fit, follow or
@@ -366,20 +275,30 @@
   let frozen = $state<{ bounds: Bounds; filled: Bounds; zoom: number } | null>(null);
   /** The requested coupling is past its hose's reach: show "Límite de manguera" (§10.8). */
   let constrained = $state(false);
-  /** Set by − / +, the wheel or a pinch; null means automatic. */
-  let manualZoom = $state<number | null>(null);
-  /**
-   * The automatic zoom starts close enough that every floor is named (owner,
-   * 2026-10-16: a phone fitting the whole lay opened at 29 %, a floor 18 px
-   * tall); the lay then reads from the truck and the rest is a pan away.
-   * "Ver todo" and a double tap show the whole lay instead.
-   */
-  let showAll = $state(false);
-  const readableZoom = $derived(24 / (floorM * PX_PER_M));
-  const autoZoom = $derived(showAll ? fitZoom : Math.min(2.2, Math.max(fitZoom, readableZoom)));
+
+  const camera = createCanvasCamera({
+    world: () => ({ width: layout.widthPx, height: layout.heightPx }),
+    viewport: () => ({ width: viewWidth, height: viewHeight }),
+    cover: () => coverPx,
+    fitBounds: () => fitted,
+    // Fit inside the usable height: the bottom inset keeps the ground caption clear.
+    fitViewport: () => ({ width: viewWidth, height: Math.max(80, (phone ? canvasHeight : canvasHeight - 40) - groundInset) }),
+    filled: () => filled,
+    frozenZoom: () => frozen?.zoom ?? null,
+    floorM: () => floorM,
+    reducedMotion: () => reducedMotion,
+    viewRect: () => scroller!.getBoundingClientRect(),
+    resetKey: () => resetKey,
+    initialOverview: () => initialOverview,
+    fitSignal: () => fitSignal,
+    isBusy: () => !!press || dragging !== null,
+  });
+  const { moveCamera, setManualZoom, showWhole, anchorAt, zoomAround, centreOn } = camera;
+  const camX = $derived(camera.x);
+  const camY = $derived(camera.y);
+  const zoom = $derived(camera.zoom);
 
   const bounds = $derived(frozen?.bounds ?? fitted);
-  const zoom = $derived(frozen?.zoom ?? manualZoom ?? autoZoom);
   /** Multiply screen-size things by k so they stay the same size at any zoom. */
   const k = $derived(1 / zoom);
   /**
@@ -415,7 +334,7 @@
   const layout = $derived(
     layoutWorld(
       scenario.sections,
-      result.nodes.map((n) => n.pressurePsi),
+      layoutPressures(scenario, result, readings.hoses),
       filled,
       floorM,
       hoseBounds.maxY,
@@ -428,20 +347,20 @@
   const isSection = (i: number) => selection?.kind === "section" && selection.id === authoredId(i);
   const outletIn = $derived(scenario.source.outletSizeIn);
   // A wye on a branched lay's drawn path (UX.md §2) is drawn by itself, not as an adapter.
-  const pumpJunction = $derived(junctionsOf(scenario).find(j => j.pump));
+  const pumpJunction = $derived(view.junctions.find((j) => j.pump));
   const truckPorts = $derived(pumpJunction?.outlets ?? [{ name: 'Salida', open: true, active: true, empty: false }]);
   const truckHeight = $derived(rearTruckHeight(truckPorts.length));
   const truckX = $derived(layout.nodes[0].x - 89 * k);
   const truckY = $derived(layout.groundY - (truckHeight + 3) * k);
-  const junctions = $derived(junctionsOf(scenario).filter(j => !j.pump));
-  const junctionAtJoint = (i: number): Junction | undefined => junctions.find((j) => j.joint === i);
+  const junctions = $derived(view.junctions.filter((j) => !j.pump));
+  const junctionAtJoint = (i: number) => view.junctions.find((j) => !j.pump && j.joint === i);
   // The other lines of a branched lay, each laid out like the edited one: the
   // shared feed lands on the same pixels and every line sits at its true
   // height, so lines on one floor overlap like hoses lying together (owner,
   // 2026-10-17). What hides behind is reached by hover (desktop), a second
   // tap on the same spot, the long-press list, or the "×2" badge.
   const otherLines = $derived(
-    others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.scenario.sections, o.result.nodes.map((n) => n.pressurePsi), filled, floorM, hoseBounds.maxY) })),
+    others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.view.line.sections, layoutPressures(o.view.line, o.result, readings.hoses), filled, floorM, hoseBounds.maxY) })),
   );
   const editedKey = $derived(pathKey(editedPath));
   const lineOrder = $derived(linePaths.map((p) => pathKey(p)));
@@ -508,7 +427,7 @@
     if (next === editedKey) return;
     e.stopPropagation();
     e.preventDefault();
-    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.scenario;
+    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.view.line;
     const id = line?.sections[stack.find((l) => l.key === next)!.index]?.id;
     onPick?.(pathOf(next), id === undefined ? { kind: "pump" } : { kind: "section", id });
     say(`${nameOf(next)} · toca de nuevo para la siguiente`);
@@ -531,7 +450,7 @@
   function nextNozzle(group: { key: string }[]) {
     const keys = lineOrder.filter((k) => group.some((g) => g.key === k));
     const next = keys[(keys.indexOf(editedKey) + 1) % keys.length];
-    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.scenario;
+    const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.view.line;
     onPick?.(pathOf(next), line?.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id });
     say(`Pitón de ${nameOf(next)}`);
   }
@@ -551,7 +470,7 @@
     linesAt(x, y)
       .filter((l) => l.key !== editedKey)
       .map((l) => {
-        const line = l.key === editedKey ? scenario : otherLines.find((o) => o.key === l.key)?.scenario;
+        const line = l.key === editedKey ? scenario : otherLines.find((o) => o.key === l.key)?.view.line;
         const id = line?.sections[l.index]?.id;
         return { label: `Editar ${nameOf(l.key)}`, run: () => onPick?.(pathOf(l.key), id === undefined ? { kind: "pump" } : { kind: "section", id }) };
       });
@@ -606,7 +525,7 @@
     else run();
   };
 
-  function targetAt(line: Scenario, node: number): Selection {
+  function targetAt(line: LineData, node: number): Selection {
     if (node <= 0) return { kind: "pump" };
     if (node >= line.sections.length) return line.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id };
     const id = line.sections[node - 1].id;
@@ -614,158 +533,40 @@
   }
   const nodeTarget = (node: number): Selection => targetAt(scenario, node);
 
-  function setManualZoom(z: number) {
-    manualZoom = Math.min(3, Math.max(0.1, z));
-  }
-
   // Pan and zoom (UX.md §8.1). Pointers are followed on the window, not
   // captured, so a tap still reaches the hose or engine under it.
-  const pointers = new Map<number, { x: number; y: number }>();
-  let gesture:
-    | { kind: "pan"; x: number; y: number; left: number; top: number; moved: boolean; empty: boolean }
-    | { kind: "pinch"; distance: number; zoom: number; anchor: { x: number; y: number } }
-    | null = null;
-  /** A pan or pinch happened: the click that ends it must not select anything. */
-  let panned = false;
-  let grabbing = $state(false);
-  let lastEmptyTap = 0;
-
   /** Nothing to select under the press: the sky, the ground, a floor. */
   const isEmpty = (el: Element) => {
     const hit = el.closest("[role], button, .hose-bar");
     return !hit || hit === svg || hit === scroller;
   };
-  const centre = () => {
-    const [a, b] = [...pointers.values()];
-    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
-  };
 
-  /** The world point (metres) under a window point, to hold it still while zooming. */
-  function anchorAt(clientX: number, clientY: number) {
-    const rect = scroller!.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    return {
-      x: filled.minX + (camX + px) / (PX_PER_M * zoom),
-      y: filled.maxY - (camY + py) / (PX_PER_M * zoom),
-      px,
-      py,
-    };
-  }
+  const gestures = createCanvasGestures({
+    camera: () => ({ x: camX, y: camY }),
+    moveCamera,
+    unlockCamera: () => (camera.locked = false),
+    zoom: () => zoom,
+    anchorAt,
+    zoomAround,
+    viewport: () => scroller?.getBoundingClientRect() ?? null,
+    isHandle: (el) => !!el.closest(".handle"),
+    isBusy: () => !!press || dragging !== null,
+    cancelHold,
+    isHeld: () => held,
+    isEmpty,
+    isArmed: () => !!armed,
+    clearArmed: () => (armed = null),
+    onTapEmpty: () => onTapEmpty?.(),
+    onDoubleEmptyTap: showWhole,
+  });
 
-  async function zoomAround(z: number, anchor: { x: number; y: number; px: number; py: number }) {
-    setManualZoom(z);
-    await tick();
-    if (!scroller) return;
-    moveCamera((anchor.x - filled.minX) * PX_PER_M * zoom - anchor.px, (filled.maxY - anchor.y) * PX_PER_M * zoom - anchor.py);
-  }
-
-  function startGesture(empty: boolean) {
-    if (pointers.size === 1) {
-      const [p] = [...pointers.values()];
-      gesture = { kind: "pan", x: p.x, y: p.y, left: camX, top: camY, moved: false, empty };
-    } else if (pointers.size === 2) {
-      cancelHold();
-      panned = true;
-      const c = centre();
-      gesture = { kind: "pinch", distance: c.distance, zoom, anchor: anchorAt(c.x, c.y) };
-    }
-  }
-
-  function gestureDown(event: PointerEvent) {
-    const el = event.target as Element;
-    // Handles drag couplings; a press already dragging one owns the touch.
-    if (el.closest(".handle") || press || dragging !== null) return;
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    if (pointers.size === 0) panned = false;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    startGesture(isEmpty(el));
-  }
-
-  function gestureMove(event: PointerEvent) {
-    if (!pointers.has(event.pointerId) || !gesture || !scroller) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (gesture.kind === "pan") {
-      const dx = event.clientX - gesture.x;
-      const dy = event.clientY - gesture.y;
-      if (!gesture.moved && Math.hypot(dx, dy) < TAP_PX) return;
-      gesture.moved = true;
-      panned = true;
-      grabbing = true;
-      locked = false;
-      moveCamera(gesture.left - dx, gesture.top - dy);
-    } else if (pointers.size === 2) {
-      const c = centre();
-      const rect = scroller.getBoundingClientRect();
-      // Two fingers: the point first under them follows their centre (pan) at the pinched zoom.
-      zoomAround(gesture.zoom * (c.distance / gesture.distance), { ...gesture.anchor, px: c.x - rect.left, py: c.y - rect.top });
-    }
-  }
-
-  function gestureUp(event: PointerEvent) {
-    if (!pointers.delete(event.pointerId)) return;
-    if (gesture?.kind === "pan" && !gesture.moved && gesture.empty && pointers.size === 0 && !held) {
-      const now = performance.now();
-      if (now - lastEmptyTap < 300) {
-        showWhole();
-        lastEmptyTap = 0;
-      } else if (armed) {
-        // A tap beside the spots puts the piece back.
-        armed = null;
-      } else {
-        lastEmptyTap = now;
-        onTapEmpty?.();
-      }
-    }
-    gesture = null;
-    grabbing = false;
-    // One finger left of a pinch carries on panning from where it is.
-    if (pointers.size > 0) startGesture(false);
-  }
-
-  function swallowClick(event: MouseEvent) {
-    if (!panned) return;
-    panned = false;
-    event.stopPropagation();
-    event.preventDefault();
-  }
-
-  // A mouse wheel zooms around the pointer, like a map (owner, 2026-10-16);
-  // so does a trackpad pinch, which browsers send as Ctrl + wheel. A trackpad
-  // swipe and Shift + wheel pan. A trackpad is told apart by sideways motion
-  // or fine, fractional steps: a wheel notch is a whole line or a coarse step.
-  // A handle press owns the touch: wheel is ignored.
-  const isTrackpad = (e: WheelEvent) =>
-    e.deltaMode === 0 && (e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40);
+  // The wheel listener is bound here; its zoom/pan policy lives in the gesture state machine.
   $effect(() => {
     if (!scroller) return;
-    const wheel = (event: WheelEvent) => {
-      event.preventDefault();
-      if (press || dragging !== null) return;
-      const step = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
-      if (event.ctrlKey) zoomAround(zoom * Math.exp(-step * 0.002), anchorAt(event.clientX, event.clientY));
-      else if (!event.shiftKey && !isTrackpad(event)) zoomAround(zoom * Math.exp(-step * 0.0015), anchorAt(event.clientX, event.clientY));
-      else {
-        locked = false;
-        moveCamera(camX + (event.shiftKey ? event.deltaY : event.deltaX), camY + (event.shiftKey ? 0 : event.deltaY));
-      }
-    };
+    const wheel = (event: WheelEvent) => gestures.wheel(event);
     scroller.addEventListener("wheel", wheel, { passive: false });
     return () => scroller?.removeEventListener("wheel", wheel);
   });
-
-  /** The rendered stage transform is captured into camX/Y before a press, so interrupting a glide cannot jump. */
-  function freezeCamera() {
-    clearTimeout(glideTimer);
-    glide = false;
-    if (!stage) return;
-    const t = getComputedStyle(stage).transform;
-    if (t && t !== "none") {
-      const m = new DOMMatrixReadOnly(t);
-      camX = -m.m41;
-      camY = -m.m42;
-    }
-  }
 
   /**
    * The joint handle nearest the pointer centre, on rendered screen positions
@@ -795,7 +596,7 @@
     if (event.button !== 0) return;
     // The first press owns the pointer: a second touch must not start a drag.
     if (press) return;
-    freezeCamera();
+    camera.freeze(stage);
     const rect = scroller!.getBoundingClientRect();
     // Resolve the nearest handle (including the outlet) before arming hold/menu.
     // The nozzle's body is the nozzle, wherever along it the press lands.
@@ -829,9 +630,9 @@
    */
   function downOther(event: PointerEvent, o: (typeof otherLines)[number], node: number) {
     if (event.button !== 0 || press) return;
-    freezeCamera();
+    camera.freeze(stage);
     const nodes = o.layout.nodes;
-    const target: Selection = targetAt(o.scenario, node);
+    const target: Selection = targetAt(o.view.line, node);
     holdStart(event, target);
     press = {
       node,
@@ -938,14 +739,6 @@
     return n < 0 ? `${u.l(m)} ${u.length}` : `piso ${n + 1} · ${u.l(m)} ${u.length}`;
   };
   const sizeLabel = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
-  // Water particles (MODEL.md §3.7): one per GALLONS_PER_PARTICLE, moving at
-  // the real mean velocity v = Q/A. Their spacing, gallons / A, doesn't depend
-  // on Q: a narrow hose shows faster, sparser particles for the same flow.
-  const GALLONS_PER_PARTICLE = 1.25;
-  function particles(diameterIn: number, flowGpm = result.flowGpm) {
-    const seconds = (60 * GALLONS_PER_PARTICLE) / flowGpm;
-    return { gapPx: hoseVelocityMps(flowGpm, diameterIn) * seconds * PX_PER_M, seconds };
-  }
   /**
    * How a particle is drawn (UX.md §10.10): a streak 45 % of its spacing long,
    * at most 60 % of the hose wide, centred on its place in the stream, so its
@@ -959,17 +752,12 @@
     const dash = Math.max(0, 0.45 * gapPx - width);
     return { width, dasharray: `${dash} ${gapPx - dash}`, offsetPx: offsetPx + dash / 2 };
   }
-  /** A hose's own flow: on a branched lay the feed carries every open line's water. */
-  const sectionFlow = (r: SeriesResult, i: number) => {
-    const t = r.terms.find((t) => t.lawId === "hose.friction" && t.sectionIndex === i);
-    return t?.lawId === "hose.friction" ? t.inputs.flowGpm : r.flowGpm;
-  };
-
-  // A flattened path retains its junction metadata. Use the owning segment,
-  // not the selected leaf, so switching leaves keeps the feed's clock.
-  function streamKey(line: Scenario, index: number) {
-    const upstream = junctionsOf(line).filter((j) => j.joint <= index).at(-1);
-    return JSON.stringify(upstream?.outlets.find((o) => o.active)?.path ?? []);
+  /** The water path's stroke and its place in the shared clock, or none when it has no flow. */
+  function hoseParticles(width: number, gapPx: number, seconds: number, offsetPx: number, stream: string) {
+    if (gapPx <= 0) return null;
+    const st = streak(width, gapPx, offsetPx);
+    const motion: WaterMotion = { scope: resetKey, stream, gapPx, seconds, offsetPx: st.offsetPx, reduced: reducedMotion };
+    return { width: st.width, dasharray: st.dasharray, motion };
   }
   const waterPhase = createWaterMotion();
 
@@ -981,20 +769,26 @@
   const nozzleTestAngle = (n: Scenario["nozzle"]) =>
     reachTableFor(n)?.testAngleDeg;
   const selectedTestAngle = $derived(nozzleTestAngle(scenario.nozzle));
-  function jetOf(line: Scenario, r: Pick<SeriesResult, "flowGpm" | "nozzlePressurePsi">) {
-    const psi = r.nozzlePressurePsi ?? 0;
-    const reach = streamReach(line.nozzle, r.flowGpm, psi);
+  /** The nozzle's reading in the solved tree, by the line's nozzle id. */
+  const nozzleReading = (line: LineView) => readings.nozzles.get(line.nozzleId);
+  /** The nozzle's flow by id; the path reading only stands in when the tree has no entry. */
+  const nozzleFlowGpm = (line: LineView, r: SeriesResult) => nozzleReading(line)?.flowGpm ?? r.flowGpm;
+  function jetOf(line: LineView, r: Pick<SeriesResult, "flowGpm" | "nozzlePressurePsi">) {
+    const nozzle = nozzleReading(line);
+    const flowGpm = nozzle ? nozzle.flowGpm : r.flowGpm;
+    const psi = (nozzle ? nozzle.pressurePsi : r.nozzlePressurePsi) ?? 0;
+    const reach = streamReach(line.line.nozzle, flowGpm, psi);
     const unitsPerM = PX_PER_M / nozzleK;
-    const seconds = r.flowGpm > 0 ? (60 * GALLONS_PER_DROP) / r.flowGpm : 0;
+    const seconds = flowGpm > 0 ? (60 * GALLONS_PER_DROP) / flowGpm : 0;
     const drops: WaterMotion = {
       scope: resetKey,
-      stream: `${streamKey(line, line.sections.length)}|jet`,
+      stream: `${streamKey(line, line.line.sections.length)}|jet`,
       gapPx: nozzleExitVelocityMps(psi) * seconds * unitsPerM,
       seconds,
       offsetPx: 0,
       reduced: reducedMotion,
     };
-    return { ...reach, unitsPerM, screen: k / nozzleK, label: reachLabel(reach), drops };
+    return { ...reach, unitsPerM, screen: k / nozzleK, label: reachLabel(reach, u), drops };
   }
   /** The visible canvas's edges from a nozzle at world (x, y), in its icon units (NozzleDrawing `view`). */
   const jetView = (x: number, y: number) => ({
@@ -1019,17 +813,6 @@
     return { x: layout.xAt(-5.75), y: layout.groundY - 1.6 * PX_PER_M };
   }
 
-  /** Move the camera so a world point sits in the middle of the visible canvas; only if it is near an edge, unless `always`. */
-  function centreOn(p: { x: number; y: number }, cover: number, always = false) {
-    const x = p.x * zoom;
-    const y = p.y * zoom;
-    const visible = viewHeight - cover;
-    const margin = 40;
-    const outY = y < camY + margin || y > camY + visible - margin;
-    const outX = x < camX + margin || x > camX + viewWidth - margin;
-    if (always || outX || outY) moveCamera(always || outX ? x - viewWidth / 2 : camX, always || outY ? y - visible / 2 : camY, true);
-  }
-
   /** Reveal the equipment and its gauge with the smallest camera movement. */
   function frameSelection(sel: Selection, cover: number) {
     const p = selectionPoint(sel);
@@ -1049,7 +832,7 @@
   // Locked: the camera stays on the selection, or on the truck when nothing is
   // selected. Suppressed for the whole press/drag (§10.8).
   $effect(() => {
-    if (!locked || press || dragging !== null) return;
+    if (!camera.locked || press || dragging !== null) return;
     const sel = selection;
     void layout;
     void zoom;
@@ -1068,7 +851,7 @@
     const cover = coverPx;
     void press;
     void dragging;
-    if (!sel || !scroller || locked || press || dragging !== null) return;
+    if (!sel || !scroller || camera.locked || press || dragging !== null) return;
     const raf = requestAnimationFrame(() => {
       if (press || dragging !== null) return;
       frameSelection(sel, cover);
@@ -1084,14 +867,14 @@
     untrack(() => {
       const delta = cover - lastCover;
       lastCover = cover;
-      if (delta !== 0 && !selection && !locked) moveCamera(camX, camY + delta, true);
+      if (delta !== 0 && !selection && !camera.locked) moveCamera(camX, camY + delta, true);
     });
   });
 
   /** "Enfocar", acercar a la selección: about 1.5 times closer than the fit, at least 100 %, centred on it. */
   async function zoomToSelection() {
     if (!selection) return;
-    setManualZoom(Math.max(1, fitZoom * 1.5, zoom));
+    setManualZoom(Math.max(1, camera.fitZoom * 1.5, zoom));
     await tick();
     const p = selectionPoint(selection);
     if (p) centreOn(p, coverPx, true);
@@ -1200,136 +983,32 @@
   /** On a branched lay the edited line's gauges past its first wye carry its name too. */
   const firstWye = $derived(pumpJunction ? 0 : junctions[0]?.joint ?? Infinity);
 
-  const nodeName = (i: number) => (i === 0 ? "la bomba" : jointNameIn(scenario, i));
+  const nodeName = (i: number) => (i === 0 ? "la bomba" : jointNameIn(scenario, i, view.junctions));
 
   // ── One cached list of joint drawings and hose contours (UX.md §10.8) ──────
-  // A joint's rigid parts are laid out along a single axis; internal joints use
-  // the bisector (`jointAngle`), the pump and nozzle keep a horizontal port.
-  // Every hose is drawn once from the exact faces they meet, and that same path
-  // drives the hose, its particles, its selection outline and its hit target.
-
-  type JointPart =
-    | { kind: "adapter"; x: number; len: number; l: number; r: number; auto: boolean; upIn: number; downIn: number }
-    | { kind: "coupling" }
-    | { kind: "valve"; x: number }
-    | { kind: "missing"; upIn: number; downIn: number };
-  type JointDrawing = { x: number; y: number; angle: number; beforeX: number; afterX: number; axialScale: number; parts: JointPart[] };
-
-  /** Half the drawn thickness, in the joint's local (screen) units. */
-  const halfWidth = (h: number) => {
-    const hose = layout.hoses[h];
-    return hose ? hoseWidth(hose.thicknessPx, scenario.sections[h].diameterIn) / 2 / k : 3;
-  };
-
-  /**
-   * The rigid fitting at joint i: one axis, a before/after envelope along it, and
-   * the parts that fill it. Adapter cones and rings keep their radius cues; the
-   * body compresses along the axis when the neighbouring spans are very short so
-   * envelopes never cross a neighbouring joint.
-   */
-  function buildJoint(i: number): JointDrawing {
-    const n = layout.nodes[i];
-    const j = js[i];
-    const angle = i === 0 || i === last ? 0 : jointAngle(layout.hoses, i);
-    const parts: JointPart[] = [];
-    let beforeX = 0;
-    let afterX = 0;
-    if (junctionAtJoint(i)) {
-      // The wye's side view: inlet swivel to outlet couplings (WyeDrawing).
-      beforeX = -19;
-      afterX = 24;
-    } else if (j.auto || j.placed.includes("adapter")) {
-      const ratio = (j.upIn ?? 1) / (j.downIn || 1);
-      const l = i > 0 ? halfWidth(i - 1) : halfWidth(i) * ratio;
-      const r = i < last ? halfWidth(i) : l / ratio;
-      // Long enough for the taper to read as a cone (screen px); radii never shrink.
-      const len = Math.max(12, 2 * (l + r));
-      // Pump adapter starts at the outlet; nozzle adapter ends at x = −2 so its right ring reaches x = 0.
-      const x = i === 0 ? 0 : i === last ? -len - 2 : -len / 2;
-      parts.push({ kind: "adapter", x, len, l, r, auto: j.auto, upIn: j.upIn ?? 0, downIn: j.downIn ?? 0 });
-      beforeX = x - 2;
-      afterX = x + len + 2;
-    } else if (i > 0 && i < last) {
-      // A plain coupling joins the two hoses: 7 screen px wide, faces at ±3.5.
-      parts.push({ kind: "coupling" });
-      beforeX = -3.5;
-      afterX = 3.5;
-    }
-    if (j.placed.includes("valve")) {
-      // Inline: downstream of the adapter/coupling, or upstream at the nozzle; never over the cone.
-      const vx = i === last ? beforeX - 6 : afterX + 6;
-      parts.push({ kind: "valve", x: vx });
-      if (i === last) beforeX = vx - 6;
-      else afterX = vx + 6;
-    }
-    if (j.missing) parts.push({ kind: "missing", upIn: j.upIn ?? 0, downIn: j.downIn ?? 0 });
-
-    // Compress the whole body along its axis so the full envelope (coupling,
-    // valve, rings and all) stays within ~0.35 of each adjacent screen span.
-    // Radii keep their size; the axial scale is applied to the whole group.
-    const chordPrev = i > 0 ? Math.hypot(n.x - layout.nodes[i - 1].x, n.y - layout.nodes[i - 1].y) : Infinity;
-    const chordNext = i < last ? Math.hypot(layout.nodes[i + 1].x - n.x, layout.nodes[i + 1].y - n.y) : Infinity;
-    const capBefore = Number.isFinite(chordPrev) ? Math.max(0.5, 0.35 * chordPrev * zoom) : Infinity;
-    const capAfter = Number.isFinite(chordNext) ? Math.max(0.5, 0.35 * chordNext * zoom) : Infinity;
-    let axialScale = 1;
-    if (beforeX < 0) axialScale = Math.min(axialScale, capBefore / -beforeX);
-    if (afterX > 0) axialScale = Math.min(axialScale, capAfter / afterX);
-    // Finite, never zero: a degenerate span still draws a hairline, not NaN.
-    axialScale = Math.max(0.02, Math.min(1, axialScale));
-    return { x: n.x, y: n.y, angle, beforeX, afterX, axialScale, parts };
-  }
-
-  /** A face at `offset` along a joint's axis (local units → world px via k·axialScale), with the axis as its tangent. */
-  function attachment(j: JointDrawing, offset: number): PathAttachment {
-    const rad = (j.angle * Math.PI) / 180;
-    const w = offset * j.axialScale * k;
-    return { point: { x: j.x + w * Math.cos(rad), y: j.y + w * Math.sin(rad) }, angle: j.angle };
-  }
-
-  const drawing = $derived.by(() => {
-    const jn = layout.nodes.map((_, i) => buildJoint(i));
-    // Particle phase in dimensionless cycles, so it stays continuous across a
-    // diameter (and therefore spacing) change: offset = gap · frac(cycles).
-    let cycles = 0;
-    let previousStream = "";
-    const hoses = layout.hoses.map((h, idx) => {
-      const stream = streamKey(scenario, h.index);
-      if (stream !== previousStream) cycles = 0;
-      previousStream = stream;
-      const s = scenario.sections[h.index];
-      const width = hoseWidth(h.thicknessPx, s.diameterIn);
-      const start = attachment(jn[idx], jn[idx].afterX);
-      const end = attachment(jn[idx + 1], jn[idx + 1].beforeX);
-      const startTrim = Math.hypot(h.geom.a.x - start.point.x, h.geom.a.y - start.point.y);
-      const endTrim = Math.hypot(h.geom.b.x - end.point.x, h.geom.b.y - end.point.y);
-      const { d, lengthPx } = drawnHose(h.geom, startTrim, endTrim, start, end);
-      const q = sectionFlow(result, h.index);
-      const p = q > 0 ? particles(s.diameterIn, q) : { gapPx: 0, seconds: 0 };
-      // Phase on the shared stream: whole particle cycles already travelled, so
-      // inserted paths read as one continuous stream even across a size change.
-      const offsetPx = p.gapPx > 0 ? p.gapPx * (((cycles % 1) + 1) % 1) : 0;
-      if (p.gapPx > 0) cycles += lengthPx / p.gapPx;
-      return { index: idx, d, lengthPx, width, gapPx: p.gapPx, seconds: p.seconds, offsetPx };
-    });
-    return { joints: jn, hoses };
-  });
+  // The layout math lives in canvas/layout.ts; the component measures, draws
+  // and binds events. Every hose is drawn once from the exact faces they meet,
+  // and that same path drives the hose, its particles, its selection outline
+  // and its hit target.
+  const drawing = $derived(
+    buildDrawing({
+      layout,
+      sections: scenario.sections,
+      joints: js,
+      isWye: (i) => Boolean(junctionAtJoint(i)),
+      last,
+      zoom,
+      k,
+      hoseWidth,
+      view,
+      result,
+      hoses: readings.hoses,
+    }),
+  );
 
   /** Continuous spacing along each visible branch, just as on the edited path. */
   function branchHoses(o: (typeof otherLines)[number]) {
-    let cycles = 0;
-    let previousStream = "";
-    return o.layout.hoses.filter((h) => h.index >= o.from).map((h) => {
-      const stream = streamKey(o.scenario, h.index);
-      if (stream !== previousStream) cycles = 0;
-      previousStream = stream;
-      const sec = o.scenario.sections[h.index];
-      const { d, lengthPx } = drawnHose(h.geom, h.index === o.from && o.from > 0 ? 24 * k : 0);
-      const q = sectionFlow(o.result, h.index);
-      const p = q > 0 ? particles(sec.diameterIn, q) : null;
-      const offsetPx = p ? p.gapPx * (((cycles % 1) + 1) % 1) : 0;
-      if (p) cycles += lengthPx / p.gapPx;
-      return { h, sec, d, p, offsetPx };
-    });
+    return branchHoseLayout({ layout: o.layout, view: o.view, result: o.result, from: o.from, k, hoses: readings.hoses });
   }
 
   function flowLabel(r: SeriesResult, nozzle: Scenario["nozzle"]) {
@@ -1456,42 +1135,26 @@
   ];
   let readingW = $state(0);
   let readingH = $state(0);
+  const overlayGeometry = $derived.by(() => ({
+    viewWidth,
+    viewHeight,
+    camX,
+    camY,
+    zoom,
+    gaugeK,
+    nozzleK,
+    truckX,
+    truckHeight,
+    groundY: layout.groundY,
+    layouts: [layout, ...otherLines.map((o) => o.layout)],
+    hoseLabels,
+    labelWidth: measureLabel,
+    gauges,
+    otherGauges,
+    showGauges,
+  }));
   function overlayPos(sx: number, sy: number, w: number, h: number, prefer: "above" | "below") {
-    const margin = 8;
-    const maxW = Math.max(120, viewWidth - margin * 2);
-    const bw = Math.min(w || maxW, maxW);
-    const bh = h || 120;
-    type Box = { left: number; top: number; right: number; bottom: number };
-    const box = (x: number, y: number, left: number, above: number, right: number, below: number): Box => ({
-      left: x * zoom - camX - left, right: x * zoom - camX + right,
-      top: y * zoom - camY - above, bottom: y * zoom - camY + below,
-    });
-    const anchors: Box[] = [
-      ...[layout, ...otherLines.map((o) => o.layout)].flatMap((lay) => [
-        ...lay.nodes.map((n, i) => box(n.x, n.y, 30, 30, i === lay.nodes.length - 1 ? 130 : 30, 45)),
-      ]),
-      box(truckX, layout.groundY, 29, truckHeight + 12, 74, 24),
-      ...hoseLabels.map((l) => box(l.x, l.y, measureLabel(l.text) / 2, 12, measureLabel(l.text) / 2, 12)),
-      ...(showGauges ? [...gauges, ...otherGauges.flat().filter((g) => g !== null)].map((g) =>
-        box(g.x, g.y, 38 * gaugeK * zoom, 44 * gaugeK * zoom, 38 * gaugeK * zoom, 40 * gaugeK * zoom)) : []),
-    ];
-    const obstacles = [...anchors, ...[layout, ...otherLines.map((o) => o.layout)].flatMap((lay) =>
-      lay.hoses.flatMap((hose) => hose.geom.points.map((p) => box(p.x, p.y, 10, 10, 10, 10))))];
-    const clampX = (x: number) => Math.max(margin, Math.min(viewWidth - bw - margin, x));
-    const clampY = (y: number) => Math.max(margin, Math.min(viewHeight - bh - margin, y));
-    const idealY = prefer === "above" ? sy - bh - margin : sy + margin;
-    const xs = [sx - bw / 2, margin, viewWidth - bw - margin];
-    const ys = [idealY, sy - bh - margin, margin, ...anchors.flatMap((o) => [o.top - bh - margin, o.bottom + margin])];
-    const overlap = (left: number, top: number) => obstacles.reduce((sum, o) => sum +
-      Math.max(0, Math.min(left + bw, o.right) - Math.max(left, o.left)) *
-      Math.max(0, Math.min(top + bh, o.bottom) - Math.max(top, o.top)), 0);
-    const candidates = xs.flatMap((x) => ys.map((y) => {
-      const left = clampX(x), top = clampY(y);
-      return { left, top, overlap: overlap(left, top), distance: Math.hypot(left + bw / 2 - sx, top - idealY) };
-    }));
-    candidates.sort((a, b) => a.overlap - b.overlap || a.distance - b.distance);
-    const best = candidates[0];
-    return { left: best.left + camX, top: best.top + camY, maxWidth: maxW };
+    return overlayPosition(overlayGeometry, sx, sy, w, h, prefer);
   }
 
   // ── Pieces (UX.md §2 "Pieces"): pick one in the strip, tap a lit spot ──────
@@ -1501,7 +1164,7 @@
   /** The phone's tray of pieces, opened from the toolbar. */
   let tray = $state(false);
   let viewDialog = $state<HTMLDialogElement>();
-  const reachText = $derived(result.state === "flowing" ? jetOf(scenario, result).label : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
+  const reachText = $derived(result.state === "flowing" ? jetOf(view, result).label : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
   const compactToolbar = $derived(landscape || shortPortrait);
   const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
@@ -1562,7 +1225,7 @@
     }
     const i = spot.kind === "joint" ? spot.index : spot.joint;
     const n = o.layout.nodes[i];
-    if (piece.startsWith("hose") && junctionsOf(o.scenario).some((j) => !j.pump && j.joint === i)) {
+    if (piece.startsWith("hose") && o.view.junctions.some((j) => !j.pump && j.joint === i)) {
       const p = o.layout.nodes[i - 1];
       const len = Math.hypot(n.x - p.x, n.y - p.y) || 1;
       return { x: n.x - ((n.x - p.x) / len) * 40 * k, y: n.y - ((n.y - p.y) / len) * 40 * k };
@@ -1576,9 +1239,9 @@
     if (!armed) return [];
     const piece = armed;
     const all = [
-      ...spotsFor(piece, scenario).map((c) => ({ ...c, line: editedKey, path: null as string[] | null, at: spotPoint(c.spot, piece) })),
+      ...spotsFor(piece, view, tree).map((c) => ({ ...c, line: editedKey, path: null as string[] | null, at: spotPoint(c.spot, piece) })),
       ...otherLines.flatMap((o) =>
-        spotsFor(piece, o.scenario)
+        spotsFor(piece, o.view, tree)
           .filter((c) => ownPart(c.spot, o.from))
           .map((c) => ({ ...c, label: `${o.name}: ${c.label}`, line: o.key, path: o.path, at: otherSpotPoint(o, c.spot, piece) })),
       ),
@@ -1600,7 +1263,7 @@
    */
   const removable = $derived.by(() => {
     if (!selection || armed || dragging !== null) return null;
-    const c = removalFor(selection, scenario);
+    const c = removalFor(selection, view, tree);
     // Above the thing, never on it: the tap that selected it must not land on the ×.
     const at = c.spot ? spotPoint(c.spot, "eraser") : selectionPoint(selection) ?? layout.nodes[0];
     return { ...c, at: { x: at.x, y: at.y - 34 * k } };
@@ -1645,7 +1308,7 @@
   <label class="canvas-aim">Inclinación {scenario.nozzle.aimDeg}°
     <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg}
       aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg} grados sobre la horizontal`}
-      oninput={e => onEdit(edit.setNozzleAim(scenario, e.currentTarget.valueAsNumber), "nozzle:aim")} />
+      oninput={(e) => onNozzleAim(e.currentTarget.valueAsNumber)} />
     <small>{selectedTestAngle != null ? `Ensayo a ${selectedTestAngle}°` : "Sin ángulo de ensayo registrado"}</small>
   </label>
 {/snippet}
@@ -1656,7 +1319,7 @@
   {#if !phone}
     <button type="button" onclick={showWhole}>Ver todo</button>
   {/if}
-  <button type="button" class="camera-lock" class:on={locked} aria-pressed={locked} aria-label="Seguir la pieza seleccionada" title="Seguir la pieza seleccionada (Y)" onclick={() => (locked = !locked)}>Seguir</button>
+  <button type="button" class="camera-lock" class:on={camera.locked} aria-pressed={camera.locked} aria-label="Seguir la pieza seleccionada" title="Seguir la pieza seleccionada (Y)" onclick={() => (camera.locked = !camera.locked)}>Seguir</button>
   <button type="button" disabled={!selection} title="Acercar a la selección" onclick={() => { viewDialog?.close(); zoomToSelection(); }}>Enfocar</button>
 {/snippet}
 
@@ -1675,14 +1338,14 @@
       e.preventDefault();
       removeSelected();
     }
-    if (e.key.toLowerCase() === "y" && !e.ctrlKey && !e.metaKey && !t.closest("input, textarea, select, [contenteditable]")) locked = !locked;
+    if (e.key.toLowerCase() === "y" && !e.ctrlKey && !e.metaKey && !t.closest("input, textarea, select, [contenteditable]")) camera.locked = !camera.locked;
   }}
   bind:innerHeight={windowHeight}
-  onpointermove={(e) => (gestureMove(e), press?.detached && move(e))}
-  onpointerup={(e) => (press?.detached && up(e), gestureUp(e))}
+  onpointermove={(e) => (gestures.move(e), press?.detached && move(e))}
+  onpointerup={(e) => (press?.detached && up(e), gestures.up(e))}
   onpointercancel={(e) => {
     if (press && press.pointerId === e.pointerId) cancelPress();
-    gestureUp(e);
+    gestures.up(e);
   }}
 />
 
@@ -1701,7 +1364,7 @@
   </div>
   <div
     class="scroller"
-    class:grabbing
+    class:grabbing={gestures.grabbing}
     role="group"
     aria-label="Lienzo: un dedo o arrastrar desplaza, dos dedos acercan"
     style:height={phone ? undefined : `${canvasHeight - 40}px`}
@@ -1709,13 +1372,13 @@
     bind:this={scroller}
     bind:clientWidth={viewWidth}
     bind:clientHeight={viewHeight}
-    onpointerdown={gestureDown}
-    onclickcapture={swallowClick}
+    onpointerdown={gestures.down}
+    onclickcapture={gestures.swallowClick}
   >
     <div class="ground-back" aria-hidden="true"></div>
     <div
       class="stage"
-      class:glide
+      class:glide={camera.glide}
       style:width={`${layout.widthPx * zoom}px`}
       style:height={`${layout.heightPx * zoom + coverPx}px`}
       style:transform={`translate(${-camX}px, ${-camY}px)`}
@@ -1787,22 +1450,26 @@
         <!-- What leaves each nozzle (owner, 2026-10-17): the header's gpm is the pump's total. -->
         {#snippet flowTag(at: { x: number; y: number }, r: SeriesResult, nozzle: Scenario["nozzle"])}
           <text class="flow-tag" class:idle={r.flowGpm <= 0} x={at.x + 24 * nozzleK} y={at.y + 18 * nozzleK + 12 * k}>
-            {#if r.pump?.flowGpm === null}<title>{pumpLimitMessage(r.pump)}</title>{/if}
+            {#if r.pump?.flowGpm === null}<title>{pumpLimitMessage(r.pump, u)}</title>{/if}
             {flowLabel(r, nozzle)}
           </text>
         {/snippet}
         {#snippet otherLine(o: (typeof otherLines)[number], peeked: boolean)}
           {@const end = o.layout.nodes[o.layout.nodes.length - 1]}
-          {@const lastSection = o.scenario.sections.length - 1}
+          {@const lastSection = o.view.line.sections.length - 1}
           <g class="other-line" class:peeked>
             {#each branchHoses(o) as { h, sec, d, p, offsetPx } (sec.id)}
-              {#if peeked}<path class="peek-outline" {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn) + 6 * k} />{/if}
-              <path class="hose-outline" {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn) + 2 * HOSE_BORDER * k} />
-              <path class="hose" class:idle={!p} {d} stroke-width={hoseWidth(h.thicknessPx, sec.diameterIn)} />
-              {#if p}
-                {@const st = streak(hoseWidth(h.thicknessPx, sec.diameterIn), p.gapPx, offsetPx)}
-                <path class="particles" {d} stroke-width={st.width} stroke-dasharray={st.dasharray} use:waterPhase={{ scope: resetKey, stream: streamKey(o.scenario, h.index), ...p, offsetPx: st.offsetPx, reduced: reducedMotion }} />
-              {/if}
+              {@const w = hoseWidth(h.thicknessPx, sec.diameterIn)}
+              <CanvasHose
+                {d}
+                width={w}
+                {k}
+                border={HOSE_BORDER}
+                idle={!p}
+                {peeked}
+                particle={p ? hoseParticles(w, p.gapPx, p.seconds, offsetPx, streamKey(o.view, h.index)) : null}
+                {waterPhase}
+              />
               <path
                 class="hit"
                 {d}
@@ -1836,14 +1503,14 @@
                 />
               {/if}
             {/each}
-            <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
+            <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.view.line.nozzle.aimDeg)}) scale(${nozzleK})`}>
               <NozzleDrawing
-                jet={jetOf(o.scenario, o.result)}
+                jet={jetOf(o.view, o.result)}
                 view={jetView(end.x, end.y)}
                 {waterPhase}
                 small={nozzleSmall}
-                nozzle={o.scenario.nozzle}
-                flowGpm={o.result.flowGpm}
+                nozzle={o.view.line.nozzle}
+                flowGpm={nozzleFlowGpm(o.view, o.result)}
                 x={0}
                 y={0}
                 selected={false}
@@ -1852,7 +1519,7 @@
                 onGrab={(e) => downOther(e, o, o.layout.nodes.length - 1)}
               />
             </g>
-            {#if o.result.flowGpm <= 0 || !Number.isFinite(o.result.nodes.at(-1)?.pressurePsi)}{@render flowTag(end, o.result, o.scenario.nozzle)}{/if}
+            {#if o.result.flowGpm <= 0 || !Number.isFinite(o.result.nodes.at(-1)?.pressurePsi)}{@render flowTag(end, o.result, o.view.line.nozzle)}{/if}
           </g>
         {/snippet}
         {#each otherLines.filter((o) => o.key !== peek?.key) as o (o.key)}{@render otherLine(o, false)}{/each}
@@ -1861,20 +1528,18 @@
         {#each drawing.hoses as hd (scenario.sections[hd.index].id)}
           {@const s = scenario.sections[hd.index]}
           {@const lbl = hoseLabels[hd.index]}
-          <path class="hose-outline" d={hd.d} stroke-width={hd.width + 2 * HOSE_BORDER * k} />
-          <path class="hose" class:idle={hd.gapPx <= 0} d={hd.d} stroke-width={hd.width} />
-          {#if hd.gapPx > 0}
-            {@const st = streak(hd.width, hd.gapPx, hd.offsetPx)}
-            <path
-              class="particles"
-              d={hd.d}
-              stroke-width={st.width}
-              stroke-dasharray={st.dasharray}
-              use:waterPhase={{ scope: resetKey, stream: streamKey(scenario, hd.index), gapPx: hd.gapPx, seconds: hd.seconds, offsetPx: st.offsetPx, reduced: reducedMotion }}
-            />
-          {/if}
-          {#if isSection(hd.index)}<path class="hose-selected" d={hd.d} stroke-width={hd.width + 6 * k} />
-          {:else if hovered?.kind === "section" && hovered.id === authoredId(hd.index)}<path class="hose-hover" d={hd.d} stroke-width={hd.width + 3 * k} />{/if}
+          {@const sel = isSection(hd.index)}
+          <CanvasHose
+            d={hd.d}
+            width={hd.width}
+            {k}
+            border={HOSE_BORDER}
+            idle={hd.gapPx <= 0}
+            selected={sel}
+            hovered={!sel && hovered?.kind === "section" && hovered.id === authoredId(hd.index)}
+            particle={hoseParticles(hd.width, hd.gapPx, hd.seconds, hd.offsetPx, streamKey(view, hd.index))}
+            {waterPhase}
+          />
           <path
             class="hit"
             d={hd.d}
@@ -1971,7 +1636,7 @@
               stroke-width={1.5 * k}
               role="slider"
               tabindex="0"
-              aria-label={i === last ? "Pitón: tocar selecciona, arrastrar mueve" : `${jointName(scenario, i)}: tocar selecciona, arrastrar mueve`}
+              aria-label={i === last ? "Pitón: tocar selecciona, arrastrar mueve" : `${jointName(scenario, i, view.junctions)}: tocar selecciona, arrastrar mueve`}
               data-tour={i === last ? "nozzle-handle" : "coupling"}
               aria-valuenow={n.elevationM}
               aria-valuetext={`${u.l(scenario.sections[i - 1].lengthM)} ${u.length} de largo, ${u.l(n.elevationM)} ${u.length} de altura`}
@@ -2045,12 +1710,12 @@
         <g data-tour="nozzle" transform={`translate(${layout.nodes[last].x} ${layout.nodes[last].y}) rotate(${-(scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
           <NozzleDrawing
             measureSpan
-            jet={jetOf(scenario, result)}
+            jet={jetOf(view, result)}
             view={jetView(layout.nodes[last].x, layout.nodes[last].y)}
             {waterPhase}
             small={nozzleSmall}
             nozzle={scenario.nozzle}
-            flowGpm={result.flowGpm}
+            flowGpm={nozzleFlowGpm(view, result)}
             x={0}
             y={0}
             selected={selection?.kind === "nozzle"}
@@ -2082,9 +1747,9 @@
           {#each otherGauges[li] as g, i (i)}
             {#if g}
               {@const end = i === o.layout.nodes.length - 1}
-              {@render gaugeReading(g, o.result.nodes[i].pressurePsi,
-                end && o.scenario.nozzle.design !== "open-end" ? o.scenario.nozzle.ratedPressurePsi : undefined,
-                o.name, o.key, end && o.result.flowGpm > 0 ? flowLabel(o.result, o.scenario.nozzle) : "")}
+              {@render gaugeReading(g, o.layout.nodes[i].pressurePsi,
+                end && o.view.line.nozzle.design !== "open-end" ? o.view.line.nozzle.ratedPressurePsi : undefined,
+                o.name, o.key, end && o.result.flowGpm > 0 ? flowLabel(o.result, o.view.line.nozzle) : "")}
             {/if}
           {/each}
         {/each}
@@ -2157,7 +1822,7 @@
             <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onLength(i, s.lengthM + 15)}>+{u.l(15, 0)} {u.length}</button>
             <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onToggleLock(i)}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
           </div>
-          <Actions target={{ kind: "section", id: s.id! }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "section", id: s.id! }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
@@ -2174,9 +1839,9 @@
         >
           <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
           {#if selectedJointIndex !== null}
-            <JointControls {scenario} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onToggleFitting(selectedJointIndex!, kind)} />
+            <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onToggleFitting(selectedJointIndex!, kind)} />
           {/if}
-          <Actions target={selection} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={selection} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
@@ -2207,13 +1872,13 @@
             <div class="chips"><span class="len">Sin pitón · {u.q(deliveredFlow(result), 0)} {u.flow}</span></div>
           {:else}
             <div class="chips" role="radiogroup" aria-label="Manija" data-tour="manija">
-              <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onEdit(edit.setNozzleOpen(scenario, false))}>Cerrado</button>
-              <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onEdit(edit.setNozzleOpen(scenario, true))}>Abierto</button>
+              <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onNozzleOpen(false)}>Cerrado</button>
+              <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onNozzleOpen(true)}>Abierto</button>
             </div>
             {#if n.kind === "selectable"}
               <div class="chips" role="radiogroup" aria-label={`Caudal (anillo), ${u.flow}`}>
                 {#each n.settingsGpm as q (q)}
-                  <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onEdit(edit.setNozzleSetting(scenario, q))}>{u.q(q, 0)}</button>
+                  <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onNozzleSetting(q)}>{u.q(q, 0)}</button>
                 {/each}
               </div>
             {/if}
@@ -2221,12 +1886,12 @@
               <div class="chips" role="radiogroup" aria-label="Patrón">
                 {#each PATTERN_STOPS as stop (stop.value)}
                   {@const on = stop.value === 0 ? n.pattern === 0 : Math.abs(n.pattern - stop.value) < 0.13}
-                  <button type="button" role="radio" aria-checked={on} class:on onclick={() => onEdit(edit.setNozzlePattern(scenario, stop.value))}>{stop.label}</button>
+                  <button type="button" role="radio" aria-checked={on} class:on onclick={() => onNozzlePattern(stop.value)}>{stop.label}</button>
                 {/each}
               </div>
             {/if}
           {/if}
-          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
           {@render removeButton()}
         </div>
       {/if}
@@ -2281,7 +1946,7 @@
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
   <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : `${reachText} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
-  {#if !phone}<span class="badge">{Math.round(zoom * 100)} %{manualZoom === null ? (showAll ? " · todo" : " · auto") : ""}{trueScale ? "" : ` · grosor ×${EXAGGERATION}`}</span>{/if}
+  {#if !phone}<span class="badge">{Math.round(zoom * 100)} %{camera.manualZoom === null ? (camera.showAll ? " · todo" : " · auto") : ""}{trueScale ? "" : ` · grosor ×${EXAGGERATION}`}</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
     <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
@@ -2303,7 +1968,7 @@
 {/if}
 
 {#if menu}
-  <ContextMenu target={menu.target} x={menu.x} y={menu.y} choices={menu.choices} {scenario} requiredPsi={result.requiredPumpPressurePsi} {onAction} onClose={() => (menu = null)} />
+  <ContextMenu target={menu.target} x={menu.x} y={menu.y} choices={menu.choices} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} {onAction} onClose={() => (menu = null)} />
 {/if}
 
 <style>
@@ -2386,9 +2051,7 @@
   .valve path { fill: var(--fitting); }
   .valve line { stroke: var(--fitting); stroke-width: 2; }
   .missing circle { fill: var(--warn); }
-  .hose.idle { opacity: 0.55; }
   .lane-coupling { pointer-events: none; }
-  .peek-outline { fill: none; stroke: var(--accent); opacity: 0.55; pointer-events: none; }
   .gauge-dot { font-size: 13px; }
   .flow-tag { font-size: calc(12px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--water); paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--k)); pointer-events: none; }
   .flow-tag.idle { fill: var(--muted); font-weight: 600; }
@@ -2402,12 +2065,7 @@
   .notes { position: absolute; z-index: 8; top: 10px; left: 12px; right: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
   .toast { padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; pointer-events: none; }
   .missing text { fill: #fff; font-size: 14px; font-weight: 800; text-anchor: middle; }
-  .hose { stroke: var(--hose); stroke-linecap: butt; fill: none; }
-  .hose-outline { stroke: var(--equipment-edge); stroke-linecap: butt; fill: none; pointer-events: none; }
-  .particles { fill: none; stroke: #fff; stroke-opacity: 0.95; stroke-linecap: round; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .particles { display: none; } .stage.glide { transition: none; } }
-  .hose-selected { fill: none; stroke: var(--accent); stroke-opacity: 0.35; stroke-linecap: round; pointer-events: none; }
-  .hose-hover { fill: none; stroke: var(--accent); stroke-opacity: 0.22; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { .stage.glide { transition: none; } }
   .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
   .hit:focus-visible { stroke: var(--accent); stroke-opacity: 0.2; }
   /* Desktop hover (mouse only, never the only cue): the target lights up where it will take a click. A hose

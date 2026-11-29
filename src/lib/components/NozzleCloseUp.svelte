@@ -3,7 +3,8 @@
   import { Tween } from "svelte/motion";
   import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
   import { anatomyOf } from "$lib/nozzle-anatomy.ts";
-  import { topArtOf } from "$lib/nozzle-art/index.ts";
+  import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
+  import type { NozzleArt } from "$lib/nozzle-art/types.ts";
 
   // The nozzle's Close-up (UX.md §10.1 Operate, Close-up): drawn large and
   // worked like the real one. The model's own top view (nozzle-art/, owner
@@ -36,8 +37,13 @@
   const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ms = (d: number) => (reduced ? 0 : d);
   const anatomy = $derived(anatomyOf(nozzle));
-  // The model's own art; null keeps the generic handline shape.
-  const art = $derived(topArtOf(nozzle));
+  // The model's own top view arrives in its own chunk, keyed by spec id so
+  // working the controls never drops the loaded artwork; null keeps the
+  // generic handline until it lands and for unknown/open-end models.
+  const artSpec = $derived(artSpecOf(nozzle));
+  let loadedArt = $state<NozzleArt | null>(null);
+  $effect(() => watchNozzleArt(artSpec, (loaded) => (loadedArt = loaded)));
+  const art = $derived(loadedArt?.top ?? null);
 
   // Seen from above, hose on the left, tip on the right; the axis never moves.
   const AXIS = 88;

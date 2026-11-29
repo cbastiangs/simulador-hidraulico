@@ -1,10 +1,15 @@
-import { pathResult, type ScenarioTreeResult } from '../hydraulics/solve.ts';
+import { pathResult, readingsById, type ScenarioTreeResult } from '../hydraulics/solve.ts';
 import type { SeriesResult } from '../hydraulics/series.ts';
 import { compareNfaFireFlow, calculateNfaFireFlow } from '../extinguishment/fire-flow.ts';
 import { terminals, type AppDocument } from './document.ts';
 
 /** Aggregate terminal delivery only; upstream shared-feed terms are never summed. */
-export function exerciseReadings(doc: AppDocument, single: SeriesResult, network: ScenarioTreeResult | null) {
+export function exerciseReadings(
+  doc: AppDocument,
+  single: SeriesResult,
+  network: ScenarioTreeResult | null,
+  readings: ReturnType<typeof readingsById>,
+) {
   if (!doc.exercise) return null;
   const e = doc.exercise;
   const root = network?.root.result ?? single;
@@ -13,7 +18,8 @@ export function exerciseReadings(doc: AppDocument, single: SeriesResult, network
   const lines = terminals(doc.scenario).map(t => {
     const reading = network ? pathResult(network.root, t.path) : null;
     const r = reading ? (reading.ok ? reading.result : null) : single;
-    const flowGpm = r === null ? null : empty ? 0 : unavailable || r.issues.length > 0 ? null : r.flowGpm;
+    const nozzle = readings.nozzles.get(t.nozzle.id!);
+    const flowGpm = r === null || !nozzle ? null : empty ? 0 : unavailable || r.issues.length > 0 ? null : nozzle.flowGpm;
     return { ...t, flowGpm, status: r === null ? 'Línea no encontrada' : empty ? 'Tanque vacío' : r.state === 'isolated' ? 'Aislada' : !t.nozzle.open ? 'Pitón cerrado' : null, assigned: e.assignments.find(a => a.nozzleId === t.nozzle.id) };
   });
   const selected = lines.filter(t => t.assigned);

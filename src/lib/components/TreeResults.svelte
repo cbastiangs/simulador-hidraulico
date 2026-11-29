@@ -67,12 +67,12 @@ import type { ScenarioTreeResult, TreeSegmentResult } from "$hydraulics/solve.ts
     {/if}
   </div>
   {#if network.root.result.pump?.pressurePsi === null}
-    <p class="balance" role="status">{pumpLimitMessage(network.root.result.pump)}</p>
+    <p class="balance" role="status">{pumpLimitMessage(network.root.result.pump, u)}</p>
   {:else if !network.balanced}
     <p class="balance" role="status">≈ Resultado aproximado: el solver no encontró un equilibrio exacto.</p>
   {/if}
   {#if reference?.root.result.pump?.pressurePsi === null}
-    <p class="balance" role="status">{referenceLabel} · {pumpLimitMessage(reference.root.result.pump)}</p>
+    <p class="balance" role="status">{referenceLabel} · {pumpLimitMessage(reference.root.result.pump, u)}</p>
   {:else if reference && !reference.balanced}
     <p class="balance" role="status">≈ {referenceLabel}: resultado aproximado; ese método tampoco encontró un equilibrio exacto.</p>
   {/if}

@@ -1,6 +1,7 @@
 import { parsePump, type PumpConfig } from "$hydraulics/pump.ts";
 import { parseScenario, type Scenario, type ScenarioDischarge } from "$hydraulics/scenario.ts";
 import { flattenSegments } from "$lib/branch-edit.ts";
+import { readJson, writeJson } from "../state/storage.ts";
 import generic from "../../data/apparatus/generic.json";
 import m11_5 from "../../data/apparatus/m11-5.json";
 
@@ -9,7 +10,6 @@ export type Apparatus = {
   outlets: { name: string; sizeIn: number }[];
   pump?: PumpConfig; tankCapacityGal?: number;
 };
-const KEY = "simulador.apparatus.v1";
 const label = (s: unknown): s is string => typeof s === "string" && !!s.trim() && s.length <= 80;
 export function parseApparatus(value: unknown): Apparatus {
   const p = value as Apparatus;
@@ -27,9 +27,8 @@ export function parseApparatus(value: unknown): Apparatus {
 export const M11_5_APPARATUS = parseApparatus(m11_5);
 export const BUILTIN_APPARATUS = [parseApparatus(generic), M11_5_APPARATUS];
 export function readApparatus(): Apparatus[] {
-  const raw = localStorage.getItem(KEY);
-  if (!raw) return [];
-  const rows = JSON.parse(raw);
+  const rows = readJson<unknown[]>("apparatus");
+  if (rows === null) return [];
   if (!Array.isArray(rows)) throw new Error("Invalid apparatus library");
   const profiles = rows.map(parseApparatus);
   const ids = profiles.map(p => p.id);
@@ -37,7 +36,10 @@ export function readApparatus(): Apparatus[] {
   return profiles;
 }
 export function writeApparatus(rows: Apparatus[]) {
-  localStorage.setItem(KEY, JSON.stringify(rows.map(parseApparatus)));
+  const profiles = rows.map(parseApparatus);
+  // A stored library this build cannot read is preserved, never overwritten.
+  readApparatus();
+  writeJson("apparatus", profiles);
 }
 
 /** Copy equipment, preserving connected branches and stable branch IDs by position. */

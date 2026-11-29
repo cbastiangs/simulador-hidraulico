@@ -1,18 +1,14 @@
 <script lang="ts">
-  import { type Scenario } from '$hydraulics/scenario.ts';
-import { solveScenario } from '$hydraulics/solve.ts';
+  import type { LineData } from '$hydraulics/scenario.ts';
   import type { SeriesResult } from '$hydraulics/series.ts';
   import { u } from '$lib/display-units.svelte.ts';
-  import { setSectionHose } from '$lib/edit.ts';
   import { sizeLabel } from '$lib/names.ts';
 
-  let { scenario, result, referenceGpm }: {
-    scenario: Scenario; result: SeriesResult; referenceGpm: number;
+  let { scenario, result, small, referenceGpm }: {
+    scenario: LineData; result: SeriesResult; small: SeriesResult | null; referenceGpm: number;
   } = $props();
 
   const hose = $derived(scenario.sections[0]);
-  // Solve the smaller hose under the current equipment settings, even on a restored lay.
-  const small = $derived(hose.hoseSizeId === '1-1/2' ? null : solveScenario(setSectionHose(scenario, 0, '1-1/2')));
   const available = (r: SeriesResult) => r.pump?.status === 'empty' || (!r.issues.length && r.pump?.pressurePsi !== null);
 </script>
 

@@ -1,31 +1,10 @@
-<script module lang="ts">
-  import type { AppDocument } from "$lib/document.ts";
-
-  type ScenarioContext = {
-    base: AppDocument;
-    presetId: string | null;
-    practiceEpoch: number;
-    revealedPracticeKey: string | null;
-    dischargeBaseline: { key: string; values: number[] } | null;
-  };
-  type HistoryEntry = { document: AppDocument; context?: ScenarioContext };
-
-  // Keep the editing session in memory while the user consults the reference page.
-  let workspaceReturn: ScenarioContext & {
-    document: AppDocument;
-    past: HistoryEntry[];
-    future: HistoryEntry[];
-    autoSaveEnabled: boolean;
-  } | undefined;
-</script>
-
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { u } from "$lib/display-units.svelte.ts";
   import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
-  import { withElementIds, type Scenario } from "$hydraulics/scenario.ts";
-import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } from "$hydraulics/solve.ts";
+  import { withElementIds, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
   import BudgetBar from "$lib/components/BudgetBar.svelte";
@@ -42,15 +21,17 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   import Sheet, { CLOSED_PX, sheetHeights, type SheetState } from "$lib/components/Sheet.svelte";
   import type { Action, Target } from "$lib/actions.ts";
   import * as edit from "$lib/edit.ts";
-  import { METHOD_IDS, METHOD_LABELS } from "$lib/methods.ts";
-  import type { MethodId } from "$hydraulics/references.ts";
+  import { METHOD_LABELS } from "$lib/methods.ts";
   import Settings from "$lib/components/Settings.svelte";
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
   import * as share from "$lib/share.ts";
-  import { selectionIndex, selectionExists, type Selection } from "$lib/selection.ts";
+  import { selectionExists, type Selection } from "$lib/selection.ts";
   import TreeResults from "$lib/components/TreeResults.svelte";
   import * as branch from "$lib/branch-edit.ts";
+  import { editLine, lineTo } from "../model/line.ts";
+  import { EXAMPLES, PRACTICES } from "../model/content/catalog.ts";
+  import { loadContentLibrary } from "../model/content/library.ts";
   import { leafColor } from "$lib/line-colors.ts";
   import DischargesPanel from "$lib/components/DischargesPanel.svelte";
   import TruckPanel from "$lib/components/TruckPanel.svelte";
@@ -61,50 +42,54 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   import Offline from "$lib/components/Offline.svelte";
   import Novedades from "$lib/components/Novedades.svelte";
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
-  import { drainTank, tankMinutes } from "$hydraulics/tank.ts";
-  import { workingLay, saveWorking, downloadScenario } from "$lib/library.ts";
-  import { LESSONS } from "$lib/lessons.ts";
-  import { parseDocument, pathKey, wrapScenario, withScenario, type Exercise } from "$lib/document.ts";
+  import { tankMinutes } from "$hydraulics/tank.ts";
+  import { downloadScenario } from "$lib/library.ts";
+  import { lessons } from "$lib/lessons.ts";
+  import { parseDocument, pathKey, wrapScenario, type AppDocument, type Exercise } from "$lib/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
   import PracticeSummary from "$lib/components/PracticeSummary.svelte";
   import FireFlowPractice from "$lib/components/FireFlowPractice.svelte";
   import { feetToMeters } from "$hydraulics/units.ts";
   import * as pieces from "$lib/pieces.ts";
+  import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
+  import { setCompare, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
 
   // Built to docs/design/main-screen.html (UX.md §6).
   // Presets are parsed like any outside document: the same gate as a share link.
   // The first lay a visitor sees and the welcome tour runs on (UX.md §8.4).
-  const DEFAULT_PRESET = "alcance-turbojet";
-  const files = import.meta.glob(["/data/presets/*.json", "/data/exercises/*.json"], { eager: true, import: "default" });
-  const presets = Object.entries(files)
-    .map(([path, doc]) => ({ id: path.split("/").pop()!.replace(".json", ""), scenario: parseDocument(doc) }))
-    .sort((a, b) => (a.id === DEFAULT_PRESET ? -1 : b.id === DEFAULT_PRESET ? 1 : a.id.localeCompare(b.id)));
-
-  const examples = presets.filter(preset => !preset.scenario.exercise);
-  const practiceOrder = ["practica-diametro", "practica-piton", "practica-descargas", "practica-descargas-reserva", "practica-nfa"];
-  const rank = (id: string) => practiceOrder.includes(id) ? practiceOrder.indexOf(id) : practiceOrder.length;
-  const practices = presets.filter(preset => preset.scenario.exercise).sort((a, b) => rank(a.id) - rank(b.id));
+  const files: Record<string, unknown> = import.meta.glob(["/data/presets/*.json", "/data/exercises/*.json"], { eager: true, import: "default" });
+  const content = loadContentLibrary(files);
+  const DEFAULT_PRESET = content.defaultEntry.id;
+  const examples = EXAMPLES;
+  const practices = PRACTICES;
   let picker: ScenarioPicker;
 
-  /** The preset loaded last; null when the scenario came from a link or a paste. */
-  let presetId = $state<string | null>(presets[0].id);
-  /** What "Reiniciar este escenario" returns to: the preset, link or paste loaded last. */
-  let base: AppDocument = $state.raw(presets[0].scenario);
+  // One workspace owns the document, its history, the practice session and
+  // autosave, so a visit to another route does not lose the editing session.
+  const workspace = getWorkspace(content.defaultEntry.scenario, DEFAULT_PRESET);
+  const activeDocument = $derived(workspace.document);
+  const base = $derived(workspace.base);
+  const presetId = $derived(workspace.presetId);
+  const practiceEpoch = $derived(workspace.practiceEpoch);
+  const edited = $derived(workspace.edited);
+  const canUndo = $derived(workspace.canUndo);
+  const canRedo = $derived(workspace.canRedo);
   // Counts loads, so reloading the same preset also refits the canvas.
   let loads = $state(0);
-  // Replaced whole by each edit (lib/edit.ts), never mutated in place.
-  let activeDocument: AppDocument = $state.raw(presets[0].scenario);
   const scenario = $derived(activeDocument.scenario);
   const scenarioTitle = $derived(scenario.name.trim() || "Escenario sin nombre");
+  /** The document's tank with this sitting's drained level (D2): what the screen shows. */
+  const liveTank = $derived(scenario.source.tank
+    ? { ...scenario.source.tank, remainingGal: workspace.run.remainingGal ?? scenario.source.tank.remainingGal }
+    : undefined);
+  const tankEmpty = $derived(liveTank?.remainingGal === 0);
   let practiceOpen = $state(false);
   let practiceHeaderHeight = $state(0);
   let pressureDockHeight = $state(70);
-  let practiceEpoch = $state(0);
-  let revealedPracticeKey = $state<string | null>(null);
   const practiceKey = $derived(JSON.stringify([practiceEpoch, activeDocument.exercise?.lengthM, activeDocument.exercise?.widthM, activeDocument.exercise?.involvedFraction]));
-  const practiceRevealed = $derived(!!activeDocument.exercise && revealedPracticeKey === practiceKey);
-  function revealPractice(value: boolean) { revealedPracticeKey = value ? practiceKey : null; }
+  const practiceRevealed = $derived(!!activeDocument.exercise && workspace.revealedPracticeKey === practiceKey);
+  function revealPractice(value: boolean) { workspace.revealedPracticeKey = value ? practiceKey : null; }
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
   function changeExercise(exercise: Exercise | undefined, key = "") {
     applyDocument({ ...activeDocument, exercise }, key);
@@ -185,10 +170,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   // one undo step, then the selection it names.
   let fitSignal = $state(0);
   function runAction(action: Action, target: Target) {
-    const c = { scenario: lineScenario, target, requiredPsi: result.requiredPumpPressurePsi };
+    const c = { scenario: view.line, view, tree: scenario, target, requiredPsi: result.requiredPumpPressurePsi };
     if (action.blocked?.(c)) return;
     const out = action.run(c);
-    if (out.scenario) applyLine(out.scenario, "", target.kind === "line" ? undefined : selectionIndex(lineScenario, target) ?? undefined);
+    if (out.line) applyLine(out.line, "", out.anchor);
     if (out.tree) {
       apply(out.tree.tree);
       selectedPath = out.tree.path;
@@ -202,9 +187,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   /** A piece dropped on the canvas (lib/pieces.ts, UX.md §2 "Pieces"), on any drawn line: one undo step, then what it names. */
   function place(piece: pieces.PieceId, spot: pieces.Spot, path?: string[]) {
     // A spot on another line edits that line: it becomes the drawn one, as a tap on it would.
+    const target = path ? lineTo(scenario, path) : view;
     if (path) selectedPath = path;
-    const out = pieces.place(piece, spot, lineScenario);
-    if (out.scenario) applyLine(out.scenario, "", out.hint);
+    const out = pieces.place(piece, spot, target, scenario);
+    if (out.line) applyLine(out.line, "", out.anchor);
     if (out.tree) {
       apply(out.tree.tree);
       selectedPath = out.tree.path;
@@ -214,33 +200,20 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     else if (out.select) select(out.select, false);
   }
 
-  // Undo and redo (UX.md §2). Every edit goes through `apply`; a burst of edits
-  // with the same key (one drag, one typed field) is one step.
-  const HISTORY_MAX = 100;
-  const BURST_MS = 600;
-  let past: HistoryEntry[] = $state.raw([]);
-  let future: HistoryEntry[] = $state.raw([]);
-  let burst = { key: "", at: 0 };
-
+  // Undo and redo live in the workspace (UX.md §2). Every edit goes through
+  // `apply`; a burst of edits with the same key (one drag, one typed field) is one step.
   function apply(next: Scenario, key = "") {
     if (next === scenario) return;
+    // The clock drains the old lay before the new document becomes current.
+    advanceClock();
     // Edits may create or copy elements; every element keeps a unique id (ARCHITECTURE.md §5.2).
-    const updated = withScenario(activeDocument, withElementIds(next));
-    const removed = (activeDocument.exercise?.assignments.length ?? 0) - (updated.exercise?.assignments.length ?? 0);
-    applyDocument(updated, key);
+    const removed = workspace.dispatch(next, key);
     if (removed > 0) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
   }
   function applyDocument(next: AppDocument, key = "") {
     if (next === activeDocument) return;
-    const oldTank = scenario.source.tank;
     advanceClock();
-    if (oldTank && next.scenario.source.tank === oldTank) next = { ...next, scenario: { ...next.scenario, source: { ...next.scenario.source, tank: scenario.source.tank } } };
-    const now = performance.now();
-    const sameBurst = key !== "" && key === burst.key && now - burst.at < BURST_MS;
-    if (!sameBurst) rememberEdit();
-    burst = { key, at: now };
-    future = [];
-    activeDocument = next;
+    workspace.replace(next, key);
   }
 
   /** Keeps the selection pointing at something that still exists. */
@@ -258,36 +231,28 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   /** An edit of the whole branched lay (gates, lines, wyes). */
   function applyTree(next: Scenario) {
     // The drawn line stays drawn: shutting its gate must not hand the drawing to another outlet.
-    if (view) selectedPath = view.path;
+    if (network) selectedPath = view.path;
     apply(next);
     keepSelection();
   }
 
   /**
    * An edit of the drawn line, from the canvas, the panel or an action. On a
-   * branched lay it maps back into the tree; `hint` is the section or joint a
-   * hose was added or removed at.
+   * branched lay it maps back into the tree; `anchor` is the hose the edit
+   * was made at, so a new hose joins its segment.
    */
-  function applyLine(next: Scenario, key = "", hint?: number) {
-    if (!view) return apply(next, key);
-    apply(branch.applyPathEdit(scenario, view, next, hint), key && `${pathKey(view.path)}:${key}`);
+  function applyLine(next: LineData, key = "", anchor?: string) {
+    if (next === view.line) return;
+    apply(editLine(scenario, view, next, anchor), network && key ? `${pathKey(view.path)}:${key}` : key);
     keepSelection();
   }
 
-  function currentEntry(withContext = false): HistoryEntry {
-    const context = withContext ? { base, presetId, practiceEpoch, revealedPracticeKey, dischargeBaseline: $state.snapshot(dischargeBaseline) } : undefined;
-    return { document: activeDocument, context };
-  }
-
-  function rememberEdit(withContext = false) {
-    past = [...past.slice(-(HISTORY_MAX - 1)), currentEntry(withContext)];
-  }
-
-  function restoreEntry(entry: HistoryEntry) {
-    activeDocument = entry.document;
-    burst = { key: "", at: 0 };
-    if (entry.context) {
-      ({ base, presetId, practiceEpoch, revealedPracticeKey, dischargeBaseline } = entry.context);
+  /** Undo and redo pause the draining tank, then restore through the workspace. */
+  function undo() {
+    pauseClock();
+    const outcome = workspace.undo();
+    if (!outcome) return;
+    if (outcome === "context") {
       loads += 1;
       selectedPath = [];
       practiceOpen = false;
@@ -295,22 +260,16 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     } else keepSelection();
   }
 
-  function undo() {
-    pauseClock();
-    const entry = past.at(-1);
-    if (!entry) return;
-    future = [currentEntry(!!entry.context), ...future];
-    past = past.slice(0, -1);
-    restoreEntry(entry);
-  }
-
   function redo() {
     pauseClock();
-    const entry = future[0];
-    if (!entry) return;
-    rememberEdit(!!entry.context);
-    future = future.slice(1);
-    restoreEntry(entry);
+    const outcome = workspace.redo();
+    if (!outcome) return;
+    if (outcome === "context") {
+      loads += 1;
+      selectedPath = [];
+      practiceOpen = false;
+      deselect();
+    } else keepSelection();
   }
 
   function onKey(event: KeyboardEvent) {
@@ -336,9 +295,11 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   // A branched lay is drawn, edited and split one pump-to-nozzle line at a
   // time (UX.md §2): `lineScenario` is that line as an ordinary one-line
   // scenario, `result` its reading from the tree solve; the pump shows the total.
-  const network = $derived((scenario.wye || scenario.discharges) ? solveScenarioTree(scenario) : null);
-  const view = $derived((scenario.wye || scenario.discharges) ? branch.pathView(scenario, selectedPath) : null);
-  const lineScenario = $derived(view?.scenario ?? scenario);
+  const solution = $derived(solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null));
+  const network = $derived((scenario.wye || scenario.discharges) ? solution : null);
+  const readings = $derived(readingsById(solution));
+  const view = $derived(lineTo(scenario, selectedPath));
+  const lineScenario = $derived(view.line);
   /** A path from the current view is always known; a stale one must not borrow another line's numbers. */
   function pathReading(root: TreeSegmentResult, path: string[]): SeriesResult {
     const reading = pathResult(root, path);
@@ -358,10 +319,14 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
       unsatisfied: null,
     };
   }
-  const result = $derived(network && view ? pathReading(network.root, view.path) : solveScenario(scenario));
-  const practiceReadings = $derived(exerciseReadings(activeDocument, result, network));
+  const result = $derived(network ? pathReading(network.root, view.path) : solution.root.result);
+  const practiceReadings = $derived(exerciseReadings(activeDocument, result, network, readings));
   const diameterPractice = $derived(activeDocument.exercise?.lessonId === "diameter" &&
     !network && scenario.sections.length === 1 && !!practiceReadings?.lines[0]?.assigned);
+  // The 1½″ counterfactual of the canonical lay, solved only while the practice shows it.
+  const diameterSmall = $derived(diameterPractice && practiceRevealed && scenario.sections[0]?.hoseSizeId !== "1-1/2"
+    ? solveScenarioTreeWithTank(edit.setSectionHose(scenario, 0, "1-1/2"), tankEmpty ? 0 : null).root.result
+    : null);
   async function inspectPracticeHose() {
     practiceOpen = false;
     const first = lineScenario.sections[0]?.id;
@@ -370,7 +335,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     document.getElementById("section-hose-size")?.focus();
   }
   const pumpResult = $derived(network?.root.result ?? result);
-  let dischargeBaseline = $state<{ key: string; values: number[] } | null>(null);
+  const dischargeBaseline = $derived(workspace.dischargeBaseline);
   const dischargeValues = $derived.by(() => {
     const valid = network?.balanced && pumpResult.pump?.status !== 'empty';
     return [valid ? network?.root.branches[0]?.flowGpm ?? null : null,
@@ -379,17 +344,17 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   });
   const dischargeKey = $derived(JSON.stringify([practiceKey, scenario.source]));
   const baselineValues = $derived(dischargeBaseline?.key === dischargeKey ? dischargeBaseline.values : null);
-  $effect(() => { if (!practiceRevealed) dischargeBaseline = null; });
+  $effect(() => { if (!practiceRevealed) workspace.dischargeBaseline = null; });
   function chooseDischargeCase(reserve: boolean) {
     pauseClock();
-    const preset = presets.find(p => p.id === (reserve ? 'practica-descargas-reserva' : 'practica-descargas'))!;
+    const preset = content.byId.get(reserve ? "practica-descargas-reserva" : "practica-descargas")!;
     applyDocument(structuredClone(preset.scenario));
-    dischargeBaseline = null;
+    workspace.dischargeBaseline = null;
     selection = null;
     selectedPath = [];
   }
   function captureDischargeBaseline() {
-    if (dischargeValues.every(v => v !== null)) dischargeBaseline = { key: dischargeKey, values: dischargeValues as number[] };
+    if (dischargeValues.every(v => v !== null)) workspace.dischargeBaseline = { key: dischargeKey, values: dischargeValues as number[] };
   }
 
   /** Each outlet's reading, keyed by the one canonical path key. */
@@ -404,20 +369,20 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   });
   /** The lay's other lines, drawn beside the edited one: each from the wye where it leaves it. */
   const others = $derived.by(() => {
-    if (!network || !view) return [];
+    if (!network) return [];
     const drawn = view.path;
     return branch.leafPaths(scenario)
       .filter((p) => pathKey(p) !== pathKey(drawn))
       .map((p) => {
-        const v = branch.pathView(scenario, p);
+        const v = lineTo(scenario, p);
         const shared = p.findIndex((id, i) => drawn[i] !== id);
         const shut = p.some((_, i) => !(branch.segmentAt(scenario, p.slice(0, i + 1)) as { open: boolean }).open);
-        return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, scenario: v.scenario, result: pathReading(network.root, p), from: v.junctions[shared].joint, shut };
+        return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, view: v, result: pathReading(network.root, p), from: v.junctions[shared].joint, shut };
       });
   });
   /** The pressure split's rows on a branched lay (BudgetBar): every line, outlet order, the edited one marked. */
   const budgetLines = $derived.by(() => {
-    if (!network || !view) return [];
+    if (!network) return [];
     const edited = pathKey(view.path);
     return branch.leafPaths(scenario).map((p) => {
       const key = pathKey(p);
@@ -425,42 +390,17 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
         return { key, path: p, name: lineName.split(" › ").at(-1) ?? "", color: leafColor(scenario, p) ?? "", result, openEnd: lineScenario.nozzle.design === "open-end", shut: false, edited: true };
       }
       const o = others.find((x) => pathKey(x.path) === key)!;
-      return { key, path: p, name: o.name, color: leafColor(scenario, p) ?? "", result: o.result, openEnd: o.scenario.nozzle.design === "open-end", shut: o.shut, edited: false };
+      return { key, path: p, name: o.name, color: leafColor(scenario, p) ?? "", result: o.result, openEnd: o.view.line.nozzle.design === "open-end", shut: o.shut, edited: false };
     });
   });
   const budgetLine = $derived(budgetLines.find((l) => l.edited) ?? null);
-  const lineName = $derived(view ? view.path.map((id, i) => view.junctions[i].outlets.find((o) => o.id === id)!.name).join(" › ") : "");
+  const lineName = $derived(view.path.map((id, i) => view.junctions[i].outlets.find((o) => o.id === id)!.name).join(" › "));
   // "Comparar con" (MODEL.md §4): a second method solved beside the first, or
   // none; a view choice, remembered per browser, off when it equals "Método".
-  let compareId = $state<MethodId | null>("cgbvp-2019");
-  $effect(() => {
-    try {
-      const stored = localStorage.getItem("view.compare");
-      if (stored !== null) compareId = stored === "none" ? null : METHOD_IDS.includes(stored as MethodId) ? (stored as MethodId) : compareId;
-    } catch {}
-  });
-  function chooseCompare(id: MethodId | null) {
-    compareId = id;
-    try {
-      localStorage.setItem("view.compare", id ?? "none");
-    } catch {}
-  }
+  const compareId = $derived(viewPrefs.compareId);
   // Ajustes › Vista (UX.md §10.1): changes no number; remembered per browser.
-  let showGauges = $state(true);
-  let trueScale = $state(false);
-  $effect(() => {
-    try {
-      showGauges = localStorage.getItem("view.gauges") !== "off";
-      trueScale = localStorage.getItem("view.hose-scale") === "true";
-    } catch {}
-  });
-  function setView(key: "gauges" | "scale", on: boolean) {
-    if (key === "gauges") showGauges = on;
-    else trueScale = on;
-    try {
-      localStorage.setItem(key === "gauges" ? "view.gauges" : "view.hose-scale", key === "gauges" ? (on ? "on" : "off") : String(on));
-    } catch {}
-  }
+  const showGauges = $derived(viewPrefs.showGauges);
+  const trueScale = $derived(viewPrefs.trueScale);
   let settingsOpen = $state(false);
   // Novedades (UX.md §8.6): once after an update, or from the Escenario menu.
   let novedadesOpen = $state(false);
@@ -468,8 +408,8 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   function openNovedades() { closeMenu(helpMenu); unread = []; novedadesOpen = true; }
   function closeNovedades() { novedadesOpen = false; unread = []; markSeen(); }
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
-  const referenceNetwork = $derived(comparing && network ? solveScenarioTree(scenario, comparing) : null);
-  const comparisonResult = $derived(comparing ? referenceNetwork && view ? pathReading(referenceNetwork.root, view.path) : solveScenario(scenario, comparing) : null);
+  const referenceNetwork = $derived(comparing && network ? solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing) : null);
+  const comparisonResult = $derived(comparing ? referenceNetwork ? pathReading(referenceNetwork.root, view.path) : solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing).root.result : null);
   /** The whole lay's power split (MODEL.md §3.8): on a single line, the Conceptos card's pump power instead. */
   const power = $derived(powerSplit(network?.root ?? result));
   const reference = $derived(comparisonResult?.pump?.pressurePsi === null ? null : comparisonResult);
@@ -490,9 +430,8 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   });
 
   function choosePreset(id: string) {
-    const preset = presets.find(p => p.id === id)!;
-    loadShared(preset.scenario, true);
-    presetId = id;
+    const preset = content.byId.get(id)!;
+    loadShared(preset.scenario, true, id);
   }
 
   let scenarioMenu: HTMLDetailsElement | undefined = $state();
@@ -511,21 +450,24 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
       if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
     }
   }
-  /** Changed since the preset was loaded: what "Reiniciar" would undo. */
-  const edited = $derived(activeDocument !== base);
+  /** Changed since the preset was loaded, or the tank run has moved: what "Reiniciar" would undo. */
+  const runMoved = $derived(workspace.run.remainingGal !== null && workspace.run.remainingGal !== (scenario.source.tank?.remainingGal ?? null));
+  const canReset = $derived(edited || runMoved);
   function newLine() {
-    practiceEpoch += 1;
+    workspace.restartPractice();
     pauseClock();
     applyDocument(wrapScenario(withElementIds(edit.blankLine(scenario))));
+    workspace.resetRun();
     selectedPath = [];
     loads += 1;
     deselect();
     if (scenarioMenu) scenarioMenu.open = false;
   }
   function resetPreset() {
-    practiceEpoch += 1;
+    workspace.restartPractice();
     pauseClock();
     applyDocument(base);
+    workspace.resetRun();
     selectedPath = [];
     loads += 1;
     deselect();
@@ -544,19 +486,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     noticeTimer = setTimeout(() => ((notice = ""), (noticeAction = null)), action ? 8000 : 3000);
   }
   /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
-  function loadShared(next: AppDocument, undoable: boolean) {
+  function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
     pauseClock();
-    if (undoable) rememberEdit(true);
-    else past = [];
-    future = [];
-    activeDocument = next;
-    practiceEpoch += 1;
-    revealedPracticeKey = null;
-    dischargeBaseline = null;
-    base = next;
-    burst = { key: "", at: 0 };
+    workspace.load(next, undoable, preset);
     practiceOpen = !!next.exercise;
-    presetId = null;
     selectedPath = [];
     loads += 1;
     deselect();
@@ -591,31 +524,17 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   }
   $effect(() => {
     untrack(async () => {
+      const wasReady = workspace.ready;
       const linked = await openLink(false);
-      const returning = workspaceReturn;
-      workspaceReturn = undefined;
-      if (!linked && returning) {
-        activeDocument = returning.document;
-        base = returning.base;
-        presetId = returning.presetId;
-        past = returning.past;
-        future = returning.future;
-        practiceEpoch = returning.practiceEpoch;
-        revealedPracticeKey = returning.revealedPracticeKey;
-        dischargeBaseline = returning.dischargeBaseline;
-        autoSaveEnabled = returning.autoSaveEnabled;
-        storageReady = true;
-        return;
-      }
       let restored = false;
-      if (!linked) {
-        try { const saved = workingLay(); if (saved) { loadShared(saved, false); restored = true; } }
-        catch { autoSaveEnabled = false; saveStatus = "No se pudo recuperar la última tendida. No se sobrescribirá: guarda una copia en Mis líneas o exporta tu trabajo."; }
+      if (!workspace.ready) {
+        // A first visit opens the linked lay first; the probe still protects corrupt bytes.
+        restored = workspace.restore(!linked);
+        workspace.finishBoot();
       }
-      storageReady = true;
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
-      if (!linked && !restored && !tourSeen()) startTour();
+      if (!wasReady && !linked && !restored && !tourSeen()) startTour();
       else if (unread.length > 0) novedadesOpen = true;
     });
     const changed = () => openLink(true);
@@ -654,30 +573,20 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   let pumpTab = $state<"truck" | "discharges" | "tank" | "curve">("discharges");
   let libraryOpen = $state(false);
   let fileInput: HTMLInputElement | undefined;
-  let storageReady = $state(false);
-  let saveStatus = $state("Recuperando la última tendida…");
-  let lastSavedAt = 0;
-  let autoSaveEnabled = true;
-  $effect(() => {
-    if (!storageReady) return;
-    const current = activeDocument;
-    const timer = setTimeout(() => persist(current), Math.max(100, 1000 - (Date.now() - lastSavedAt)));
-    return () => clearTimeout(timer);
-  });
-  function persist(current = activeDocument) {
-    if (!storageReady || !autoSaveEnabled) return;
-    try { saveWorking(current); lastSavedAt = Date.now(); saveStatus = "Última tendida guardada automáticamente en este navegador"; }
-    catch { saveStatus = "No se pudo guardar automáticamente. Exporta un archivo para conservar tu trabajo."; }
-  }
+  const storageReady = $derived(workspace.ready);
+  const SAVE_STATUS: Record<SaveState, string> = {
+    restoring: "Recuperando la última tendida…",
+    saved: "Última tendida guardada automáticamente en este navegador",
+    pending: "Guardando la última tendida…",
+    "restore-failed": "No se pudo recuperar la última tendida. No se sobrescribirá: guarda una copia en Mis líneas o exporta tu trabajo.",
+    "save-failed": "No se pudo guardar automáticamente. Exporta un archivo para conservar tu trabajo.",
+  };
+  const saveStatus = $derived(SAVE_STATUS[workspace.saveState]);
+  function persist() { workspace.persist(); }
   beforeNavigate(({ to }) => {
-    if ((to?.route.id !== "/acerca-de" && to?.route.id !== "/piscina" && to?.route.id !== "/hidrante") || !storageReady) return;
+    if (!workspace.ready || !to || to.route.id === "/") return;
     pauseClock();
     persist();
-    workspaceReturn = {
-      document: activeDocument, base, presetId, past, future, practiceEpoch, revealedPracticeKey,
-      dischargeBaseline: $state.snapshot(dischargeBaseline),
-      autoSaveEnabled,
-    };
   });
   async function importFile(file?: File) {
     if (!file) return;
@@ -689,29 +598,28 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     if (fileInput) fileInput.value = "";
   }
 
-  let clockRunning = $state(false);
-  let lastTick = 0;
+  const clockRunning = $derived(workspace.run.running);
   const totalFlow = $derived(pumpResult.pump?.status === "empty" ? 0 :
     (pumpResult.pump?.pressurePsi === null || (network ? !network.balanced : pumpResult.issues.length > 0)) ? null : pumpResult.flowGpm);
-  const endurance = $derived(scenario.source.tank ? tankMinutes(scenario.source.tank, totalFlow) : null);
+  const endurance = $derived(liveTank ? tankMinutes(liveTank, totalFlow) : null);
+  /** An external supply stops the run; an internal tank drains at the solved flow. */
+  function clockFlow(): number | null {
+    return scenario.source.hydrant || scenario.source.pool || !scenario.source.tank ? null : totalFlow;
+  }
   function advanceClock() {
     if (!clockRunning) return;
-    const now = performance.now();
-    const tank = scenario.source.tank;
-    if (scenario.source.hydrant || scenario.source.pool || !tank || totalFlow === null) { clockRunning = false; return; }
-    const next = drainTank(tank, totalFlow, (now - lastTick) / 1000);
-    lastTick = now;
-    activeDocument = { ...activeDocument, scenario: { ...scenario, source: { ...scenario.source, tank: next } } };
-    if (next.remainingGal === 0) clockRunning = false;
+    workspace.tick(clockFlow(), performance.now());
   }
-  function pauseClock() { advanceClock(); clockRunning = false; }
+  function pauseClock() { workspace.pause(clockFlow(), performance.now()); }
   function toggleClock() {
-    if (clockRunning) return pauseClock();
-    if (scenario.source.hydrant || scenario.source.pool || !scenario.source.tank?.remainingGal || totalFlow === null || totalFlow <= 0) return;
-    rememberEdit(); future = [];
-    lastTick = performance.now(); clockRunning = true;
+    if (clockRunning) pauseClock();
+    else workspace.resume(totalFlow, performance.now());
   }
-  function changeTank(next: Scenario) { pauseClock(); apply(next); }
+  function changeTank(next: Scenario) {
+    pauseClock();
+    apply(next);
+    workspace.resetRun();
+  }
   $effect(() => {
     const timer = setInterval(advanceClock, 500);
     const hidden = () => { if (document.hidden) { pauseClock(); persist(); } };
@@ -720,7 +628,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     addEventListener("pagehide", leaving);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", hidden); removeEventListener("pagehide", leaving); };
   });
-  const lesson = $derived(presetId ? LESSONS[presetId] : undefined);
+  const lesson = $derived(presetId ? lessons(u)[presetId] : undefined);
 
 </script>
 
@@ -756,10 +664,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     {#if pumpTab === "truck"}
       <TruckPanel {scenario} onchange={next => { pauseClock(); applyTree(next); }} />
     {:else if pumpTab === "discharges"}
-      <DischargesPanel {scenario} {network} onchange={applyTree} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = branch.pathView(scenario, path).scenario.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
+      <DischargesPanel {scenario} {network} onchange={applyTree} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = lineTo(scenario, path).line.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
     {:else if pumpTab === "tank"}
       <SupplyPanel {scenario} operation={pumpResult.pump} onchange={next => { pauseClock(); applyTree(next); }} />
-      {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} flowGpm={totalFlow} running={clockRunning} onchange={changeTank} onToggle={toggleClock} />{/if}
+      {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} tank={liveTank} flowGpm={totalFlow} running={clockRunning} onchange={changeTank} onToggle={toggleClock} />{/if}
     {:else}
       <PumpCurvePanel {scenario} operation={pumpResult.pump} onchange={applyTree} />
     {/if}
@@ -767,17 +675,20 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   {#if lineScenario.sections.length && (selection?.kind !== "pump" || pumpTab === "discharges")}
   <Inspector
     scenario={lineScenario}
+    {view}
     {selection}
     floorM={edit.floorOf(scenario)}
     onClose={deselect}
-    onchange={(s) => applyLine(s, `inspector:${JSON.stringify(selection)}`)}
+    onchange={(line) => applyLine(line, `inspector:${JSON.stringify(selection)}`)}
     onSelect={select}
     requiredPsi={result.requiredPumpPressurePsi}
     diameterReferenceGpm={diameterPractice && practiceRevealed ? practiceReadings?.reference.requiredFlowGpm : undefined}
+    diameterSmall={diameterSmall}
     {result}
+    {readings}
     branched={!!network}
     onAction={runAction}
-    tree={network ? scenario : undefined}
+    tree={scenario}
     {outlets}
     onTree={applyTree}
     onLine={selectLine}
@@ -789,11 +700,11 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   {#if pumpResult.pump?.pressurePsi === null && network}
     <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
   {:else if pumpResult.pump?.pressurePsi === null}
-    <p class="card" role="status">{pumpLimitMessage(pumpResult.pump)}</p>
+    <p class="card" role="status">{pumpLimitMessage(pumpResult.pump, u)}</p>
   {:else if !lineScenario.sections.length && network}
     <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
   {:else}
-  {#if !network && comparisonResult?.pump?.pressurePsi === null}<p class="card">{refName} · {pumpLimitMessage(comparisonResult.pump)}</p>{/if}
+  {#if !network && comparisonResult?.pump?.pressurePsi === null}<p class="card">{refName} · {pumpLimitMessage(comparisonResult.pump, u)}</p>{/if}
   <div bind:this={budgetEl} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} lines={budgetLines} onPickLine={selectLine} /></div>
   {#if network}<PowerSplit split={power} flowGpm={network.totalFlowGpm} pumpPsi={pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi} lines={budgetLines} reference={referencePower} referenceLabel={refName} />{/if}
   <details class="card">
@@ -807,7 +718,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
         {#if !network && lineScenario.nozzle.design !== "open-end"}<tr><td>Presión requerida</td><td>{u.p(result.requiredPumpPressurePsi)} {u.pressure}</td>{#if reference}<td>{u.p(reference.requiredPumpPressurePsi)} {u.pressure}</td>{/if}</tr>{/if}
       </tbody>
     </table>
-    <Breakdown terms={result.terms} methodId={scenario.methodId} scenario={lineScenario} />
+    <Breakdown terms={result.terms} methodId={scenario.methodId} scenario={lineScenario} junctions={view.junctions} />
   </details>
   {#if network}<TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />{/if}
   <Sources methodId={scenario.methodId} />
@@ -823,11 +734,11 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
       {#each [...(scenario.source.hydrant ? [["Hidrante", op?.hydrantPsi]] : [["Piscina", 0]]), ["Admisión", op?.intakePsi], ["Aporte bomba", op?.addedPsi], ["Descarga", op?.pressurePsi]] as [label, value]}
         <span>{label}<b>{u.p(value as number | null | undefined)} <small>{u.pressure}</small></b></span>
       {/each}
-      {#if op?.poolLimit}<em>{poolRangeMessage()}</em>{:else if op?.hydrantLimit}<em>{hydrantLimitMessage(op.hydrantLimit)}</em>
+      {#if op?.poolLimit}<em>{poolRangeMessage(u)}</em>{:else if op?.hydrantLimit}<em>{hydrantLimitMessage(op.hydrantLimit, u)}</em>
       {:else if op?.status === "stopped"}<em>Bomba detenida · descarga aislada</em>{/if}
     </button>
-  {:else if scenario.source.tank && !scenario.source.hydrant && mode !== "full"}
-    <div class="tank-strip"><button type="button" onclick={() => { pumpTab = "tank"; select({ kind: "pump" }); }}>Tanque · {scenario.source.tank.remainingGal.toFixed(0)} gal · {scenario.source.tank.remainingGal === 0 ? "vacío" : totalFlow === null ? "autonomía —" : totalFlow === 0 ? "sin consumo" : enduranceLabel(endurance!)}</button>
+  {:else if liveTank && !scenario.source.hydrant && mode !== "full"}
+    <div class="tank-strip"><button type="button" onclick={() => { pumpTab = "tank"; select({ kind: "pump" }); }}>Tanque · {liveTank.remainingGal.toFixed(0)} gal · {liveTank.remainingGal === 0 ? "vacío" : totalFlow === null ? "autonomía —" : totalFlow === 0 ? "sin consumo" : enduranceLabel(endurance!)}</button>
       {#if clockRunning}<button type="button" onclick={pauseClock}>Pausar</button>{/if}</div>
   {/if}
 {/snippet}
@@ -842,8 +753,8 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
 
 {#snippet historyControls()}
   <div class="history">
-    <button type="button" onclick={undo} disabled={past.length === 0} aria-label="Deshacer" title="Deshacer (Ctrl+Z)">↶<span class="word">Deshacer</span></button>
-    <button type="button" onclick={redo} disabled={future.length === 0} aria-label="Rehacer" title="Rehacer (Ctrl+Shift+Z)">↷<span class="word">Rehacer</span></button>
+    <button type="button" onclick={undo} disabled={!canUndo} aria-label="Deshacer" title="Deshacer (Ctrl+Z)">↶<span class="word">Deshacer</span></button>
+    <button type="button" onclick={redo} disabled={!canRedo} aria-label="Rehacer" title="Rehacer (Ctrl+Shift+Z)">↷<span class="word">Rehacer</span></button>
   </div>
 {/snippet}
 
@@ -881,7 +792,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
           <button type="button" onclick={paste}>Pegar escenario…</button>
           <button type="button" onclick={() => downloadScenario(activeDocument)}>Exportar archivo (.json)</button>
           <button type="button" onclick={() => { closeMenu(scenarioMenu); fileInput?.click(); }}>Importar archivo…</button>
-          <button type="button" disabled={!edited} onclick={resetPreset}>Reiniciar este escenario</button>
+          <button type="button" disabled={!canReset} onclick={resetPreset}>Reiniciar este escenario</button>
         </details>
         <p class="save-status">{saveStatus}</p>
       </div>
@@ -925,7 +836,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
     {:else}
     <Canvas
       scenario={lineScenario}
+      {view}
+      tree={scenario}
       {result}
+      {readings}
       {selection}
       {phone}
       {landscape}
@@ -947,12 +861,15 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
       onLength={(i, m) => applyLine(edit.setSectionLength(lineScenario, i, m), `length:${i}`)}
       onToggleFitting={(j, kind) => applyLine(edit.toggleFitting(lineScenario, j, kind))}
       onToggleNozzle={() => applyLine(edit.setNozzleOpen(lineScenario, !lineScenario.nozzle.open))}
-      onEdit={(next, key) => applyLine(next, key)}
+      onNozzleOpen={(open) => applyLine(edit.setNozzleOpen(lineScenario, open))}
+      onNozzleSetting={(flowGpm) => applyLine(edit.setNozzleSetting(lineScenario, flowGpm))}
+      onNozzlePattern={(pattern) => applyLine(edit.setNozzlePattern(lineScenario, pattern))}
+      onNozzleAim={(aimDeg) => applyLine(edit.setNozzleAim(lineScenario, aimDeg), "nozzle:aim")}
       onAction={runAction}
       {fitSignal}
       {others}
-      editedPath={view?.path ?? []}
-      editedName={view ? lineName.split(" › ").at(-1) : ""}
+      editedPath={view.path}
+      editedName={lineName.split(" › ").at(-1)}
       linePaths={network ? branch.leafPaths(scenario) : []}
       outletFlows={Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm]))}
       onGate={(path) => applyTree(branch.toggleGate(scenario, path))}
@@ -1004,7 +921,7 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
 
 {#if storageReady}
   {#key practiceEpoch}
-  <FireFlowPractice open={practiceOpen} doc={activeDocument} readings={practiceReadings} revealed={practiceRevealed} onReveal={revealPractice} resetKey={practiceEpoch} onClose={() => practiceOpen = false} onAdd={addExercise} onCompareHoses={diameterPractice ? inspectPracticeHose : undefined} onchange={changeExercise} />
+  <FireFlowPractice open={practiceOpen} doc={activeDocument} readings={practiceReadings} revealed={practiceRevealed} guesses={workspace.guesses} onReveal={revealPractice} onClose={() => practiceOpen = false} onAdd={addExercise} onCompareHoses={diameterPractice ? inspectPracticeHose : undefined} onchange={changeExercise} />
 {/key}
 {/if}
 
@@ -1016,10 +933,10 @@ import { pathResult, solveScenario, solveScenarioTree, type TreeSegmentResult } 
   {scenario}
   onScenario={(next, key) => apply(next, key)}
   compareId={comparing}
-  onCompare={chooseCompare}
+  onCompare={setCompare}
   {showGauges}
   {trueScale}
-  onView={setView}
+  onView={setViewPreference}
 />
 
 {#if phone && !landscape}

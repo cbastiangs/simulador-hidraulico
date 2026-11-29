@@ -68,9 +68,9 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
     return node.branches.length ? node.branches.flatMap(leafStates) : [node.result.state];
   }
   function stateText(compact: boolean) {
-    if (operation?.pressurePsi === null) return pumpLimitMessage(operation, compact);
+    if (operation?.pressurePsi === null) return pumpLimitMessage(operation, u, compact);
     if (operation?.status === "stopped") return `${u.p(actualPsi, 0)} ${u.pressure} · Bomba detenida`;
-    if (issue) return balanceMessage(issue, compact);
+    if (issue) return balanceMessage(issue, u, compact);
     if (result.flowGpm === 0) {
       const pressure = operation ? `${u.p(actualPsi, 0)} ${u.pressure} · ` : "";
       if (network) {

@@ -17,6 +17,15 @@ export function solveScenarioTree(scenario: Scenario, methodId: MethodId = scena
   return solveNetwork(compile(scenario, methodId));
 }
 
+/** The whole lay with the run's tank level instead of the document's starting level. */
+export function solveScenarioTreeWithTank(
+  scenario: Scenario,
+  tankRemainingGal: number | null,
+  methodId: MethodId = scenario.methodId,
+): ScenarioTreeResult {
+  return solveNetwork(compile(scenario, methodId), tankRemainingGal);
+}
+
 /**
  * The lay's reading at the source: the whole flow and the pump. For a single
  * line it is the line's own reading. A line with a missing adapter isn't

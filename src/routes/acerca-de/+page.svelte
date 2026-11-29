@@ -4,6 +4,7 @@
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
   import { NOZZLE_REACH } from "$hydraulics/reach.ts";
   import { SOURCES as PRACTICE_SOURCES } from "../../extinguishment/references.ts";
+  import { labelOfSpec } from "$lib/format/nozzles.ts";
   import { METHOD_LABELS } from "$lib/methods.ts";
   import { currentVersion, releaseDate, releases } from "$lib/novedades.ts";
   import { version } from "../../../package.json";
@@ -21,9 +22,10 @@
   const equipmentSources = [...new Set(NOZZLE_SPECS.flatMap(spec => spec.manufacturerSource ? [spec.manufacturerSource] : []))];
   const nfa = PRACTICE_SOURCES.nfaInitialCompanyOperations;
   const reachModels = NOZZLE_SPECS.filter(spec => Object.hasOwn(NOZZLE_REACH, spec.id));
-  const reachLabel = (specId: string, label: string) => specId.startsWith("smooth-bore")
-    ? label.split(" @ ")[0]
-    : label.split(" · ")[0];
+  const reachLabel = (specId: string) => {
+    const label = labelOfSpec(specId) ?? specId;
+    return specId.startsWith("smooth-bore") ? label.split(" @ ")[0] : label.split(" · ")[0];
+  };
   const decimal = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 3 });
 </script>
 
@@ -73,7 +75,7 @@
         <ul class="ranges">
           {#each reachModels as model (model.id)}
             {@const range = NOZZLE_REACH[model.id]}
-            <li><strong>{reachLabel(model.id, model.label)}</strong><span>{range.psi[0]}–{range.psi[1]} psi · caudales medidos: {range.gpm[0]}–{range.gpm[1]} US gpm · {range.testAngleDeg != null ? `ensayo a ${range.testAngleDeg}°` : "ángulo sin indicar"}</span></li>
+            <li><strong>{reachLabel(model.id)}</strong><span>{range.psi[0]}–{range.psi[1]} psi · caudales medidos: {range.gpm[0]}–{range.gpm[1]} US gpm · {range.testAngleDeg != null ? `ensayo a ${range.testAngleDeg}°` : "ángulo sin indicar"}</span></li>
           {/each}
         </ul>
         <p>El arco es ilustrativo. El ajuste de la tabla corresponde al chorro directo, al ángulo de ensayo y al intervalo de presión publicado. En neblina, con pitones sin tabla o fuera del rango publicado, la medida «Dibujo ilustrativo» indica la distancia horizontal dibujada desde la boca del pitón. Si solo cambia la inclinación respecto del ensayo documentado, la proyección usa la geometría del dibujo. En esa geometría, 30° y 60° dan la misma distancia horizontal. La tabla de un solo ángulo no permite validar ese resultado. A baja presión, el dibujo se limita a la distancia que podría recorrer el agua en el vacío al volver a la altura del pitón.</p>

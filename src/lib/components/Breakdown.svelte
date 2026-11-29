@@ -1,13 +1,14 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { jointName, jointNameIn } from "$lib/names.ts";
-  import type { Scenario } from "$hydraulics/scenario.ts";
+  import type { LineData } from "$hydraulics/scenario.ts";
+  import type { Junction } from "../../model/line.ts";
   import { LAWS, type Term } from "$hydraulics/laws.ts";
   import { METHODS, type MethodId, type SourceId } from "$hydraulics/references.ts";
 
   // Each applied law, with the engine's own inputs substituted (MODEL.md §7).
   // Nothing here computes hydraulics: every number comes from a Term.
-  let { terms, methodId, scenario }: { terms: Term[]; methodId: MethodId; scenario: Scenario } = $props();
+  let { terms, methodId, scenario, junctions = [] }: { terms: Term[]; methodId: MethodId; scenario: LineData; junctions?: readonly Junction[] } = $props();
 
   const SOURCE_LABELS: Record<SourceId, string> = {
     cgbvpManual2019: "Manual de Hidráulica CGBVP 2019",
@@ -61,7 +62,7 @@
           EP = k × h = {f(k, 3)} psi/m × {f(h)} m = <strong>{f(term.valuePsi)} psi</strong>
         </span>
       {:else if term.lawId === "appliance.fixed" || term.lawId === "appliance.step"}
-        <span class="name">{term.kind === "wye" ? "Bifurco · caudal total de entrada" : term.kind === "adapter" && term.joint > 0 && term.joint < scenario.sections.length ? jointName(scenario, term.joint) : `${term.kind === "valve" ? "Válvula en línea" : "Adaptador"}, ${jointNameIn(scenario, term.joint)}`}</span>
+        <span class="name">{term.kind === "wye" ? "Bifurco · caudal total de entrada" : term.kind === "adapter" && term.joint > 0 && term.joint < scenario.sections.length ? jointName(scenario, term.joint, junctions) : `${term.kind === "valve" ? "Válvula en línea" : "Adaptador"}, ${jointNameIn(scenario, term.joint, junctions)}`}</span>
         {#if term.lawId === "appliance.step"}
           {@const { aboveGpm: qs, stepPsi: dp, flowGpm: q } = term.inputs}
           <span class="formula">

@@ -64,9 +64,9 @@ export function unavailablePumpResult(result: SeriesResult): SeriesResult {
  * included. An empty tank delivers nothing; a pump finds its operating point
  * over the fixed-pressure solve below; otherwise the source is a set pressure.
  */
-export function solveNetwork(network: Network): ScenarioTreeResult {
+export function solveNetwork(network: Network, tankRemainingGal: number | null = network.source.tank?.remainingGal ?? null): ScenarioTreeResult {
   const { source } = network;
-  if (!source.hydrant && !source.pool && source.tank?.remainingGal === 0) {
+  if (!source.hydrant && !source.pool && source.tank && tankRemainingGal === 0) {
     const r = solveFixed(network, 0);
     const empty = (n: TreeSegmentResult): TreeSegmentResult => ({ ...n, flowGpm: 0,
       result: emptySupplyResult(n.result), inletPressurePsi: null, outletPressurePsi: null,

@@ -4,32 +4,33 @@
   import { tankMinutes, type Tank } from "$hydraulics/tank.ts";
   import { enduranceLabel } from "$lib/readings.ts";
   import NumberField from "./NumberField.svelte";
-  let { scenario, flowGpm, running, onchange, onToggle }: {
-    scenario: Scenario; flowGpm: number | null; running: boolean;
+  let { scenario, tank, flowGpm, running, onchange, onToggle }: {
+    scenario: Scenario; tank: Tank | undefined; flowGpm: number | null; running: boolean;
     onchange: (s: Scenario) => void; onToggle: () => void;
   } = $props();
   let capacity = $state<number | undefined>();
-  const tank = $derived(scenario.source.tank);
-  const minutes = $derived(tank ? tankMinutes(tank, flowGpm) : null);
+  const design = $derived(scenario.source.tank);
+  const current = $derived(tank ?? design);
+  const minutes = $derived(current ? tankMinutes(current, flowGpm) : null);
   const setTank = (value: Tank | undefined) => onchange({ ...scenario, source: { ...scenario.source, tank: value } });
 </script>
 <section class="tank" aria-label="Abastecimiento">
   <h3>Abastecimiento</h3>
-  {#if !tank}
+  {#if !design}
     <p>Esta tendida usa un volumen de agua ilimitado. Indica la capacidad del tanque para simular su vaciado.</p>
     <form onsubmit={e => { e.preventDefault(); if (capacity && capacity > 0) setTank({ capacityGal: capacity, remainingGal: capacity }); }}>
       <label>Capacidad del tanque · US gal<input aria-label="Capacidad del tanque" type="number" min="1" step="any" required bind:value={capacity} /></label>
       <button type="submit">Usar tanque</button>
     </form>
-  {:else}
-    <div class="remaining"><strong>{tank.remainingGal.toLocaleString("es-PE", { maximumFractionDigits: 1 })}</strong> / {tank.capacityGal.toLocaleString("es-PE")} US gal</div>
-    <progress max={tank.capacityGal} value={tank.remainingGal} aria-label="Agua restante"></progress>
-    <p class:empty={tank.remainingGal === 0} role="status">{tank.remainingGal === 0 ? "Tanque vacío · sin entrega; presión aguas abajo desconocida" : flowGpm === null ? "Autonomía desconocida · no hay caudal resuelto" : flowGpm === 0 ? "Sin consumo · no se vacía" : `${enduranceLabel(minutes!)} al caudal actual de ${u.q(flowGpm, 0)} ${u.flow}`}</p>
-    <div class="row"><button type="button" class="primary" disabled={!running && (tank.remainingGal === 0 || flowGpm === null || flowGpm === 0)} onclick={onToggle}>{running ? "Pausar reloj" : "Iniciar reloj"}</button>
-      <button type="button" onclick={() => setTank({ ...tank, remainingGal: tank.capacityGal })}>Rellenar tanque</button></div>
+  {:else if current}
+    <div class="remaining"><strong>{current.remainingGal.toLocaleString("es-PE", { maximumFractionDigits: 1 })}</strong> / {current.capacityGal.toLocaleString("es-PE")} US gal</div>
+    <progress max={current.capacityGal} value={current.remainingGal} aria-label="Agua restante"></progress>
+    <p class:empty={current.remainingGal === 0} role="status">{current.remainingGal === 0 ? "Tanque vacío · sin entrega; presión aguas abajo desconocida" : flowGpm === null ? "Autonomía desconocida · no hay caudal resuelto" : flowGpm === 0 ? "Sin consumo · no se vacía" : `${enduranceLabel(minutes!)} al caudal actual de ${u.q(flowGpm, 0)} ${u.flow}`}</p>
+    <div class="row"><button type="button" class="primary" disabled={!running && (current.remainingGal === 0 || flowGpm === null || flowGpm === 0)} onclick={onToggle}>{running ? "Pausar reloj" : "Iniciar reloj"}</button>
+      <button type="button" onclick={() => setTank({ ...design, remainingGal: design.capacityGal })}>Rellenar tanque</button></div>
     <details><summary>Datos del tanque</summary>
-      <NumberField label="Capacidad · dato del escenario" value={tank.capacityGal} unit="gal" step={100} digits={0} onchange={v => { if (v > 0) setTank({ capacityGal: v, remainingGal: Math.min(v, tank.remainingGal) }); }} />
-      <NumberField label="Agua restante" value={tank.remainingGal} unit="gal" step={100} digits={1} onchange={v => setTank({ ...tank, remainingGal: Math.max(0, Math.min(tank.capacityGal, v)) })} />
+      <NumberField label="Capacidad · dato del escenario" value={design.capacityGal} unit="gal" step={100} digits={0} onchange={v => { if (v > 0) setTank({ capacityGal: v, remainingGal: Math.min(v, design.remainingGal) }); }} />
+      <NumberField label="Agua inicial · dato del escenario" value={design.remainingGal} unit="gal" step={100} digits={1} onchange={v => setTank({ ...design, remainingGal: Math.max(0, Math.min(design.capacityGal, v)) })} />
       <button type="button" onclick={() => setTank(undefined)}>Volver a volumen ilimitado</button>
     </details>
     <p>Reloj didáctico: descuenta el caudal total resuelto. Se pausa al salir de la pestaña. No modela la tubería tanque–bomba ni cavitación.</p>

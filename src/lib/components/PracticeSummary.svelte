@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { exerciseReadings } from '$lib/fire-flow.ts';
   import type { ExerciseLessonId } from '$lib/document.ts';
-  import { EXERCISE_LESSONS } from '$lib/exercise-lessons.ts';
+  import { exerciseLessons } from '$lib/exercise-lessons.ts';
   import { u } from '$lib/display-units.svelte.ts';
   let { readings, revealed, lessonId, compact = false, onOpen }: {
     readings: NonNullable<ReturnType<typeof exerciseReadings>>; revealed: boolean;
     lessonId?: ExerciseLessonId; compact?: boolean; onOpen: () => void;
   } = $props();
-  const lesson = $derived(lessonId ? EXERCISE_LESSONS[lessonId] : null);
+  const lesson = $derived(lessonId ? exerciseLessons(u)[lessonId] : null);
 </script>
 
 <section aria-label="Resumen de práctica NFA" class="practice-live" class:compact>

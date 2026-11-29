@@ -1,7 +1,7 @@
 import type { WyeDevice } from "../hydraulics/catalog.ts";
 import {
   branchesOf, couplingOf,
-  type Scenario, type ScenarioBranch, type ScenarioDischarge,
+  type LineData, type Scenario, type ScenarioBranch, type ScenarioDischarge,
 } from "../hydraulics/scenario.ts";
 
 /**
@@ -11,6 +11,21 @@ import {
  * positional hints. Parts are matched by their element ids, so an edit maps
  * back into the tree by what it touched, not by where it sat.
  */
+
+/** The horizontal distance a taut hose of length L covers while rising Δh. */
+export function tautRunM(lengthM: number, riseM: number) {
+  return Math.sqrt(Math.max(0, lengthM * lengthM - riseM * riseM));
+}
+
+/** Each section's horizontal run: its stored run, or taut when it has none. */
+export function runsOf(sections: readonly { lengthM: number; endElevationM: number; runM?: number }[]) {
+  let previous = 0;
+  return sections.map((s) => {
+    const run = s.runM ?? tautRunM(s.lengthM, s.endElevationM - previous);
+    previous = s.endElevationM;
+    return run;
+  });
+}
 
 /** A path is a list of stable branch ids; the empty path is the shared feed. */
 export type BranchPath = string[];
@@ -36,11 +51,11 @@ export type LineView = {
   segments: { path: BranchPath; sectionIds: string[] }[];
   junctions: Junction[];
   /**
-   * The line flattened into a one-line scenario, for the single-line edit
-   * helpers (`edit.ts`) and the drawing until they target ids. A value only:
+   * The line's own values, flattened for the single-line edit helpers
+   * (`commands/edit.ts`) and the drawing until they target ids. A value only:
    * nothing recovers the tree from it; `editLine` takes the tree explicitly.
    */
-  scenario: Scenario;
+  line: LineData;
 };
 
 export function segmentAt(scenario: Scenario, path: readonly string[]): ScenarioSegment | undefined {
@@ -105,26 +120,29 @@ export function lineTo(scenario: Scenario, wanted: readonly string[]): LineView 
       outlets: branchesOf(chain[i]).map((b) => ({ id: b.id, path: [...owner, b.id], name: b.name, open: b.open, active: b.id === path[i], empty: isEmptyOutlet(b) })),
     });
   }
-  const { wye: _, discharges: __, ...base } = scenario;
   const discharge = scenario.discharges?.find(d => d.id === path[0]);
   const leaf = chain.at(-1)!;
+  const sections = chain.flatMap((s) => s.sections);
   return {
     path,
     nozzleId: leaf.nozzle.id!,
     segments: chain.map((s, i) => ({ path: path.slice(0, i), sectionIds: s.sections.map((x) => x.id!) })),
     junctions,
-    scenario: {
-      ...base,
-      source: discharge ? { ...base.source, outletSizeIn: discharge.outletSizeIn, fittings: discharge.fittings } : base.source,
-      sections: chain.flatMap((s) => s.sections),
+    line: {
+      sections,
       nozzle: leaf.nozzle,
+      source: discharge ? { ...scenario.source, outletSizeIn: discharge.outletSizeIn, fittings: discharge.fittings } : scenario.source,
+      name: scenario.name,
+      methodId: scenario.methodId,
+      floorHeightM: scenario.floorHeightM,
+      autoFittings: scenario.autoFittings,
     },
   };
 }
 
 /** The id of the line's hose at `index`, clamped to the last one: how a positional hint becomes an anchor. */
 export const anchorAt = (view: LineView, index: number | undefined): string | undefined =>
-  index === undefined || !view.scenario.sections.length ? undefined : view.scenario.sections[Math.min(Math.max(index, 0), view.scenario.sections.length - 1)].id;
+  index === undefined || !view.line.sections.length ? undefined : view.line.sections[Math.min(Math.max(index, 0), view.line.sections.length - 1)].id;
 
 /**
  * Writes an edit of the line back into the tree. Every hose stays in the
@@ -135,7 +153,8 @@ export const anchorAt = (view: LineView, index: number | undefined): string | un
  * keeping each hose's own rise. Line-wide values (name, source, method,
  * fittings mode, floor height) come from the edited line.
  */
-export function editLine(scenario: Scenario, view: LineView, edited: Scenario, anchor?: string): Scenario {
+export function editLine(scenario: Scenario, view: LineView, edited: LineData, anchor?: string): Scenario {
+  if (edited === view.line) return scenario;
   const owner = new Map<string, number>();
   view.segments.forEach((segment, depth) => segment.sectionIds.forEach((id) => owner.set(id, depth)));
   const last = view.segments.length - 1;

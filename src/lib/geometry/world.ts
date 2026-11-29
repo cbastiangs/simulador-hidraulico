@@ -5,9 +5,12 @@
  * hose is longer than the straight line between its couplings, the slack is
  * drawn as a sag. Zoom is applied by the component, not here.
  *
- * Pure functions: the component draws what these return; lib/edit.ts uses
- * the same run/slack rules to keep edits physically possible.
+ * Pure functions: the component draws what these return; model/commands/edit.ts
+ * uses the same run/slack rules to keep edits physically possible.
  */
+
+import { runsOf } from "../../model/line.ts";
+export { runsOf, tautRunM } from "../../model/line.ts";
 
 /** Pixels per metre at zoom 1, both directions: no exaggeration. */
 export const PX_PER_M = 14;
@@ -21,21 +24,6 @@ const MIN_WIDTH_M = 50;
 export type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 
 type Section = { lengthM: number; endElevationM: number; diameterIn: number; runM?: number };
-
-/** The horizontal distance a taut hose of length L covers while rising Δh. */
-export function tautRunM(lengthM: number, riseM: number) {
-  return Math.sqrt(Math.max(0, lengthM * lengthM - riseM * riseM));
-}
-
-/** Each section's horizontal run: its stored run, or taut when it has none. */
-export function runsOf(sections: readonly Section[]) {
-  let previous = 0;
-  return sections.map((s) => {
-    const run = s.runM ?? tautRunM(s.lengthM, s.endElevationM - previous);
-    previous = s.endElevationM;
-    return run;
-  });
-}
 
 /** The starting world: 80 m wide, one floor below ground to three above. */
 export function initialBounds(floorM: number): Bounds {

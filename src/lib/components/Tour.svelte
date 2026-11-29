@@ -1,10 +1,10 @@
 <script module lang="ts">
-  const SEEN = "tour.seen";
+  import { readText, writeText } from "../../state/storage.ts";
 
   /** Whether this browser has seen (or skipped) the welcome tour; unreadable storage counts as not seen. */
   export function tourSeen() {
     try {
-      return localStorage.getItem(SEEN) === "1";
+      return readText("tourSeen") === "1";
     } catch {
       return false;
     }
@@ -243,7 +243,7 @@
     at = -1;
     pointed = null;
     try {
-      localStorage.setItem(SEEN, "1");
+      writeText("tourSeen", "1");
     } catch {}
     onEnd();
   }

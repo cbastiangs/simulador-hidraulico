@@ -1,27 +1,36 @@
 <script lang="ts">
-  import type { Scenario } from "$hydraulics/scenario.ts";
-  import { actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import type { LineData, Scenario } from "$hydraulics/scenario.ts";
+  import { actionReasonText, actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import { u } from "$lib/display-units.svelte.ts";
+  import type { LineView } from "../../model/line.ts";
 
-  // A target's actions as a row of buttons (lib/actions.ts): "quick" for the
+  // A target's actions as a row of buttons (model/commands/actions.ts): "quick" for the
   // floating toolbar, "panel" for the selection panel and the Línea section.
   // A blocked action stays visible, disabled, with its reason beside it.
   let {
     target,
     scenario,
+    view,
+    tree,
     requiredPsi,
     place,
     onAction,
   }: {
     target: Target;
-    scenario: Scenario;
+    scenario: LineData;
+    view: LineView;
+    tree: Scenario;
     requiredPsi: number | null;
     place: "quick" | "panel";
     onAction: (action: Action, target: Target) => void;
   } = $props();
 
-  const ctx = $derived({ scenario, target, requiredPsi });
-  const items = $derived(actionsFor(target, place).map((a) => ({ a, label: labelOf(a, ctx, place), why: a.blocked?.(ctx) ?? null })));
-  const reasons = $derived(items.filter((i) => i.why).map((i) => `${labelOf(i.a, ctx)}: ${i.why}`));
+  const ctx = $derived({ scenario, tree, view, target, requiredPsi });
+  const items = $derived(actionsFor(target, place).map((a) => {
+    const blocked = a.blocked?.(ctx) ?? null;
+    return { a, label: labelOf(a, ctx, u, place), why: blocked === null ? null : actionReasonText(blocked, u) };
+  }));
+  const reasons = $derived(items.filter((i) => i.why).map((i) => `${labelOf(i.a, ctx, u)}: ${i.why}`));
 </script>
 
 {#if items.length > 0}

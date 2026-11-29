@@ -7,6 +7,7 @@ import { solveScenario } from "../src/hydraulics/solve.ts";
 import * as branch from "../src/lib/branch-edit.ts";
 import { parseDocument } from "../src/lib/document.ts";
 import * as edit from "../src/lib/edit.ts";
+import { anchorAt, editLine, lineTo } from "../src/model/line.ts";
 
 function branchedScenarios() {
   const out = [];
@@ -29,40 +30,42 @@ function roundTrip(next, label) {
   return parsed;
 }
 
-test("applyPathEdit keeps every branched preset solvable when a hose is added or removed", () => {
+test("editLine keeps every branched preset solvable when a hose is added or removed", () => {
   let edits = 0;
   for (const { file, scenario } of branchedScenarios()) {
     for (const path of branch.leafPaths(scenario)) {
-      const view = branch.pathView(scenario, path);
+      const view = lineTo(scenario, path);
       let start = 0;
-      for (let segment = 0; segment < view.counts.length; segment++) {
-        const count = view.counts[segment];
+      for (let segment = 0; segment < view.segments.length; segment++) {
+        const count = view.segments[segment].sectionIds.length;
         const label = `${file} ${path.join("/") || "root"} segment ${segment}`;
 
         if (count > 0) {
-          const inserted = edit.insertSection(view.scenario, start);
-          const next = branch.applyPathEdit(scenario, view, inserted, start);
+          const inserted = edit.insertSection(view.line, start);
+          const next = editLine(scenario, view, inserted, anchorAt(view, start));
           roundTrip(next, `${label}: insert`);
-          const after = branch.pathView(next, path);
-          assert.equal(after.counts[segment], count + 1, `${label}: insert count`);
+          const after = lineTo(next, path);
+          assert.equal(after.segments[segment].sectionIds.length, count + 1, `${label}: insert count`);
           edits++;
         }
 
         if (count === 1) {
-          const grown = branch.applyPathEdit(scenario, view, edit.insertSection(view.scenario, start), start);
-          const grownView = branch.pathView(grown, path);
-          const removed = edit.removeSection(grownView.scenario, start);
-          const next = branch.applyPathEdit(grown, grownView, removed, start);
+          const grown = editLine(scenario, view, edit.insertSection(view.line, start), anchorAt(view, start));
+          const grownView = lineTo(grown, path);
+          const removed = edit.removeSection(grownView.line, start);
+          const next = editLine(grown, grownView, removed, anchorAt(grownView, start));
           roundTrip(next, `${label}: remove`);
-          assert.equal(branch.pathView(next, path).counts[segment], 1, `${label}: remove count`);
+          const after = lineTo(next, path);
+          assert.equal(after.segments[segment].sectionIds.length, 1, `${label}: remove count`);
+          assert.deepEqual(after.segments[segment].sectionIds, view.segments[segment].sectionIds, `${label}: remove restores the segment`);
           edits++;
         } else if (count > 1) {
           const at = start + count - 1;
-          const removed = edit.removeSection(view.scenario, at);
-          const next = branch.applyPathEdit(scenario, view, removed, at);
+          const removed = edit.removeSection(view.line, at);
+          const next = editLine(scenario, view, removed, anchorAt(view, at));
           roundTrip(next, `${label}: remove`);
-          const after = branch.pathView(next, path);
-          assert.equal(after.counts[segment], count - 1, `${label}: remove count`);
+          const after = lineTo(next, path);
+          assert.equal(after.segments[segment].sectionIds.length, count - 1, `${label}: remove count`);
           edits++;
         }
 
@@ -73,24 +76,33 @@ test("applyPathEdit keeps every branched preset solvable when a hose is added or
   assert.ok(edits > 0);
 });
 
-test("applyPathEdit keeps every wye on the drawn path solvable when its coupling moves", () => {
+test("editLine keeps every wye on the drawn path solvable when its coupling moves", () => {
   let moves = 0;
   for (const { file, scenario } of branchedScenarios()) {
     for (const path of branch.leafPaths(scenario)) {
-      const view = branch.pathView(scenario, path);
+      const view = lineTo(scenario, path);
       for (const junction of view.junctions) {
         if (junction.pump) continue;
         const sectionIndex = junction.joint - 1;
-        const section = view.scenario.sections[sectionIndex];
+        const section = view.line.sections[sectionIndex];
         if (!section) continue;
-        const edited = edit.moveCoupling(view.scenario, sectionIndex, {
+        const edited = edit.moveCoupling(view.line, sectionIndex, {
           runM: section.runM ?? 1,
           elevationM: section.endElevationM + 0.5,
         });
-        const next = branch.applyPathEdit(scenario, view, edited);
+        const next = editLine(scenario, view, edited);
         roundTrip(next, `${file} ${path.join("/")} wye at ${junction.joint}`);
-        const after = branch.pathView(next, path);
-        assert.deepEqual(after.counts, view.counts, `${file}: wye move counts`);
+        const after = lineTo(next, path);
+        assert.deepEqual(
+          after.segments.map((segment) => segment.sectionIds.length),
+          view.segments.map((segment) => segment.sectionIds.length),
+          `${file}: wye move counts`,
+        );
+        assert.deepEqual(
+          after.segments.map((segment) => segment.sectionIds),
+          view.segments.map((segment) => segment.sectionIds),
+          `${file}: wye move ids`,
+        );
         moves++;
       }
     }

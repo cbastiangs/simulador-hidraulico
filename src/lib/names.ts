@@ -1,6 +1,6 @@
 import type { HOSE_SIZES } from "$hydraulics/references.ts";
-import { joints, type Scenario } from "$hydraulics/scenario.ts";
-import { junctionAt } from "$lib/branch-edit.ts";
+import { joints, type LineData } from "$hydraulics/scenario.ts";
+import type { Junction } from "../model/line.ts";
 
 /** 2.5 → 2½″ */
 export const sizeLabel = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
@@ -18,11 +18,11 @@ export const hoseSizeName = (h: (typeof HOSE_SIZES)[number], long = false) =>
  * nothing): "Reducción 2½″ → 1½″", "Ampliación 1½″ → 2½″", "Válvula 2½″",
  * or a plain "Acople 2½″". The ends keep their place names.
  */
-export function jointName(scenario: Scenario, index: number): string {
+export function jointName(scenario: LineData, index: number, junctions: readonly Junction[] = []): string {
   const j = joints(scenario)[index];
   if (!j) return `Acople ${index}`;
   if (index === 0) return "Salida de la bomba";
-  const wye = junctionAt(scenario, index);
+  const wye = junctions.find((j) => j.joint === index);
   if (wye?.pump) return "Descargas de la bomba";
   if (wye) return `${wye.device === "trifurca" ? "Trifurco" : "Bifurco"} · ${wye.outlets.length} salidas`;
   if (index === scenario.sections.length) return "Entrada del pitón";
@@ -35,8 +35,8 @@ export function jointName(scenario: Scenario, index: number): string {
 }
 
 /** The same name inside a sentence: "la reducción 2½″ → 1½″", "el acople 2½″". */
-export function jointNameIn(scenario: Scenario, index: number): string {
-  const name = jointName(scenario, index);
+export function jointNameIn(scenario: LineData, index: number, junctions: readonly Junction[] = []): string {
+  const name = jointName(scenario, index, junctions);
   const article = /^(Reducción|Ampliación|Válvula|Salida|Entrada)/.test(name) ? "la" : "el";
   return `${article} ${name[0].toLowerCase()}${name.slice(1)}`;
 }

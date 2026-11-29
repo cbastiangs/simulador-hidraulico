@@ -21,8 +21,6 @@ export type Provenance = {
 
 export type NozzleSpec = {
   id: string;
-  /** Spanish: shown in the app as is. */
-  label: string;
   /** Verified manufacturer rating; absent for generic equipment. */
   manufacturerSource?: SourceId;
   /** Combination (fog), smooth bore, or none at all (MODEL.md §3.4b, §3.4d). */
@@ -80,20 +78,19 @@ const OPEN_END: Provenance = {
 };
 
 /** Handline tips, inches, at 50 psi: generic common sizes; inlet 1½″ for the two small ones, 2½″ above (MODEL.md §3.4). */
-const SMOOTH_BORE_TIPS: readonly { id: string; tipIn: number; name: string; inletIn: number }[] = [
-  { id: "smooth-bore-7-8", tipIn: 7 / 8, name: "7/8″", inletIn: 1.5 },
-  { id: "smooth-bore-15-16", tipIn: 15 / 16, name: "15/16″", inletIn: 1.5 },
-  { id: "smooth-bore-1", tipIn: 1, name: "1″", inletIn: 2.5 },
-  { id: "smooth-bore-1-1-8", tipIn: 9 / 8, name: "1⅛″", inletIn: 2.5 },
+const SMOOTH_BORE_TIPS: readonly { id: string; tipIn: number; inletIn: number }[] = [
+  { id: "smooth-bore-7-8", tipIn: 7 / 8, inletIn: 1.5 },
+  { id: "smooth-bore-15-16", tipIn: 15 / 16, inletIn: 1.5 },
+  { id: "smooth-bore-1", tipIn: 1, inletIn: 2.5 },
+  { id: "smooth-bore-1-1-8", tipIn: 9 / 8, inletIn: 2.5 },
 ];
 
-function smoothBore({ id, tipIn, name, inletIn, manufacturerSource }: {
-  id: string; tipIn: number; name: string; inletIn: number; manufacturerSource?: SourceId;
+function smoothBore({ id, tipIn, inletIn, manufacturerSource }: {
+  id: string; tipIn: number; inletIn: number; manufacturerSource?: SourceId;
 }): NozzleSpec {
   return {
     id,
     manufacturerSource,
-    label: manufacturerSource ? name : `Chorro sólido, boquilla ${name} @ 50 psi`,
     design: "smooth-bore",
     tipIn,
     kind: "fixed-orifice",
@@ -110,12 +107,12 @@ function smoothBore({ id, tipIn, name, inletIn, manufacturerSource }: {
 
 /** Verified subset of data/catalog/nozzles.csv; MODEL §3.5 records scope and assumptions. */
 function manufacturerNozzle(
-  id: string, label: string, source: SourceId, settingsGpm: readonly number[],
+  id: string, source: SourceId, settingsGpm: readonly number[],
   ratedFlowGpm: number, ratedPressurePsi: number, inletIn = 1.5, read = "2026-10-24",
 ): NozzleSpec {
   const published: Provenance = { sources: [source], note: `Manufacturer product specification, read ${read}; MODEL §3.5` };
   return {
-    id, label, manufacturerSource: source, design: "fog",
+    id, manufacturerSource: source, design: "fog",
     kind: settingsGpm.length ? "selectable" : "fixed-orifice",
     settingsGpm, ratedFlowGpm, ratedPressurePsi, inletIn,
     provenance: {
@@ -128,18 +125,17 @@ function manufacturerNozzle(
 }
 
 export const NOZZLE_SPECS: readonly NozzleSpec[] = [
-  manufacturerNozzle("TFT-GF3C2S", "TFT G-Force GF3C2S · 100 psi", "tftGf3c2s", [30, 60, 95, 125, 150], 95, 100),
-  manufacturerNozzle("TFT-GF3D2S", "TFT G-Force GF3D2S · 75 psi", "tftGf3d2s", [30, 60, 95, 125, 150], 95, 75),
-  manufacturerNozzle("AKR-17204001", "Akron Turbojet 1720 · 100 psi", "akron1720", [30, 60, 95, 125], 95, 100),
-  manufacturerNozzle("AKR-48634028", "Akron Assault 48634028 · 175 gpm / 50 psi", "akron48634028", [], 175, 50),
+  manufacturerNozzle("TFT-GF3C2S", "tftGf3c2s", [30, 60, 95, 125, 150], 95, 100),
+  manufacturerNozzle("TFT-GF3D2S", "tftGf3d2s", [30, 60, 95, 125, 150], 95, 75),
+  manufacturerNozzle("AKR-17204001", "akron1720", [30, 60, 95, 125], 95, 100),
+  manufacturerNozzle("AKR-48634028", "akron48634028", [], 175, 50),
   // The station's truck nozzles (inventory 2026-10-19), added as catalog options 2026-11-03 (MODEL §3.5).
-  manufacturerNozzle("AKR-1723P", "Akron Mid-Range Turbojet 1723P · 100 psi", "akron1723p", [95, 125, 150, 200], 95, 100, 1.5, "2026-10-21"),
-  manufacturerNozzle("PRO-368", "Protek 368 · 100 psi", "protek368", [95, 125, 150, 200, 250], 95, 100, 2.5, "2026-10-21"),
-  manufacturerNozzle("MAF-SS402", "MAFCO SS402 · 100 psi", "mafcoSs402", [30, 60, 95, 125, 150], 95, 100, 1.5, "2026-10-21"),
+  manufacturerNozzle("AKR-1723P", "akron1723p", [95, 125, 150, 200], 95, 100, 1.5, "2026-10-21"),
+  manufacturerNozzle("PRO-368", "protek368", [95, 125, 150, 200, 250], 95, 100, 2.5, "2026-10-21"),
+  manufacturerNozzle("MAF-SS402", "mafcoSs402", [30, 60, 95, 125, 150], 95, 100, 1.5, "2026-10-21"),
   {
     id: "combination-selectable",
     design: "fog",
-    label: "Pitón combinado, selector 30/60/95/125 gpm @ 100 psi",
     kind: "selectable",
     settingsGpm: [30, 60, 95, 125],
     ratedFlowGpm: 95,
@@ -154,7 +150,6 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
   {
     id: "fog-100",
     design: "fog",
-    label: "Pitón combinado, caudal único 100 gpm @ 100 psi",
     kind: "fixed-orifice",
     settingsGpm: [],
     ratedFlowGpm: 100,
@@ -165,7 +160,6 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
   {
     id: "fog-150",
     design: "fog",
-    label: "Pitón combinado, caudal único 150 gpm @ 100 psi",
     kind: "fixed-orifice",
     settingsGpm: [],
     ratedFlowGpm: 150,
@@ -176,7 +170,6 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
   {
     id: "fog-250",
     design: "fog",
-    label: "Pitón combinado, caudal único 250 gpm @ 100 psi",
     kind: "fixed-orifice",
     settingsGpm: [],
     ratedFlowGpm: 250,
@@ -184,12 +177,11 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
     inletIn: 2.5,
     provenance: { ratedFlowGpm: GENERIC_FLOW, ratedPressurePsi: FOG_PRESSURE, inletIn: GENERIC_INLET },
   },
-  smoothBore({ id: "AKR-439-15-16", name: "Akron 439 · boquilla 15/16″", manufacturerSource: "akron439", tipIn: 15 / 16, inletIn: 1.5 }),
-  smoothBore({ id: "AKR-2393-1-1-8", name: "Akron 2393 · boquilla 1⅛″", manufacturerSource: "akron2393", tipIn: 9 / 8, inletIn: 2.5 }),
+  smoothBore({ id: "AKR-439-15-16", manufacturerSource: "akron439", tipIn: 15 / 16, inletIn: 1.5 }),
+  smoothBore({ id: "AKR-2393-1-1-8", manufacturerSource: "akron2393", tipIn: 9 / 8, inletIn: 2.5 }),
   ...SMOOTH_BORE_TIPS.map(smoothBore),
   {
     id: "open-end",
-    label: "Sin pitón: el agua sale por el acople de la manguera",
     design: "open-end",
     kind: "fixed-orifice",
     settingsGpm: [],

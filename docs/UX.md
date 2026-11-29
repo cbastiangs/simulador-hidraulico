@@ -1428,6 +1428,10 @@ Abastecimiento accepts an explicit tank capacity, reports remaining gallons
 and minutes at the current solved flow, and offers Start/Pause and Refill.
 An empty tank stops delivery and says pressure is unknown. Pause on hidden
 tabs, undo/redo and scenario changes; reopening never starts the clock.
+The tank settings edit capacity and starting water. The clock changes the
+live gauge for the current session only. Reset, reload and shared links
+start at the scenario's starting level; clock ticks do not save or add undo
+steps. Refilling also sets the scenario's starting level to capacity.
 
 Escenario offers Mis líneas, autosave status and JSON file import/export.
 Named local copies can be opened, renamed, duplicated and deleted; deletion
