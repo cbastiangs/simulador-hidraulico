@@ -5,6 +5,8 @@
 **Reviewed HEAD:** `4366a7c` on `architecture-steps-0-2`
 **Verification recorded at current HEAD:** 140 tests pass, `pnpm typecheck` passes, `pnpm build` passes. This review did not modify application code.
 
+> **Superseded** by `ARCHITECTURE-REVIEW-2026-12-03.md`, which reviews the finished migration (`e272bc5`).
+>
 > **Historical note:** after this review, the typed intent API, parsed-scenario types, facade removal, full tier test and the canvas geometry check landed. See `ARCHITECTURE.md` §7 for the current status; this file records the review as written before those changes.
 
 **Short verdict.** The core architecture is materially better and the hydraulic model remains sound. The migration is a successful first pass, not a finished refactor: stable IDs, compile-before-solve, one production solve path and run/document separation are real; typed intents, complete ID-based commands, strict tier enforcement and canvas parity are not.

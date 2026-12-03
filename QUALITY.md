@@ -1,13 +1,14 @@
 # QUALITY
 
-> Status: 2026-11-30. Engineering quality backlog, not a bug tracker.
+> Status: 2026-12-03. Engineering quality backlog, not a bug tracker.
 > Source: `career/12-hardening-plan.md`.
 
 ## Current baseline
 
-- 148 tests in 23 files pass; `svelte-check` 0 errors/0 warnings.
+- 155 tests in 23 files pass; `svelte-check` 0 errors/0 warnings.
 - CI exists: test, typecheck, build.
-- Public repo; `architecture-steps-0-2` is local-only with 47 dirty files.
+- Public repo; `architecture-steps-0-2` is on `origin`, clean, not yet merged
+  to `master`.
 - No root README. Proprietary “all rights reserved” licence while the repo is
   public — resolve this contradiction.
 - Static offline app; no server/database observability or backup needed beyond
@@ -15,11 +16,9 @@
 
 ## P0 — do first
 
-- [ ] **Commit and push the architecture branch.**
-  - The valuable final work (typed intents, facade removals, solver migration)
-    exists only in the working tree. Commit in logical chunks, push the branch,
-    then open a PR/merge deliberately.
-  - Acceptance: `git status` clean; the branch is on `origin`; CI is green.
+- [x] **Commit and push the architecture branch.** Done 2026-12-03 (`e272bc5`).
+- [ ] **Merge it.** Open a PR to `master`, let CI go green, merge.
+  - Acceptance: CI green on the PR; `master` contains `e272bc5`.
 
 - [ ] **Add the missing root `README.md`.**
   - What it is, who it is for, screenshots, how to run/test, model limits,
@@ -60,4 +59,5 @@
 | Date | Change | Verification | Remaining risk |
 |---|---|---|---|
 | 2026-11-30 | Backlog written | — | Not executed yet |
+| 2026-12-03 | Branch committed and pushed; baseline updated | 155 tests, typecheck, build pass | Branch not merged; README and licence open |
 |  |  |  |  |
