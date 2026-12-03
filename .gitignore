@@ -4,3 +4,13 @@ build/
 
 # nozzle reference raw cache (full scrapes/PDFs; kept local, not committed)
 docs/reference/nozzles/raw/
+
+# Third-party reference media (manufacturer photos and manuals, supplied
+# photographs): kept local as evidence, never published. The READMEs, SOURCES
+# and CSV/JSON readings next to them stay tracked.
+docs/reference/**/*.jpg
+docs/reference/**/*.jpeg
+docs/reference/**/*.png
+docs/reference/**/*.webp
+docs/reference/**/*.gif
+docs/reference/**/*.pdf

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
+  import { asset, resolve } from "$app/paths";
   import { METHODS, SOURCES, type SourceId } from "$hydraulics/references.ts";
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
   import { NOZZLE_REACH } from "$hydraulics/reach.ts";
@@ -113,6 +113,7 @@
       <section id="novedades">
         <h2>Versión y novedades</h2>
         <p>Versión {currentVersion ?? version}</p>
+        <p>El simulador incluye software libre de terceros. <a href={asset("/third-party-licenses.txt")} target="_blank" rel="noopener">Ver sus licencias</a></p>
         {#each releases as release (release.id)}
           <details>
             <summary>{release.id} · {releaseDate(release)}</summary>
