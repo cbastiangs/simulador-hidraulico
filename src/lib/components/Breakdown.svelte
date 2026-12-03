@@ -36,7 +36,7 @@
         : `${SOURCE_LABELS.cgbvpManual2019}, p. 45 (aproximación de entrenamiento)`;
     }
     if (term.lawId === "appliance.step") {
-      return `${SOURCE_LABELS.coloradoPumperChart}, p. 1: «Appliances + 10 psi > 350 gpm» (asignación de entrenamiento; contar acoples como «appliances» es criterio del simulador)`;
+      return `${SOURCE_LABELS.coloradoPumperChart}, p. 1: «Appliances + 10 psi > 350 gpm» (convención de entrenamiento IFSTA para operadores de bomba, no una medición; contar acoples como «appliances» es criterio del simulador)`;
     }
     if (term.lawId !== "elevation") return LAWS[term.lawId].sources.map((id) => SOURCE_LABELS[id]).join(" · ");
     const source = METHODS[methodId].source;

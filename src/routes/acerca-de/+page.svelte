@@ -62,11 +62,11 @@
         <p>El modelo calcula el caudal equilibrando la presión de la bomba con la presión que llega al pitón, la fricción, el desnivel y los accesorios. En Ajustes puedes elegir un método y comparar los resultados con el otro.</p>
         <dl>
           <dt>{METHOD_LABELS.physical}</dt>
-          <dd>Aplica la presión hidrostática de {decimal.format(base.psiPerMeterOfHeight)} psi por metro. Para accesorios aplica la regla de entrenamiento de Colorado: {base.fittingStep?.lossPsi} psi por encima de {base.fittingStep?.aboveGpm} US gpm de caudal local.</dd>
+          <dd>Aplica la presión hidrostática de {decimal.format(base.psiPerMeterOfHeight)} psi por metro. Para reductores, adaptadores y válvulas en línea aplica la regla de entrenamiento de 350 gpm de los cursos de operador de bomba de EE. UU. (IFSTA): 0 psi hasta {base.fittingStep?.aboveGpm} US gpm y {base.fittingStep?.lossPsi} psi por encima, según el caudal que pasa por cada accesorio. La cita es la tabla del operador de bomba de Colorado DFPC (2020), p. 1, que la reproduce como «Appliances + 10 psi > 350 gpm». Es una asignación de entrenamiento, no una medición, y la tabla no nombra estos accesorios: contarlos como «appliances» es criterio del simulador.</dd>
           <dt>{METHOD_LABELS["cgbvp-2019"]}</dt>
           <dd>Usa {decimal.format(cgbvp.psiPerMeterOfHeight)} psi por metro y una pérdida fija de {cgbvp.fittingLossPsi?.adapter} psi por reductor, válvula o bifurco con flujo. Son reglas de entrenamiento del manual (pp. 44–45).</dd>
         </dl>
-        <p>Ambos usan coeficientes publicados para estimar la fricción de las mangueras. El caudal del pitón se calcula con su presión de entrada y su ajuste nominal. Las fórmulas con los valores de cada tendida están en los resultados del simulador.</p>
+        <p>Ambos estiman la fricción de las mangueras con la tabla genérica de coeficientes C del manual CGBVP (p. 39). Es la misma tabla de los cursos de operador de bomba de EE. UU. (IFSTA), citada desde la tabla de Colorado DFPC (2020), p. 2, que además da los valores de 3″ con acoples de 3″ y de 5″. Son valores de entrenamiento: la fricción real cambia con el fabricante, el forro y el estado de la manguera, y un C medido en la manguera de la estación es más fiable. El caudal del pitón se calcula con su presión de entrada y su ajuste nominal. Las fórmulas con los valores de cada tendida están en los resultados del simulador.</p>
       </section>
 
       <section id="alcance">

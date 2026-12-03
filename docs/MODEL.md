@@ -244,13 +244,20 @@ equipment-curve support is planned, not part of the current schema.
 
 | Size | C | Basis |
 |---|---|---|
-| 1-1/2" | 24 | `published`: CGBVP p. 39 = IFSTA; Colorado DFPC chart |
+| 1-1/2" | 24 | `published`: CGBVP p. 39 = Colorado DFPC p. 2 (IFSTA convention; handbook not inspected) |
 | 1-3/4" | 15.5 | same |
 | 2-1/2" | 2 | same |
 | 3" with 2-1/2" couplings | 0.8 | same |
 | 3" with 3" couplings | 0.677 | `published`: Colorado DFPC only |
 | 4" | 0.2 | `published`: CGBVP, Colorado |
 | 5" | 0.08 | `published`: Colorado only |
+
+**Provenance (2026-12-03).** As with the appliance rule (§3.10), the Colorado
+chart is the openly published copy of the US driver/operator (IFSTA) table,
+read; the IFSTA handbook is not (§9). Agreement between CGBVP and Colorado
+shows what both programs teach, not what a given hose loses. The "Acerca de"
+methods text calls it a generic training table and says a C measured on the
+station's hose is better evidence.
 
 - **Why Q²:** friction in turbulent flow grows with the square of velocity.
   Doubling the flow costs four times the friction.
@@ -772,6 +779,18 @@ lay selects the CX family's reference RPM so it has a net pressure curve.
   Colorado DFPC pumper chart Jan 2020, [E15] p. 1, read 2026-10-15;
   `coloradoPumperChart` in `references.ts`):
 
+  **Provenance (2026-12-03).** The 0/10 psi at 350 gpm, 25 psi master
+  stream and 25 psi aerial figures are the US driver/operator training
+  convention taught from the IFSTA *Pumping and Aerial Apparatus
+  Driver/Operator Handbook*. The Colorado chart is a state proctor card for
+  that exam: a downstream copy, cited because it is openly published and was
+  read, not because it is the origin. Instructor lessons, department sheets
+  and IFSTA study sets found 2026-12-03 repeat the same numbers. They are
+  secondary and share one origin, so they corroborate what is taught, not
+  that the numbers are physically right. The IFSTA handbook itself has not
+  been inspected (§9). The "Acerca de" methods text and the formula
+  breakdown name the IFSTA convention and cite Colorado as the source read.
+
   - **Generic training appliance:** AL = 0 for 0 ≤ Q ≤ 350 gpm, AL = 10 psi
     for Q > 350 gpm. The threshold is strictly ">"; at exactly 350 gpm there
     is no allowance. The chart prints "Appliances + 10 psi > 350 gpm" and
@@ -1223,6 +1242,7 @@ geometry or crashes (see AGENTS.md).
 | Wildland 1½″ appliance measurements at 50 gpm | `appliance.k` / `appliance.fixed` | M4 | USDA FS SDTDC wildland-hose-lay test: 1½″ wye valve 0.46 / tee 0.05 / tee+valve 0.77 psi at 50 gpm ([E11]; specific to that lay, not universal structural flow or generic valve loss) |
 | Siamese loss is flow- and waterway-dependent | `appliance.k` | M4 | Humat Rural Hitch field test ([E12], 2021-12-10): straight box waterway (Qgpm, psi) = (504,4)/(873,6)/(1158,13); clapper (582,14)/(840,39)/(1158,45). The report's +40 psi above 750 gpm is an operational allowance, not a measured difference |
 | Generic training "Appliances" mapping (reducers, adapters, in-line valves → 0/10 psi) | `appliance.step` | built 2026-10-16 | Adopted simulator mapping (§3.10); numeric allowance from Colorado [E15] p. 1. The 350 gpm boundary and the no-root gap are tested |
+| Primary source of the 350 gpm appliance rule and the hose C table | `appliance.step`, `hose.friction` | open (2026-12-03) | IFSTA *Pumping and Aerial Apparatus Driver/Operator Handbook*, theoretical pressure calculations chapter: record edition and page; check strict "> 350" (Colorado, our rule) against "350 or more" (some IFSTA study sets); check whether it names reducers/increasers as appliances; check the C table against Colorado p. 2 (including 3″/3″ 0.677 and 5″ 0.08). Then cite IFSTA alongside [E15] |
 | Monitor loss: use Elkhart's *total static pressure drop*, not friction loss alone (Python 299-11, friction only: 11/18/24 psi at 750/1000/1250 gpm) | `appliance.fixed` / monitor | M2–M4 | Elkhart catalog f9 05-43 and Python pressure-drop chart (read 2026-10-15) |
 | Eductor: Elkhart 240 water bypass 2/6/11 psig at 60/95/125 gpm; foam mode needs 200 psi in, ≤ 130 psi out (≥ 70 psi drop, inferred), not CGBVP's flat 40 | `appliance.fixed` / eductor | M4 | Elkhart manual 98069000 Rev A, pp. 2–3 (read 2026-10-15) |
 | Hydrant curve form | `supply.hydrant` | later | NFPA 291 [E8] |

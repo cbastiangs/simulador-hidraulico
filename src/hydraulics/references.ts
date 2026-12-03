@@ -4,9 +4,13 @@ import { METERS_PER_FOOT } from "./units.ts";
  * The published constants the calculations rest on. Each value names where it
  * comes from; a value nobody can trace does not belong here.
  *
- * The CGBVP manual and IFSTA print the same friction coefficients, so the
- * hose table needs no choice of standard. They part ways on elevation: see
- * METHODS.
+ * The CGBVP manual (p. 39) and the Colorado DFPC chart (p. 2) print the same
+ * friction coefficients for the sizes both list, so the hose table needs no
+ * choice of standard. The Colorado chart reproduces the US driver/operator
+ * (IFSTA) training table; the IFSTA handbook itself has not been read
+ * (MODEL.md §3.1, §9). These are generic training values: a C measured for
+ * the station's own hose is better evidence. The two part ways on
+ * elevation: see METHODS.
  */
 
 export type Source = {
@@ -133,16 +137,16 @@ export type HoseSize = {
 };
 
 const BOTH: readonly SourceId[] = ["cgbvpManual2019", "coloradoPumperChart"];
-const IFSTA_ONLY: readonly SourceId[] = ["coloradoPumperChart"];
+const COLORADO_ONLY: readonly SourceId[] = ["coloradoPumperChart"];
 
 export const HOSE_SIZES: readonly HoseSize[] = [
   { id: "1-1/2", couplingIn: 1.5, diameter: '1-1/2"', nominalDiameterIn: 1.5, frictionCoefficient: 24, sources: BOTH },
   { id: "1-3/4", couplingIn: 1.5, diameter: '1-3/4"', nominalDiameterIn: 1.75, frictionCoefficient: 15.5, sources: BOTH },
   { id: "2-1/2", couplingIn: 2.5, diameter: '2-1/2"', nominalDiameterIn: 2.5, frictionCoefficient: 2, sources: BOTH },
   { id: "3/2-1/2", couplingIn: 2.5, diameter: '3"', couplings: '2-1/2"', nominalDiameterIn: 3, frictionCoefficient: 0.8, sources: BOTH },
-  { id: "3/3", couplingIn: 3, diameter: '3"', couplings: '3"', nominalDiameterIn: 3, frictionCoefficient: 0.677, sources: IFSTA_ONLY },
+  { id: "3/3", couplingIn: 3, diameter: '3"', couplings: '3"', nominalDiameterIn: 3, frictionCoefficient: 0.677, sources: COLORADO_ONLY },
   { id: "4", couplingIn: null, diameter: '4"', nominalDiameterIn: 4, frictionCoefficient: 0.2, sources: BOTH },
-  { id: "5", couplingIn: null, diameter: '5"', nominalDiameterIn: 5, frictionCoefficient: 0.08, sources: IFSTA_ONLY },
+  { id: "5", couplingIn: null, diameter: '5"', nominalDiameterIn: 5, frictionCoefficient: 0.08, sources: COLORADO_ONLY },
 ];
 
 export type MethodId = "cgbvp-2019" | "physical";
@@ -207,8 +211,11 @@ export const METHODS: Record<MethodId, Method> = {
    * psi per foot; per metre, 0.434 / 0.3048 = 1.424. No measured fitting
    * curve has a source yet, so fittings take the Colorado chart's training
    * allowance, labelled as one (owner, 2026-10-15; MODEL.md §3.10):
-   * "Appliances + 10 psi > 350 gpm". A reducer, adapter or in-line valve
-   * counting as an "appliance" is the simulator's mapping, not the chart's.
+   * "Appliances + 10 psi > 350 gpm". The rule is the US driver/operator
+   * (IFSTA) training convention; the Colorado chart is the copy we cite
+   * because it is openly published and was read. A reducer, adapter or
+   * in-line valve counting as an "appliance" is the simulator's mapping, not
+   * the chart's.
    */
   physical: {
     id: "physical",
