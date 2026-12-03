@@ -1,18 +1,15 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import { WATEROUS_CX, type PumpOperation, type PumpPoint } from "$hydraulics/pump.ts";
+  import type { PumpOperation, PumpPoint } from "$hydraulics/pump.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import { pumpLimitMessage, hydrantLimitMessage } from "$lib/readings.ts";
   import NumberField from "./NumberField.svelte";
-  let { scenario, operation, onchange }: { scenario: Scenario; operation?: PumpOperation; onchange: (s: Scenario) => void } = $props();
+  let { scenario, operation, onIntent }: { scenario: Scenario; operation?: PumpOperation; onIntent: (intent: Intent) => void } = $props();
   const pump = $derived(scenario.source.pump);
-  function choose(real: boolean) {
-    onchange({ ...scenario, source: { ...scenario.source, pool: real ? scenario.source.pool : undefined, hydrant: real ? scenario.source.hydrant : undefined, pump: real
-      ? { curve: structuredClone(WATEROUS_CX), mode: "pressure", speedRpm: 4000 } : undefined } });
-  }
-  function control(changes: Partial<NonNullable<typeof pump>>) {
-    if (pump) onchange({ ...scenario, source: { ...scenario.source, pump: { ...pump, ...changes } } });
-  }
+  const choose = (installed: boolean) => onIntent({ kind: "set-pump-installed", installed });
+  const setMode = (mode: "pressure" | "rpm") => onIntent({ kind: "set-pump-mode", mode });
+  const setSpeed = (speedRpm: number) => onIntent({ kind: "set-pump-speed", speedRpm });
   const maxQ = $derived(Math.max(1, ...(operation?.curve.map(p => p.flowGpm) ?? [])));
   const maxP = $derived(Math.max(1, operation?.pressurePsi ?? 0, ...(operation?.curve.map(p => p.pressurePsi) ?? [])));
   const x = (q: number) => 44 + 260 * q / maxQ;
@@ -41,12 +38,12 @@
     <p>Familia CX · no calibrada a M11-5. {#if scenario.source.hydrant || scenario.source.pool}{scenario.source.pool ? "Piscina cebada" : "Hidrante"} · admisión {u.p(operation?.intakePsi)} {u.pressure}.{:else}Admisión a {u.p(0, 0)} {u.pressure}.{/if}</p>
     {#if scenario.source.hydrant || scenario.source.pool}<p>Al elegir la fuente ideal se desconecta el abastecimiento externo.</p>{/if}
     <div class="modes" role="group" aria-label="Control de la bomba">
-      <button type="button" aria-pressed={pump.mode === "pressure"} onclick={() => control({ mode: "pressure" })}>Presión</button>
-      <button type="button" aria-pressed={pump.mode === "rpm"} onclick={() => control({ mode: "rpm" })}>RPM fijas</button>
+      <button type="button" aria-pressed={pump.mode === "pressure"} onclick={() => setMode("pressure")}>Presión</button>
+      <button type="button" aria-pressed={pump.mode === "rpm"} onclick={() => setMode("rpm")}>RPM fijas</button>
     </div>
     <NumberField label={pump.mode === "pressure" ? "Límite de giro · eje de bomba" : "Giro · eje de bomba"}
       value={pump.speedRpm} unit="rpm" step={100} digits={0}
-      onchange={n => control({ speedRpm: n <= 0 ? 0 : Math.min(pump!.curve.maxRpm, Math.max(pump!.curve.minRpm, n)) })} />
+      onchange={setSpeed} />
     <p>{pump.curve.minRpm}–{pump.curve.maxRpm} rpm de eje, no de motor; 0 detiene la bomba.</p>
     {#if operation}
       <strong class="status" role="status">{status(operation)}</strong>

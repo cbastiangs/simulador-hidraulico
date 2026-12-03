@@ -1,9 +1,11 @@
 <script lang="ts">
   import { jointName } from "$lib/names.ts";
   import type { LineData, Scenario } from "$hydraulics/scenario.ts";
-  import { actionReasonText, actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import { actionsFor, type Target } from "../../model/commands/actions.ts";
+  import { actionReasonText, labelOf } from "$lib/format/actions.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import { u } from "$lib/display-units.svelte.ts";
-  import { selectionIndex } from "$lib/selection.ts";
+  import { selectionIndex } from "../../model/selection.ts";
   import type { LineView } from "../../model/line.ts";
 
   // The canvas's context menu: right click, or a long press on touch. Its
@@ -17,7 +19,7 @@
     view,
     tree,
     requiredPsi,
-    onAction,
+    onIntent,
     onClose,
     choices = [],
   }: {
@@ -29,7 +31,7 @@
     view: LineView;
     tree: Scenario;
     requiredPsi: number | null;
-    onAction: (action: Action, target: Target) => void;
+    onIntent: (intent: Intent) => void;
     onClose: () => void;
     /** Other lines under the pointer, where lines overlap (UX.md §2). */
     choices?: { label: string; run: () => void }[];
@@ -108,7 +110,7 @@
       class:danger={a.danger}
       disabled={why !== null}
       onclick={() => {
-        onAction(a, target);
+        onIntent({ kind: "action", id: a.id, target, line: view.path, requiredPsi });
         onClose();
       }}>{label}{#if why}<small>{why}</small>{/if}</button
     >

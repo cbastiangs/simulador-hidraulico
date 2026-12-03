@@ -19,8 +19,10 @@ import type { Fitting, SeriesLine, SeriesResult } from "./series.ts";
  * - **Station units**, like the engine: metres for length and height,
  *   inches for diameter, psi, US gpm. Other display units (bar, L/min, ft)
  *   are converted at the screen's edge (units.ts).
- * - **No layout.** The side view derives positions from lengths and
- *   heights; the top-down view's layout will be a separate, optional part.
+ * - **Drawing annotations, not layout.** The side view derives positions from
+ *   lengths and heights; the few drawing fields (runM, lengthFree,
+ *   floorHeightM, pattern, aimDeg) are annotations that compile ignores
+ *   (ARCHITECTURE.md D7).
  * - **Untrusted until parsed.** A link or file can contain anything.
  *   `parseScenario` is the only way in: it checks every field and returns a
  *   fresh object, so code past it may trust the document.
@@ -172,6 +174,30 @@ export type Scenario = {
   nozzle: ScenarioNozzle;
   /** Downstream diverging appliance; absent preserves a single series line. */
   wye?: ScenarioWye;
+};
+
+/**
+ * A parsed document: the same shapes as `Scenario`, with the element ids that
+ * `withElementIds` guarantees. The stored shape keeps them optional so old
+ * links and files still parse; code past the parser uses this type.
+ */
+export type ParsedSection = ScenarioSection & { id: string };
+export type ParsedNozzle = ScenarioNozzle & { id: string };
+export type ParsedWye = Omit<ScenarioWye, "id" | "branches"> & {
+  id: string;
+  branches: ParsedBranch[];
+};
+export type ParsedBranch = Omit<ScenarioBranch, "sections" | "nozzle" | "wye"> & {
+  sections: ParsedSection[];
+  nozzle: ParsedNozzle;
+  wye?: ParsedWye;
+};
+export type ParsedDischarge = ParsedBranch & { outletSizeIn: number; fittings?: FittingKind[] };
+export type ParsedScenario = Scenario & {
+  sections: ParsedSection[];
+  nozzle: ParsedNozzle;
+  wye?: ParsedWye;
+  discharges?: ParsedDischarge[];
 };
 
 /**
@@ -420,7 +446,7 @@ function parseSourcePump(value: unknown): PumpConfig {
 
 
 /** Parse the optional tree without changing the version-1 series document. */
-export function parseScenario(value: unknown): Scenario {
+export function parseScenario(value: unknown): ParsedScenario {
   const raw = record(value, "scenario");
   if (raw.schema !== SCENARIO_SCHEMA) throw new ScenarioError("schema", `must be "${SCENARIO_SCHEMA}"`);
   const doc = migrate(raw, SCENARIO_VERSION, SCENARIO_MIGRATIONS);
@@ -497,7 +523,7 @@ function parseTree(doc: Record<string, unknown>): Scenario {
  * The parser calls it, and so must every edit funnel that can create
  * elements, until commands assign ids themselves (migration step 3).
  */
-export function withElementIds(scenario: Scenario): Scenario {
+export function withElementIds(scenario: Scenario): ParsedScenario {
   const used = new Set<string>();
   const collect = (segment: Scenario | ScenarioBranch) => {
     for (const branch of branchesOf(segment)) { used.add(branch.id); collect(branch); }
@@ -539,7 +565,7 @@ export function withElementIds(scenario: Scenario): Scenario {
     if ("discharges" in s && s.discharges) (out as Scenario).discharges = s.discharges.map(segment);
     return out;
   }
-  return segment(scenario);
+  return segment(scenario) as ParsedScenario;
 }
 type Prefix = "h" | "n" | "w";
 

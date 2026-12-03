@@ -1,5 +1,19 @@
 import type { WyeDevice } from "../../hydraulics/catalog.ts";
-import type { BlockedReason, JointPosition, PieceId, SpotLabel } from "../../model/commands/pieces.ts";
+import type { Scenario } from "../../hydraulics/scenario.ts";
+import type { LineView } from "../../model/line.ts";
+import type { Selection } from "../../model/selection.ts";
+import {
+  isAdding,
+  removalFor as modelRemovalFor,
+  spotsFor as modelSpotsFor,
+  type BlockedReason,
+  type JointPosition,
+  type PieceId,
+  type RemovalOption,
+  type Spot,
+  type SpotLabel,
+  type SpotOption,
+} from "../../model/commands/pieces.ts";
 import { branchReasonText } from "./reasons.ts";
 
 export type Piece = {
@@ -64,3 +78,36 @@ export function pieceReasonText(reason: BlockedReason): string {
     default: return branchReasonText(reason);
   }
 }
+
+
+export type SpotChoice = {
+  spot: Spot;
+  /** What a tap does, as a sentence ("Quitar tramo 2"). */
+  label: string;
+  /** Why it can't go here now, or null. A blocked spot is drawn dimmed and a tap says why. */
+  blocked: string | null;
+};
+
+const formatOption = (option: SpotOption): SpotChoice => ({
+  spot: option.spot,
+  label: pieceLabelText(option.label),
+  blocked: option.blocked === null ? null : pieceReasonText(option.blocked),
+});
+
+/** Every spot the piece can go to on the drawn line, blocked ones included. */
+export function spotsFor(piece: PieceId, view: LineView, tree: Scenario): SpotChoice[] {
+  return modelSpotsFor(piece, view, tree).map(formatOption);
+}
+
+/** What "Quitar" does to the selection, the coupling's join, or a refusal that says why (`spot` null). */
+export function removalFor(selection: Selection, view: LineView, tree: Scenario): SpotChoice | { spot: null; label: string; blocked: string } {
+  const option: RemovalOption = modelRemovalFor(selection, view, tree);
+  if (option.spot === null) {
+    return { spot: null, label: pieceLabelText(option.label), blocked: pieceReasonText(option.blocked) };
+  }
+  return formatOption(option);
+}
+
+export { isAdding };
+
+export type { PieceId, Spot };

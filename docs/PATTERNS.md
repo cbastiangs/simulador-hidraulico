@@ -41,7 +41,7 @@ implementation.
 | Pattern | Rule | Where it applies | Seed in the current code |
 | --- | --- | --- | --- |
 | **Functional core, imperative shell** | Pure engineering decisions; impure browser decisions at the edge. The core returns values; the shell decides when to call it, store it or draw it. | Engine, document, commands, selectors | `src/hydraulics/`, `src/extinguishment/`, `geometry/` |
-| **Tiers** | `engine → model → state → view`; lower never imports higher. Engine and model run under `node --test`. | Every module | `tests/boundaries.test.mjs` (engine only today) |
+| **Tiers** | `engine → model → state → view`; lower never imports higher. Engine and model run under `node --test`. | Every module | `tests/boundaries.test.mjs` (engine, extinguishment, model and state) |
 | **Stable element ids** | Every part of a lay has an id; selection, results, commands and assignments key on it. Never list position, never object identity. | Document, editor, results, practice | Branch ids only today; sections are addressed by index |
 | **Compile, then solve** | Document → `compile` → network → one solver → solution keyed by id. No code solves the document directly or a projection of it. | Engine | `tree.ts` `prepare()` is the seed |
 | **Edges take arguments, not interfaces** | A module that needs storage, a clock or the clipboard takes it as an argument (tests pass a fake); no port interface for a single implementation. | Storage, share, clock | `library.ts`, `share.ts`, `novedades.ts` |
@@ -167,8 +167,11 @@ framework until a real second need (an edition, a licensed module) appears.
 
 ### 3.1 Documents
 
-- The document stores **hydraulic facts**, not layout, camera, units or
-  preferences. Moving something on screen never changes the hydraulics.
+- The document stores **hydraulic facts**, not camera, units or
+  preferences. Per-element drawing annotations (`runM`, `lengthFree`,
+  `floorHeightM`, `pattern`, `aimDeg`) travel with the lay; `compile` ignores
+  them (ARCHITECTURE.md D7). Moving something on screen never changes the
+  hydraulics.
 - A new optional field with a default is the preferred evolution. A change of
   meaning bumps `version` and gets one migration, because links already sent
   must keep opening.

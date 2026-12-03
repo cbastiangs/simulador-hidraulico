@@ -1,16 +1,17 @@
 <script lang="ts">
   import { METERS_PER_FOOT } from '$hydraulics/units.ts';
   import { SOURCES } from '../../extinguishment/references.ts';
-  import { pathKey, type AppDocument, type Assignment, type Exercise } from '$lib/document.ts';
+  import { pathKey, type AppDocument, type Assignment } from '../../model/document.ts';
+  import type { ExerciseIntent } from '../../model/commands/exercise.ts';
   import type { exerciseReadings } from '$lib/fire-flow.ts';
   import { exerciseLessons } from '$lib/exercise-lessons.ts';
   import { u } from '$lib/display-units.svelte.ts';
   import { exerciseFloor } from '$lib/geometry/exercise.ts';
   import type { PracticeGuesses } from '../../state/workspace.svelte.ts';
   import NumberField from './NumberField.svelte';
-  let { open, doc, readings, revealed, guesses, onReveal, onClose, onAdd, onCompareHoses, onchange }: {
+  let { open, doc, readings, revealed, guesses, onReveal, onClose, onCompareHoses, onExerciseIntent }: {
     open: boolean; doc: AppDocument; readings: ReturnType<typeof exerciseReadings>; revealed: boolean; guesses: PracticeGuesses; onReveal: (value: boolean) => void;
-    onClose: () => void; onAdd: () => void; onchange: (e: Exercise | undefined, key?: string) => void;
+    onClose: () => void; onExerciseIntent: (intent: ExerciseIntent) => void;
     onCompareHoses?: () => void;
   } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
@@ -25,14 +26,14 @@
     if (open && dialog && !dialog.open) dialog.showModal();
     else if (!open && dialog?.open) dialog.close();
   });
-  function dimension(key: 'lengthM' | 'widthM', value: number) {
-    if (e) onchange({ ...e, [key]: Math.min(1000, Math.max(0.1, value)) }, `exercise:${key}`);
+  function dimension(field: 'lengthM' | 'widthM', value: number) {
+    onExerciseIntent({ kind: 'set-exercise-size', field, value });
   }
   function assign(nozzleId: string, role: Assignment['role'] | null) {
     if (!e) return;
     const assignments = e.assignments.filter(a => a.nozzleId !== nozzleId);
     if (role) assignments.push({ nozzleId, role });
-    onchange({ ...e, assignments });
+    onExerciseIntent({ kind: 'set-assignments', assignments });
   }
   const floor = $derived(e ? exerciseFloor(e.lengthM, e.widthM) : { width: 280, height: 180 });
 </script>
@@ -42,7 +43,7 @@
     <header><div><span class="eyebrow">ESTIMAR · ELEGIR · COMPROBAR</span><h2 id="practice-title">Práctica NFA</h2></div><button type="button" aria-label="Cerrar práctica" onclick={onClose}>✕</button></header>
     {#if !e || !readings}
       <p>Estima el área afectada y su caudal de referencia. Después compara con el agua que entregan los pitones de tu tendida.</p>
-      <button type="button" class="primary" onclick={onAdd}>Añadir práctica a esta tendida</button>
+      <button type="button" class="primary" onclick={() => onExerciseIntent({ kind: 'add-exercise' })}>Añadir práctica a esta tendida</button>
       <p class="note">Empieza con un piso de 40 × 30 ft al 25 %. Tú eliges las líneas que participan.</p>
     {:else}
       <div class="intro"><p>{lesson?.question ?? '¿Cuánta agua pide el área afectada y cuánta entrega tu tendida?'}</p><span class="badge">Un piso · convención de entrenamiento</span></div>
@@ -61,7 +62,7 @@
             <NumberField label="Largo del piso" value={e.lengthM} unit="m" digits={3} step={1} onchange={v => dimension('lengthM', v)} />
             <NumberField label="Ancho del piso" value={e.widthM} unit="m" digits={3} step={1} onchange={v => dimension('widthM', v)} />
           </div>
-          <label class="percent">Porcentaje afectado<input type="number" min="0" max="100" step="1" value={Number((e.involvedFraction * 100).toFixed(2))} oninput={event => { const v = event.currentTarget.valueAsNumber; if (Number.isFinite(v)) onchange({ ...e, involvedFraction: Math.max(0, Math.min(100, v)) / 100 }, 'exercise:fraction'); }} /><span>%</span></label>
+          <label class="percent">Porcentaje afectado<input type="number" min="0" max="100" step="1" value={Number((e.involvedFraction * 100).toFixed(2))} oninput={event => { const v = event.currentTarget.valueAsNumber; if (Number.isFinite(v)) onExerciseIntent({ kind: 'set-involved-fraction', fraction: v / 100 }); }} /><span>%</span></label>
           <p class="note">El rayado representa una fracción del área. Cambiar el piso no modifica las mangueras.</p>
         </section>
         <section class="estimate" aria-label="Estimación y referencia">
@@ -110,7 +111,7 @@
       </section>
       <section class="next"><h3>4. Cambia una cosa</h3><p>{lesson?.action ?? 'Vuelve a la tendida y cambia 1½″ por 2½″, manteniendo bomba, largo y pitón. Observa fricción y entrega. Después prueba otro pitón o una segunda línea: ¿qué limita ahora el caudal?'}</p><button type="button" class="primary" onclick={onClose}>Volver a la tendida</button></section>
       <details class="scope"><summary>Alcance y fuente de la referencia</summary><p>Convención NFA para un piso y el conjunto de líneas de confinamiento, extinción y respaldo. Igualar la referencia no demuestra extinción ni determina una táctica segura.</p><p>La regla pierde precisión por encima del 50 % de afectación o 1000 US gpm y con techos de más de 10 ft. No se aplican topes ni reducciones automáticas. Otros pisos y exposiciones quedan fuera de este ejercicio.</p><a href={SOURCES.nfaInitialCompanyOperations.url} target="_blank" rel="noreferrer">NFA · Strategy and Tactics, 2016 · SM2-28–30</a></details>
-      <button type="button" class="remove" onclick={() => onchange(undefined)}>Quitar práctica de esta tendida</button>
+      <button type="button" class="remove" onclick={() => onExerciseIntent({ kind: 'remove-exercise' })}>Quitar práctica de esta tendida</button>
     {/if}
   </div>
 </dialog>

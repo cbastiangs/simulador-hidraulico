@@ -1,4 +1,4 @@
-import type { ExerciseLessonId } from './document.ts';
+import type { ExerciseLessonId } from '../model/document.ts';
 import type { Lesson, LessonUnits } from './lessons.ts';
 
 /** Predictions and controlled edits, retained by the exercise's stable lesson id. */

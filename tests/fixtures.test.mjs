@@ -4,7 +4,7 @@ import { deflateRawSync } from "node:zlib";
 import test from "node:test";
 
 import { solveScenario } from "../src/hydraulics/solve.ts";
-import { parseDocument } from "../src/lib/document.ts";
+import { parseDocument } from "../src/model/document.ts";
 import * as share from "../src/lib/share.ts";
 
 const ROOT = new URL("./fixtures/v1/", import.meta.url);

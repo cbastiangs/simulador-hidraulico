@@ -164,7 +164,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   smooth-bore ("Liso") nozzle, and **Quitar**, the eraser. On a phone a
   "+ Piezas" button by the zoom controls opens it as a row of seven above
   the toolbar. **Tap a piece, then tap a spot**: picking one lights where
-  it can go on **every drawn line** (`src/lib/pieces.ts`; owner,
+  it can go on **every drawn line** (`src/model/commands/pieces.ts`; owner,
   2026-10-18: a sandbox, not a line to switch to first) — a hose at every
   coupling, the pump outlet, the line's end, before a wye and on an empty
   outlet (which connects a line there); a wye at a coupling or the end; a
@@ -200,7 +200,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   pump's outlet, an open end, the last hose. Removing a plain coupling
   joins its two hoses, only when they are one size (otherwise one would
   quietly change size); a hand-placed adapter or valve goes from its
-  coupling. The rules are Quitar's (`removalFor` in `src/lib/pieces.ts`),
+  coupling. The rules are Quitar's (`removalFor` in `src/model/commands/pieces.ts`),
   so the strip's eraser and the selection's button can't disagree. The
   coupling toolbar's "Unir tramos" is gone, since Quitar does it; the menu
   keeps "Unir los dos tramos". The phone's × ignores the click of the tap that made
@@ -295,7 +295,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
     pressure and "Editar esta línea"; a note points to Piezas for
     connecting, disconnecting and removing. The edited line's hoses and nozzle use the ordinary
     canvas and inspector; an edit maps back to the segment it belongs to
-    (`branch-edit.ts` `applyPathEdit`), hoses never merge across a wye and
+    (`model/line.ts` `editLine`), hoses never merge across a wye and
     each line keeps a hose. **Wyes are placed, then built out** (owner,
     2026-10-17, ROADMAP §10e item 0): the Bifurco or Trifurco piece, or
     "Bifurco aquí" and "Trifurco aquí" (menu), on any
@@ -958,11 +958,11 @@ fittings (with the lay); Comparar con, gauges on/off, true hose thickness
 the drop from the previous gauge, that hose's friction; the nozzle's rating),
 × or a new selection closes it; the gauges sit under the nozzle so the bale
 keeps its tap.
-4. ✅ `src/lib/actions.ts` (2026-10-16, §10.5).
+4. ✅ `src/model/commands/actions.ts` (2026-10-16, §10.5); labels in `src/lib/format/actions.ts`.
 
 ### 10.5 One list of actions (owner, 2026-10-16)
 
-Every verb on screen is one entry in `src/lib/actions.ts` (the command
+Every verb on screen is one entry in `src/model/commands/actions.ts` (the command
 pattern): id, label, a shorter toolbar label, what it applies to (hose,
 coupling, nozzle, pump, the whole line), whether it is on the toolbar or in
 the menu, why it is blocked, and what it does (an edit, what to select
@@ -1111,7 +1111,7 @@ Pointer deltas map to the station's run and height. The freeze is of the
 camera, not of the model — the gauges, results and stream keep reflecting the
 live solve as the numbers change. The root cause was
 `src/lib/components/Canvas.svelte`, which auto-centered after `onSelect` on
-drag start — not `src/lib/actions.ts`. After release, fit/follow may resume,
+drag start — not `src/model/commands/actions.ts`. After release, fit/follow may resume,
 deliberately.
 
 **Verified result (UX-01 corrected).** First coupling dragged 0 → +3 m with a

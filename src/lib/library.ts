@@ -1,4 +1,4 @@
-import { parseDocument, portableDocument, type AppDocument } from "$lib/document.ts";
+import { parseDocument, portableDocument, type AppDocument } from "../model/document.ts";
 import { readJson, writeJson } from "../state/storage.ts";
 
 export { readWorking as workingLay, saveWorking } from "../state/storage.ts";

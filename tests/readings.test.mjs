@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { parseDocument } from "../src/lib/document.ts";
+import { parseDocument } from "../src/model/document.ts";
 import { readingsById, solveScenarioTree } from "../src/hydraulics/solve.ts";
 
 function preset(name) {

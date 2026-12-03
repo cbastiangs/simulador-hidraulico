@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { parseDocument, pathKey, terminals, withScenario } from "../src/lib/document.ts";
-import * as branch from "../src/lib/branch-edit.ts";
-import * as edit from "../src/lib/edit.ts";
-import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/lib/selection.ts";
+import { parseDocument, pathKey, terminals, withScenario } from "../src/model/document.ts";
+import * as branch from "../src/model/commands/branch.ts";
+import * as edit from "../src/model/commands/edit.ts";
+import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/model/selection.ts";
 import { branchesOf, NewerVersionError, parseScenario, ScenarioError, withElementIds } from "../src/hydraulics/scenario.ts";
 
 // ARCHITECTURE.md §5.2: documents migrate before validation, and every part of

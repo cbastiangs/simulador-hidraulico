@@ -3,8 +3,8 @@
   import { u } from "$lib/display-units.svelte.ts";
   import type { Scenario, ScenarioBranch } from "$hydraulics/scenario.ts";
 import type { ScenarioTreeResult, TreeSegmentResult } from "$hydraulics/solve.ts";
-  import * as branch from "$lib/branch-edit.ts";
-  import { pathKey } from "$lib/document.ts";
+  import * as branch from "../../model/commands/branch.ts";
+  import { pathKey } from "../../model/document.ts";
   import { leafColor } from "$lib/line-colors.ts";
 
   // Every line of a branched lay at once (UX.md §2/§3), read-only: the drawn

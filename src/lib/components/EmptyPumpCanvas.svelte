@@ -2,13 +2,14 @@
   import { u } from "$lib/display-units.svelte.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
 import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
-  import { PIECES, type PieceId } from "$lib/pieces.ts";
+  import { PIECES, type PieceId } from "$lib/format/pieces.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import { rearTruckHeight } from "$lib/geometry/rear-truck";
   import RearTruck from "./RearTruck.svelte";
   import PieceStrip from "./PieceStrip.svelte";
-  let { scenario, network, onConnect, onGate, onPump }: {
+  let { scenario, network, onIntent, onPump }: {
     scenario: Scenario; network: ScenarioTreeResult;
-    onConnect: (id: string, size: string) => void; onGate: (id: string) => void; onPump: () => void;
+    onIntent: (intent: Intent) => void; onPump: () => void;
   } = $props();
   let armed = $state<PieceId | null>(null);
 </script>
@@ -26,11 +27,11 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
     {#each scenario.discharges ?? [] as d (d.id)}
       {@const r = network.root.branches.find(b => b.id === d.id)}
       <div class="port">
-        <button type="button" class="connection" class:armed={!!armed} aria-label={armed ? `Conectar una manguera a ${d.name}` : `${d.name}: salida vacía`} onclick={() => armed ? onConnect(d.id, armed === "hose-2-1/2" ? "2-1/2" : "1-1/2") : onPump()}>
+        <button type="button" class="connection" class:armed={!!armed} aria-label={armed ? `Conectar una manguera a ${d.name}` : `${d.name}: salida vacía`} onclick={() => armed ? onIntent({ kind: "connect-outlet", path: [d.id], hoseSizeId: armed === "hose-2-1/2" ? "2-1/2" : "1-1/2" }) : onPump()}>
           <span class="ring">{armed ? "+" : "○"}</span><b>{d.name}</b><span>{d.outletSizeIn.toString().replace(".5", "½")}″</span>
         </button>
         <span>{r?.result.pump?.pressurePsi === null && r?.result.pump?.status !== "empty" ? "—" : u.q(r?.flowGpm, 0)} {u.flow}</span>
-        <button type="button" aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onGate(d.id)}>{d.open ? "Abierta" : "Cerrada"}</button>
+        <button type="button" aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onIntent({ kind: "toggle-gate", path: [d.id] })}>{d.open ? "Abierta" : "Cerrada"}</button>
       </div>
     {/each}
   </div>

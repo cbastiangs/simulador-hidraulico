@@ -2,10 +2,10 @@
   import { u } from "$lib/display-units.svelte.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
 import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
-  import { toggleGate } from "$lib/branch-edit.ts";
-  let { scenario, network, onchange, onLine, onConfigure }: {
+  import type { Intent } from "../../model/commands/intents.ts";
+  let { scenario, network, onIntent, onLine, onConfigure }: {
     scenario: Scenario; network: ScenarioTreeResult | null;
-    onchange: (s: Scenario) => void; onLine: (path: string[]) => void;
+    onIntent: (intent: Intent) => void; onLine: (path: string[]) => void;
     onConfigure: () => void;
   } = $props();
 </script>
@@ -22,7 +22,7 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
       {@const unavailable = r?.result.pump?.pressurePsi === null && r?.result.pump?.status !== "empty"}
       <div class="outlet">
         <div class="row"><strong>{d.name} · {d.outletSizeIn.toString().replace(".5", "½")}″</strong>
-          <button type="button" class:open={d.open} aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onchange(toggleGate(scenario, [d.id]))}>{d.open ? "Abierta" : "Cerrada"}</button>
+          <button type="button" class:open={d.open} aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onIntent({ kind: "toggle-gate", path: [d.id] })}>{d.open ? "Abierta" : "Cerrada"}</button>
         </div>
         <div class="readings"><b>{unavailable ? "—" : u.q(r?.flowGpm)} {u.flow}</b><span>{u.p(r?.inletPressurePsi ?? null)} {u.pressure} tras la compuerta</span></div>
         {#if d.sections.length}

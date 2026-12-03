@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { NOZZLE_SPECS } from "../src/hydraulics/catalog.ts";
 import { HOSE_SIZES, SOURCES } from "../src/hydraulics/references.ts";
-import { parseDocument } from "../src/lib/document.ts";
+import { parseDocument } from "../src/model/document.ts";
 import { parseScenario, ScenarioError, toSeriesLine, joints } from "../src/hydraulics/scenario.ts";
 import { solveScenario, solveScenarioTree } from "../src/hydraulics/solve.ts";
 

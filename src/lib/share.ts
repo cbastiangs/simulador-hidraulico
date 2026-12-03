@@ -1,5 +1,5 @@
 import { NewerVersionError, ScenarioError } from "$hydraulics/scenario.ts";
-import { parseDocument, portableDocument, type AppDocument } from "$lib/document.ts";
+import { parseDocument, portableDocument, type AppDocument } from "../model/document.ts";
 
 /**
  * Copy, paste and share links (ROADMAP §10e item 2, UX.md §4 "One Escenario

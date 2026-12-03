@@ -2,7 +2,7 @@
   import { u } from "$lib/display-units.svelte.ts";
   import { isAuto, type Scenario } from "$hydraulics/scenario.ts";
   import type { MethodId } from "$hydraulics/references.ts";
-  import * as edit from "$lib/edit.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import { METHOD_IDS, METHOD_LABELS } from "$lib/methods.ts";
   import NumberField from "$lib/components/NumberField.svelte";
   import { currentVersion } from "$lib/novedades.ts";
@@ -14,7 +14,7 @@
     open,
     onClose,
     scenario,
-    onScenario,
+    onIntent,
     compareId,
     onCompare,
     showGauges,
@@ -24,8 +24,7 @@
     open: boolean;
     onClose: () => void;
     scenario: Scenario;
-    /** `key` groups a burst of edits (typing a floor height) into one undo step. */
-    onScenario: (next: Scenario, key?: string) => void;
+    onIntent: (intent: Intent) => void;
     /** The second method solved beside the first, or null. */
     compareId: MethodId | null;
     onCompare: (id: MethodId | null) => void;
@@ -56,13 +55,13 @@
         <span>Método de cálculo</span>
         <div class="seg" role="radiogroup" aria-label="Método de cálculo">
           {#each METHOD_IDS as id (id)}
-            <button type="button" role="radio" aria-checked={scenario.methodId === id} class:on={scenario.methodId === id} onclick={() => onScenario(edit.setMethod(scenario, id))}>{METHOD_LABELS[id]}</button>
+            <button type="button" role="radio" aria-checked={scenario.methodId === id} class:on={scenario.methodId === id} onclick={() => onIntent({ kind: "set-method", methodId: id })}>{METHOD_LABELS[id]}</button>
           {/each}
         </div>
       </div>
-      <NumberField label="Altura de piso" value={edit.floorOf(scenario)} unit="m" step={0.1} onchange={(m) => onScenario(edit.setFloorHeight(scenario, m), "floor")} />
+      <NumberField label="Altura de piso" value={scenario.floorHeightM} unit="m" step={0.1} onchange={(m) => onIntent({ kind: "set-floor", floorHeightM: m })} />
       <label class="switch">
-        <input type="checkbox" checked={auto} onchange={() => onScenario(edit.setAutoFittings(scenario, !auto))} />
+        <input type="checkbox" checked={auto} onchange={() => onIntent({ kind: "set-auto-fittings", on: !auto })} />
         <span>
           <strong>Accesorios automáticos</strong>
           <small>Pone un adaptador donde cambia el tamaño del acople. Sin esto, lo pones tú con «Piezas» y, si falta, no pasa agua.</small>

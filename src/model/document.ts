@@ -1,11 +1,11 @@
-import { branchesOf, migrate, parseScenario, ScenarioError, type Migration, type Scenario, type ScenarioBranch } from '../hydraulics/scenario.ts';
+import { branchesOf, migrate, parseScenario, ScenarioError, type Migration, type ParsedScenario, type Scenario, type ScenarioBranch } from '../hydraulics/scenario.ts';
 
 /** A nozzle's role in the NFA practice, by the nozzle's element id (document version 2). */
 export type Assignment = { nozzleId: string; role: 'attack' | 'confinement' | 'backup' };
 export const EXERCISE_LESSON_IDS = ['diameter', 'nozzle-capacity', 'second-discharge'] as const;
 export type ExerciseLessonId = typeof EXERCISE_LESSON_IDS[number];
 export type Exercise = { lessonId?: ExerciseLessonId; lengthM: number; widthM: number; involvedFraction: number; assignments: Assignment[] };
-export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: Scenario; exercise?: Exercise };
+export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: ParsedScenario; exercise?: Exercise };
 /** The document version this build writes and reads after migration. */
 export const DOCUMENT_VERSION = 2;
 /**
@@ -32,7 +32,7 @@ const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {
     return { ...raw, version: 2, scenario, exercise: { ...exercise, assignments } };
   },
 };
-export const wrapScenario = (scenario: Scenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: DOCUMENT_VERSION, scenario });
+export const wrapScenario = (scenario: ParsedScenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: DOCUMENT_VERSION, scenario });
 export const pathKey = (path: readonly string[]) => JSON.stringify(path);
 export function terminals(scenario: Scenario) {
   const out: { path: string[]; name: string; nozzle: Scenario['nozzle'] }[] = [];
@@ -78,7 +78,7 @@ export function parseDocument(value: unknown): AppDocument {
 export const portableDocument = (doc: AppDocument) => doc.exercise ? doc : doc.scenario;
 
 /** Removal/replacement clears assignments in the same edit; undo restores both. */
-export function withScenario(doc: AppDocument, scenario: Scenario): AppDocument {
+export function withScenario(doc: AppDocument, scenario: ParsedScenario): AppDocument {
   if (!doc.exercise) return { ...doc, scenario };
   const before = terminals(doc.scenario), after = terminals(scenario);
   const assignments = doc.exercise.assignments.filter(a => {

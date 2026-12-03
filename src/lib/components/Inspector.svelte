@@ -11,38 +11,36 @@
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
   import type { LineView } from "../../model/line.ts";
-  import * as edit from "$lib/edit.ts";
+  import { modeOf } from "../../model/commands/edit.ts";
+  import type { Intent, JointTarget } from "../../model/commands/intents.ts";
   import { runsOf } from "$lib/geometry/world.ts";
-  import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
-  import type { Action, Target } from "$lib/actions.ts";
+  import { jointIndex, sectionIndex, type Selection } from "../../model/selection.ts";
   import Actions from "./Actions.svelte";
   import JointControls from "./JointControls.svelte";
   import DiameterComparison from "./DiameterComparison.svelte";
   import NumberField from "./NumberField.svelte";
   import NozzleCloseUp from "./NozzleCloseUp.svelte";
   import JunctionPanel from "./JunctionPanel.svelte";
-  import { prefs, setControls } from "$lib/prefs.svelte.ts";
+  import { prefs, setControls } from "../../state/prefs.svelte.ts";
 
   // Edits what is selected on the canvas (UX.md §3, design/main-screen.html).
-  // Every change goes through lib/edit.ts and comes back as new line data.
+  // Every change is a typed intent; the workspace applies it and owns history.
   let {
     scenario,
     view,
     selection,
     floorM = 3,
-    onchange,
+    onIntent,
     onSelect,
     requiredPsi,
     diameterReferenceGpm,
     diameterSmall = null,
     result,
     readings,
-    onAction,
     onClose,
     branched = false,
     tree,
     outlets = {},
-    onTree,
     onLine,
   }: {
     scenario: LineData;
@@ -51,7 +49,7 @@
     /** Null: nothing selected; the panel lists what can be. */
     selection: Selection | null;
     floorM?: number;
-    onchange: (line: LineData) => void;
+    onIntent: (intent: Intent) => void;
     onSelect: (s: Selection) => void;
     requiredPsi: number | null;
     diameterReferenceGpm?: number;
@@ -60,15 +58,12 @@
     result: SeriesResult;
     /** Every element's reading in the solved tree, by document id (solve.ts). */
     readings: ReturnType<typeof readingsById>;
-    /** Run an action from lib/actions.ts: the panel shows every action for the selection. */
-    onAction: (action: Action, target: Target) => void;
     /** The header's ×: clear the selection. */
     onClose: () => void;
     branched?: boolean;
     /** The whole laid tree; `scenario` is the drawn line's projection of it. */
     tree: Scenario;
     outlets?: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
-    onTree?: (s: Scenario) => void;
     onLine?: (path: string[]) => void;
   } = $props();
 
@@ -77,6 +72,22 @@
   const nozzleFlowGpm = $derived(nozzleReading?.flowGpm ?? 0);
   const nozzlePressurePsi = $derived(nozzleReading?.pressurePsi ?? null);
   const last = $derived(scenario.sections.length - 1);
+  const sectionId = (index: number) => scenario.sections[index].id!;
+  const jointTarget = (joint: number): JointTarget => joint === 0
+    ? { kind: "pump" }
+    : { kind: "section", id: scenario.sections[joint - 1].id! };
+  const setNozzleAim = (aimDeg: number) => onIntent({ kind: "set-nozzle-aim", line: view.path, aimDeg });
+  const setNozzleOpen = (open: boolean) => onIntent({ kind: "set-nozzle-open", line: view.path, open });
+  const setNozzleSetting = (flowGpm: number) => onIntent({ kind: "set-nozzle-setting", line: view.path, flowGpm });
+  const setNozzlePattern = (pattern: number) => onIntent({ kind: "set-nozzle-pattern", line: view.path, pattern });
+  const setNozzleSpec = (specId: string) => onIntent({ kind: "set-nozzle-spec", line: view.path, specId });
+  const setNozzleRating = (rating: { ratedFlowGpm?: number; ratedPressurePsi?: number }) => onIntent({ kind: "set-nozzle-rating", line: view.path, ...rating });
+  const setOutletSize = (outletSizeIn: number | undefined) => onIntent({ kind: "set-outlet-size", line: view.path, outletSizeIn });
+  const toggleFitting = (joint: number, fitting: "adapter" | "valve") => onIntent({ kind: "toggle-fitting", line: view.path, joint: jointTarget(joint), fitting });
+  const setEndElevation = (index: number, endElevationM: number) => onIntent({ kind: "set-end-elevation", line: view.path, sectionId: sectionId(index), endElevationM });
+  const setSectionHose = (index: number, hoseSizeId: string) => onIntent({ kind: "set-section-hose", line: view.path, sectionId: sectionId(index), hoseSizeId });
+  const toggleLengthLock = (index: number) => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: sectionId(index) });
+  const setSectionLength = (index: number, lengthM: number) => onIntent({ kind: "set-section-length", line: view.path, sectionId: sectionId(index), lengthM });
   const hoseSelectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
   const jointSelectionIndex = $derived(selection?.kind === "joint" ? jointIndex(scenario, selection.id) : null);
   const selectedJunction = $derived(jointSelectionIndex === null ? undefined : view.junctions.find((j) => j.joint === jointSelectionIndex));
@@ -142,13 +153,13 @@
     <div class="aim-control">
       <label for="stream-aim">Inclinación sobre la horizontal <strong>{aim}°</strong></label>
       <input id="stream-aim" type="range" min="0" max="90" step="1" value={aim} aria-valuetext={`${aim} grados sobre la horizontal`}
-        oninput={e => onchange(edit.setNozzleAim(scenario, e.currentTarget.valueAsNumber))} />
+        oninput={e => setNozzleAim(e.currentTarget.valueAsNumber)} />
       <div class="aim-scale" aria-hidden="true"><span>0°</span><span>90°</span></div>
     </div>
     {#if reachTable?.testAngleDeg != null}
       {@const testAngle = reachTable.testAngleDeg}
       <div class="aim-source"><span>Ensayo de referencia · <b>{reachTable.testAngleDeg}°</b></span>
-        {#if aim !== testAngle}<button type="button" onclick={() => onchange(edit.setNozzleAim(scenario, testAngle))}>Usar {reachTable.testAngleDeg}°</button>{/if}
+        {#if aim !== testAngle}<button type="button" onclick={() => setNozzleAim(testAngle)}>Usar {reachTable.testAngleDeg}°</button>{/if}
       </div>
     {:else}
       <p>{reachTable ? "La tabla de alcance no indica el ángulo de ensayo." : "Sin ángulo de ensayo documentado para esta configuración."}</p>
@@ -213,13 +224,13 @@
     <div>
       <div class="label">Tamaño de la salida</div>
       <div class="seg" role="radiogroup" aria-label="Tamaño de la salida">
-        {#if !tree?.discharges}<button type="button" role="radio" aria-checked={outlet === undefined} class:on={outlet === undefined} onclick={() => onchange(edit.setOutletSize(scenario, undefined))}>Igual a la manguera</button>{/if}
+        {#if !tree?.discharges}<button type="button" role="radio" aria-checked={outlet === undefined} class:on={outlet === undefined} onclick={() => setOutletSize(undefined)}>Igual a la manguera</button>{/if}
         {#each [1.5, 2.5, 3] as d (d)}
-          <button type="button" role="radio" aria-checked={outlet === d} class:on={outlet === d} onclick={() => onchange(edit.setOutletSize(scenario, d))}>{d.toString().replace(".5", "½")}″</button>
+          <button type="button" role="radio" aria-checked={outlet === d} class:on={outlet === d} onclick={() => setOutletSize(d)}>{d.toString().replace(".5", "½")}″</button>
         {/each}
       </div>
     </div>
-    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, 0)} joint={0} onToggle={(kind) => onchange(edit.toggleFitting(scenario, 0, kind))} />
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, 0)} joint={0} onToggle={(kind) => toggleFitting(0, kind)} />
   {:else if selection.kind === "nozzle"}
     {@const n = displayNozzle}
     <header class:sticky={selection !== null}>
@@ -244,8 +255,8 @@
         <div>
           <div class="label">Manija</div>
           <div class="lever" role="radiogroup" aria-label="Manija" data-tour="manija">
-            <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onchange(edit.setNozzleOpen(scenario, false))}>Cerrado</button>
-            <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onchange(edit.setNozzleOpen(scenario, true))}>Abierto</button>
+            <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => setNozzleOpen(false)}>Cerrado</button>
+            <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => setNozzleOpen(true)}>Abierto</button>
           </div>
         </div>
         <p class="note">Chorro sólido: sin anillo ni patrón; el caudal sale de la boquilla, Q = 29,7 · d² · √NP.</p>
@@ -258,17 +269,17 @@
       <NozzleCloseUp
         nozzle={n}
         flowGpm={nozzleFlowGpm}
-        onOpen={(open) => onchange(edit.setNozzleOpen(scenario, open))}
-        onSetting={(q) => onchange(edit.setNozzleSetting(scenario, q))}
-        onPattern={(p) => onchange(edit.setNozzlePattern(scenario, p))}
+        onOpen={(open) => setNozzleOpen(open)}
+        onSetting={(q) => setNozzleSetting(q)}
+        onPattern={(p) => setNozzlePattern(p)}
       />
     {:else}
     <section class="operate" aria-label="Operar el pitón">
       <div>
         <div class="label">Manija</div>
         <div class="lever" role="radiogroup" aria-label="Manija" data-tour="manija">
-          <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onchange(edit.setNozzleOpen(scenario, false))}>Cerrado</button>
-          <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onchange(edit.setNozzleOpen(scenario, true))}>Abierto</button>
+          <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => setNozzleOpen(false)}>Cerrado</button>
+          <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => setNozzleOpen(true)}>Abierto</button>
         </div>
       </div>
 
@@ -277,7 +288,7 @@
           <div class="label">Caudal (anillo) · {u.flow}</div>
           <div class="seg" role="radiogroup" aria-label="Caudal">
             {#each n.settingsGpm as q (q)}
-              <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onchange(edit.setNozzleSetting(scenario, q))}>{u.q(q, 0)}</button>
+              <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => setNozzleSetting(q)}>{u.q(q, 0)}</button>
             {/each}
           </div>
         </div>
@@ -293,7 +304,7 @@
           step="0.01"
           aria-label="Patrón: chorro directo a neblina amplia"
           value={n.pattern}
-          oninput={(e) => onchange(edit.setNozzlePattern(scenario, e.currentTarget.valueAsNumber))}
+          oninput={(e) => setNozzlePattern(e.currentTarget.valueAsNumber)}
         />
         <div class="ends"><span>Chorro directo</span><span>Neblina amplia</span></div>
       </div>
@@ -355,7 +366,7 @@
     <div>
       <label class="label" for="manufacturer-nozzle">Modelo de fabricante</label>
       <select id="manufacturer-nozzle" class="model-picker" value={manufacturer && design !== "open-end" ? n.specId ?? "" : ""}
-        onchange={(e) => onchange(edit.setNozzleSpec(scenario, e.currentTarget.value))}>
+        onchange={(e) => setNozzleSpec(e.currentTarget.value)}>
         <option value="" disabled>Elegir modelo…</option>
         {#each [true, false] as direct}
           {@const options = manufacturerSpecs.filter((spec) => (spec.inletIn === hoseCoupling) === direct)}
@@ -372,7 +383,7 @@
         <div class="seg wrap" role="radiogroup" aria-label={`Modelo de pitón: ${group.label}`}>
           {#each NOZZLE_SPECS.filter((spec) => !spec.manufacturerSource && spec.design === group.design) as spec (spec.id)}
             {@const on = spec.design === "open-end" ? design === "open-end" : design !== "open-end" && n.specId === spec.id}
-            <button type="button" role="radio" aria-checked={on} class:on title={labelOfSpec(spec.id) ?? spec.id} onclick={() => onchange(edit.setNozzleSpec(scenario, spec.id))}>{specShort(spec)}</button>
+            <button type="button" role="radio" aria-checked={on} class:on title={labelOfSpec(spec.id) ?? spec.id} onclick={() => setNozzleSpec(spec.id)}>{specShort(spec)}</button>
           {/each}
           {#if group.design === "fog" && n.specId === null && design === "fog"}<button type="button" role="radio" aria-checked="true" class="on" disabled>Personalizado</button>{/if}
         </div>
@@ -386,27 +397,27 @@
       unit="m"
       step={0.5}
       bigStep={{ size: floorM, label: "piso" }}
-      onchange={(m) => onchange(edit.setEndElevation(scenario, last, m))}
+      onchange={(m) => setEndElevation(last, m)}
     />
     <p class="note">{floorOf(scenario.sections[last].endElevationM)} · arrastra el pitón para moverlo</p>
 
     {#if design === "fog"}
     <details>
       <summary>Ajustes avanzados</summary>
-      <NumberField label="Caudal nominal" value={n.ratedFlowGpm} unit="gpm" step={5} digits={0} onchange={(q) => onchange(edit.setNozzleRating(scenario, { ratedFlowGpm: q }))} />
-      <NumberField label="Presión nominal" value={n.ratedPressurePsi} unit="psi" step={5} digits={0} onchange={(p) => onchange(edit.setNozzleRating(scenario, { ratedPressurePsi: p }))} />
+      <NumberField label="Caudal nominal" value={n.ratedFlowGpm} unit="gpm" step={5} digits={0} onchange={(q) => setNozzleRating({ ratedFlowGpm: q })} />
+      <NumberField label="Presión nominal" value={n.ratedPressurePsi} unit="psi" step={5} digits={0} onchange={(p) => setNozzleRating({ ratedPressurePsi: p })} />
     </details>
     {/if}
 
-    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => onchange(edit.toggleFitting(scenario, last + 1, kind))} />
-  {:else if selection.kind === "joint" && tree && onTree && onLine && selectedJunction && !selectedJunction.pump}
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => toggleFitting(last + 1, kind)} />
+  {:else if selection.kind === "joint" && tree && onLine && selectedJunction && !selectedJunction.pump}
     {@const wye = selectedJunction}
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
       <h3>{jointName(scenario, jointSelectionIndex!, view.junctions)}</h3>
       <p>Cada salida tiene su válvula: toca la palanca para abrir o cerrar · arrastra el bifurco para moverlo</p>
     </header>
-    <JunctionPanel {tree} junction={wye} {outlets} {onTree} {onLine} />
+    <JunctionPanel {tree} junction={wye} {outlets} {onIntent} {onLine} />
   {:else if selection.kind === "joint"}
     {@const j = jointSelectionIndex ?? 0}
     <header class:sticky={selection !== null}>
@@ -414,7 +425,7 @@
       <h3>{jointName(scenario, j, view.junctions)}</h3>
       <p>{j === 0 ? "Entre la bomba y el tramo 1" : `Entre el tramo ${j} y el tramo ${j + 1}`} · arrastra el acople para moverlo</p>
     </header>
-    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => onchange(edit.toggleFitting(scenario, j, kind))} />
+    <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => toggleFitting(j, kind)} />
   {:else}
     {@const i = hoseSelectionIndex}
     {@const s = scenario.sections[i]}
@@ -425,7 +436,7 @@
     </header>
     <label class="field">
       <span class="label">Diámetro</span>
-      <select id="section-hose-size" value={s.hoseSizeId ?? ""} onchange={(e) => onchange(edit.setSectionHose(scenario, i, e.currentTarget.value))}>
+      <select id="section-hose-size" value={s.hoseSizeId ?? ""} onchange={(e) => setSectionHose(i, e.currentTarget.value)}>
         {#if s.hoseSizeId === null}<option value="">{s.diameterIn}″ (manual)</option>{/if}
         {#each HOSE_SIZES as size (size.id)}<option value={size.id}>{hoseSizeName(size, true)}</option>{/each}
       </select>
@@ -435,10 +446,10 @@
     {/if}
     <div class="lock-row">
       <span class="label">Largo</span>
-      <button type="button" class="secondary" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onchange(edit.toggleLengthLock(scenario, i))}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
+      <button type="button" class="secondary" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => toggleLengthLock(i)}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
     </div>
-    <NumberField label="Largo" hideLabel value={s.lengthM} unit="m" step={1} bigStep={{ size: 15, label: "15" }} digits={0} onchange={(m) => onchange(edit.setSectionLength(scenario, i, m))} />
-    <NumberField label="Altura al final" value={s.endElevationM} unit="m" step={0.5} bigStep={{ size: floorM, label: "piso" }} onchange={(m) => onchange(edit.setEndElevation(scenario, i, m))} />
+    <NumberField label="Largo" hideLabel value={s.lengthM} unit="m" step={1} bigStep={{ size: 15, label: "15" }} digits={0} onchange={(m) => setSectionLength(i, m)} />
+    <NumberField label="Altura al final" value={s.endElevationM} unit="m" step={0.5} bigStep={{ size: floorM, label: "piso" }} onchange={(m) => setEndElevation(i, m)} />
     {@const run = runsOf(scenario.sections)[i]}
     {@const rise = s.endElevationM - (i === 0 ? 0 : scenario.sections[i - 1].endElevationM)}
     {@const slack = s.lengthM - Math.hypot(run, rise)}
@@ -449,13 +460,13 @@
       {floorOf(s.endElevationM)} · recorrido horizontal {u.l(run)} {u.length}{slack >= 0.5 ? ` · holgura ${u.l(slack, 1)} ${u.length}` : " · tenso"}
     </p>
     <p class="note">
-      {edit.modeOf(s) === "tether"
+      {modeOf(s) === "tether"
         ? "Largo fijo: arrastra el acople dentro del alcance de la manguera; la altura no puede superar su largo."
         : "Libre: arrastra el acople y la manguera se ajusta al largo necesario."}
     </p>
   {/if}
   {#if selection}
-    <Actions target={selection} {scenario} {view} tree={tree ?? scenario} {requiredPsi} place="panel" {onAction} />
+    <Actions target={selection} {scenario} {view} tree={tree ?? scenario} {requiredPsi} place="panel" {onIntent} />
   {/if}
 </aside>
 

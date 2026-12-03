@@ -3,9 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { branchesOf, withElementIds } from "../src/hydraulics/scenario.ts";
-import * as branch from "../src/lib/branch-edit.ts";
-import { parseDocument } from "../src/lib/document.ts";
-import * as edit from "../src/lib/edit.ts";
+import * as branch from "../src/model/commands/branch.ts";
+import { parseDocument } from "../src/model/document.ts";
+import * as edit from "../src/model/commands/edit.ts";
 import { anchorAt, editLine, lineTo, segmentAt } from "../src/model/line.ts";
 
 function branched() {

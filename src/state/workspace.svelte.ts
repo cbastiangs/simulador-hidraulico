@@ -1,4 +1,4 @@
-import { withElementIds, type Scenario } from "../hydraulics/scenario.ts";
+import { withElementIds } from "../hydraulics/scenario.ts";
 import type { Tank } from "../hydraulics/tank.ts";
 import { withScenario, type AppDocument } from "../model/document.ts";
 import {
@@ -8,7 +8,15 @@ import {
   startRun,
   type TankRun,
 } from "../model/run.ts";
+import { intentKey, runIntent, type Intent, type IntentOutcome } from "../model/commands/intents.ts";
+import { exerciseIntentKey, runExerciseIntent, type ExerciseIntent, type ExerciseOutcome } from "../model/commands/exercise.ts";
 import { readWorking, saveWorking } from "./storage.ts";
+
+export type DispatchResult = {
+  outcome: IntentOutcome;
+  removed: number;
+  changed: boolean;
+};
 
 export type SaveState =
   | "restoring"
@@ -199,13 +207,25 @@ export class Workspace {
     this.scheduleSave();
   }
 
-  dispatch(nextScenario: Scenario, key = ""): number {
-    if (nextScenario === this.active.scenario) return 0;
-    const next = withScenario(this.active, withElementIds(nextScenario));
+  /** Runs one typed edit; the only path from the screen into the document. */
+  dispatch(intent: Intent): DispatchResult {
+    const outcome = runIntent(this.active.scenario, intent);
+    if (!outcome.ok || outcome.scenario === undefined) {
+      return { outcome, removed: 0, changed: false };
+    }
+    const next = withScenario(this.active, withElementIds(outcome.scenario));
     const before = this.active.exercise?.assignments.length ?? 0;
     const after = next.exercise?.assignments.length ?? 0;
-    this.replace(next, key);
-    return Math.max(0, before - after);
+    this.replace(next, intentKey(intent));
+    return { outcome, removed: Math.max(0, before - after), changed: true };
+  }
+
+  /** Runs one exercise edit; its document change is one history step like a lay edit. */
+  dispatchExercise(intent: ExerciseIntent): ExerciseOutcome {
+    const outcome = runExerciseIntent(this.active, intent);
+    if (!outcome.ok) return outcome;
+    this.replace(outcome.doc, exerciseIntentKey(intent));
+    return outcome;
   }
 
   load(next: AppDocument, undoable: boolean, presetId: string | null = null): void {

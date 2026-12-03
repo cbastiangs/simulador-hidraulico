@@ -3,7 +3,7 @@
   import { missingAdapters, type Scenario } from "$hydraulics/scenario.ts";
 import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
-  import * as edit from "$lib/edit.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import Gauge from "./Gauge.svelte";
   import NumberField from "./NumberField.svelte";
   import { balanceMessage, deliveredFlow, pumpLimitMessage } from "$lib/readings.ts";
@@ -18,7 +18,7 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   let {
     scenario,
     result,
-    onchange,
+    onIntent,
     strip = false,
     head = false,
     full = false,
@@ -27,7 +27,7 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   }: {
     scenario: Scenario;
     result: SeriesResult;
-    onchange: (s: Scenario) => void;
+    onIntent: (intent: Intent) => void;
     /** Phone: one row (pressure ±, apply required, flow); tapping the flow selects the pump, whose detail opens in the sheet. */
     strip?: boolean;
     onOpen?: () => void;
@@ -88,10 +88,8 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   const rpmMode = $derived(scenario.source.pump?.mode === "rpm");
   const controlValue = $derived(rpmMode ? scenario.source.pump!.speedRpm : scenario.source.pressurePsi);
   function setControl(value: number) {
-    const pump = scenario.source.pump;
-    if (pump && rpmMode) onchange({ ...scenario, source: { ...scenario.source, pump: { ...pump,
-      speedRpm: value <= 0 ? 0 : Math.min(pump.curve.maxRpm, Math.max(pump.curve.minRpm, value)) } } });
-    else onchange(edit.setSourcePressure(scenario, value));
+    if (rpmMode) onIntent({ kind: "set-pump-speed", speedRpm: value });
+    else onIntent({ kind: "set-source-pressure", pressurePsi: value });
   }
   const atIdeal = $derived(required !== null && Math.abs((actualPsi ?? -Infinity) - required) < 0.5);
   const requiredTip = $derived(
@@ -102,7 +100,7 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   const idealLabel = $derived(`Presión ideal ${u.p(required, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ": tocar para ponerla"}`);
   /** The dial's tick at the ideal pressure: a single line with a nozzle only. */
   const mark = $derived(!branched && rated ? required ?? undefined : undefined);
-  const applyRequired = () => { if (required !== null) onchange(edit.setSourcePressure(scenario, required)); };
+  const applyRequired = () => { if (required !== null) onIntent({ kind: "set-source-pressure", pressurePsi: required }); };
   // Stop the active control: zero pressure request or zero shaft speed.
   const idle = () => setControl(0);
   const idling = $derived(controlValue === 0);

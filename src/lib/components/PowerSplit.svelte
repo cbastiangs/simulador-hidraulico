@@ -1,7 +1,7 @@
 <script lang="ts">
   import { kilowatts, type PowerSplit } from "$hydraulics/power.ts";
   import { GPM_PSI_PER_HORSEPOWER } from "$hydraulics/units.ts";
-  import { pathKey } from "$lib/document.ts";
+  import { pathKey } from "../../model/document.ts";
 
   // Where the pump's work goes across the whole lay (MODEL.md §3.8, UX.md §3):
   // the one quantity that adds up across lines. Percentages lead; hp and kW

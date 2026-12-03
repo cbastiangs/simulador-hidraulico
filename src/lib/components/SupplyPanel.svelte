@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { Scenario } from "$hydraulics/scenario.ts";
-  import { jetBreakEven, WATEROUS_CX, type PumpOperation } from "$hydraulics/pump.ts";
-  import { DEFAULT_HYDRANT, type HydrantCase, type HydrantSupply } from "$hydraulics/supply.ts";
-  import { POOL, type PoolSupply } from "$hydraulics/pool.ts";
+  import { jetBreakEven, type PumpOperation } from "$hydraulics/pump.ts";
+  import type { HydrantCase, HydrantSupply } from "$hydraulics/supply.ts";
+  import { POOL } from "$hydraulics/pool.ts";
   import { assistedDraft } from "$hydraulics/jet-draft.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import HydrantControls from "./HydrantControls.svelte";
+  import type { Intent } from "../../model/commands/intents.ts";
 
-  let { scenario, operation, onchange }: { scenario: Scenario; operation?: PumpOperation; onchange: (s: Scenario) => void } = $props();
+  let { scenario, operation, onIntent }: { scenario: Scenario; operation?: PumpOperation; onIntent: (intent: Intent) => void } = $props();
   const source = $derived(scenario.source);
   let differentialPsi = $state(50);
   const comparison = $derived(source.pool?.diameterIn === 6 && source.pump && operation ?
@@ -15,17 +16,13 @@
   let measuredPsi = $state<number | undefined>();
   const assisted = $derived(measuredPsi !== undefined && Number.isFinite(measuredPsi) ?
     assistedDraft(scenario, measuredPsi, differentialPsi) : null);
-  function connect(hydrant?: HydrantSupply, pool?: PoolSupply) {
-    const pump = source.pump ?? (hydrant || pool ? { curve: WATEROUS_CX, mode: "rpm" as const, speedRpm: 4000 } : undefined);
-    onchange({ ...scenario, source: { ...source, pump, hydrant, pool } });
-  }
-  function edit(changes: Partial<HydrantSupply>) {
-    if (source.hydrant) connect({ ...source.hydrant, ...changes });
-  }
+  const SOURCE_OF = { tanque: "tank", hidrante: "hydrant", piscina: "pool" } as const;
+  const connect = (sourceKind: "tank" | "hydrant" | "pool") => onIntent({ kind: "set-water-source", source: sourceKind });
+  const edit = (changes: Partial<HydrantSupply>) => onIntent({ kind: "set-hydrant", changes });
 </script>
 <section>
   <label>Fuente de agua
-    <select value={source.hydrant ? "hidrante" : source.pool ? "piscina" : "tanque"} onchange={e => connect(e.currentTarget.value === "hidrante" ? { ...DEFAULT_HYDRANT } : undefined, e.currentTarget.value === "piscina" ? { liftM: 1.5 } : undefined)}>
+    <select value={source.hydrant ? "hidrante" : source.pool ? "piscina" : "tanque"} onchange={e => connect(SOURCE_OF[e.currentTarget.value as keyof typeof SOURCE_OF])}>
       <option value="tanque">{source.tank ? "Tanque" : "Tanque / volumen ilimitado"}</option>
       <option value="piscina">Piscina cebada</option>
       <option value="hidrante">Hidrante</option>
@@ -48,11 +45,10 @@
   {:else if source.pool}
     <label>Altura de aspiración · {u.l(source.pool.liftM)} {u.length}
       <input type="range" min={POOL.minLiftM} max={POOL.maxLiftM} step="0.1" value={source.pool.liftM}
-        oninput={e => connect(undefined, { ...source.pool!, liftM: e.currentTarget.valueAsNumber })} />
+        oninput={e => onIntent({ kind: "set-pool", changes: { liftM: e.currentTarget.valueAsNumber } })} />
     </label>
     <label>Succión rígida con canastilla
-      <select value={source.pool.diameterIn ?? 5} onchange={e => connect(undefined,
-        { ...source.pool!, diameterIn: e.currentTarget.value === "6" ? 6 : 5 })}>
+      <select value={source.pool.diameterIn ?? 5} onchange={e => onIntent({ kind: "set-pool", changes: { diameterIn: e.currentTarget.value === "6" ? 6 : 5 } })}>
         <option value={5}>5″ × 20 pies</option>
         <option value={6}>6″ × 20 pies</option>
       </select>

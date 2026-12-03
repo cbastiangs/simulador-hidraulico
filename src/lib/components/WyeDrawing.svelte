@@ -1,6 +1,6 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
-  import { pathKey } from "$lib/document.ts";
+  import { pathKey } from "../../model/document.ts";
   // A gated wye on the side-view canvas (UX.md §2 "Branched lays"), in
   // screen px with the flow to the right, drawn as one reads from the side:
   // the inlet swivel with its rocker lugs, the round casting, the outlets

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { tick, untrack } from "svelte";
-  import { HOSE_SIZES, type FittingKind } from "$hydraulics/references.ts";
+  import { HOSE_SIZES } from "$hydraulics/references.ts";
   import { joints, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
@@ -14,11 +14,12 @@
     type Bounds,
   } from "$lib/geometry/world.ts";
   import { hoseSizeName, jointName, jointNameIn } from "$lib/names.ts";
-  import { jointIndex, sectionIndex, type Selection } from "$lib/selection.ts";
-  import { pathKey } from "$lib/document.ts";
+  import { jointIndex, sectionIndex, type Selection } from "../../model/selection.ts";
+  import { pathKey } from "../../model/document.ts";
+  import type { Intent, JointTarget } from "../../model/commands/intents.ts";
+  import type { Target } from "../../model/commands/actions.ts";
     import ContextMenu from "./ContextMenu.svelte";
   import Actions from "./Actions.svelte";
-  import type { Action, Target } from "$lib/actions.ts";
   import Gauge from "./Gauge.svelte";
   import { rearOutletY, rearTruckHeight } from "$lib/geometry/rear-truck";
   import RearTruck from "./RearTruck.svelte";
@@ -27,7 +28,7 @@
   import { lineColor } from "$lib/line-colors.ts";
   import WyeDrawing from "./WyeDrawing.svelte";
   import PieceStrip from "./PieceStrip.svelte";
-  import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/pieces.ts";
+  import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
   import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
   import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
@@ -72,18 +73,8 @@
     resetKey,
     initialOverview = false,
     onShowReach,
-    onToggleLock,
     onSelect,
-    onMove,
-    onToggleNozzle,
-    onNozzleOpen,
-    onNozzleSetting,
-    onNozzlePattern,
-    onNozzleAim,
-    onHoseSize,
-    onLength,
-    onToggleFitting,
-    onAction,
+    onIntent,
     fitSignal = 0,
     phone = false,
     landscape = false,
@@ -96,13 +87,10 @@
     onDeselect,
     others = [],
     onPick,
-    onOtherNozzle,
-    onGate,
     editedPath = [],
     editedName = "",
     linePaths = [],
     outletFlows = {},
-    onPlace,
     showGauges = true,
     trueScale = false,
   }: {
@@ -120,24 +108,10 @@
     resetKey: string;
     initialOverview?: boolean;
     onShowReach?: () => void;
-    /** Lock or unlock the length of section `i` (UX.md §2). */
-    onToggleLock: (i: number) => void;
     /** Select; `open` false when a drag selects, so the phone's sheet stays shut over the canvas. */
     onSelect: (s: Selection, open?: boolean) => void;
-    /** Move the coupling at the end of a section to a horizontal run and height (onMove). */
-    onMove: (sectionIndex: number, runM: number, elevationM: number) => void;
-    onToggleNozzle: () => void;
-    /** The nozzle controls on a canvas toolbar; the page runs the edit. */
-    onNozzleOpen: (open: boolean) => void;
-    onNozzleSetting: (flowGpm: number) => void;
-    onNozzlePattern: (pattern: number) => void;
-    onNozzleAim: (aimDeg: number) => void;
-    onHoseSize: (sectionIndex: number, hoseSizeId: string) => void;
-    onLength: (sectionIndex: number, lengthM: number) => void;
-    /** Place or remove a fitting at a joint (0 = pump outlet). */
-    onToggleFitting: (joint: number, kind: FittingKind) => void;
-    /** Run an action from lib/actions.ts (toolbars, menu). */
-    onAction: (action: Action, target: Target) => void;
+    /** Run one typed edit; the canvas never builds a whole scenario or calls an edit helper. */
+    onIntent: (intent: Intent) => void;
     /** Changes when "Ver toda la línea" runs from the action list: the whole lay is shown. */
     fitSignal?: number;
     /** Touch layout below 1024 px: the sheet replaces floating toolbars (UX.md §10.9). */
@@ -165,18 +139,12 @@
     /** A tap on another line: edit that line, with this selected (its own coordinates). */
     /** Edit another line of a branched lay; `open` false when a drag picks it, as for `onSelect`. */
     onPick?: (path: string[], selection: Selection, open?: boolean) => void;
-    onOtherNozzle?: (path: string[]) => void;
-    /** Open or shut a wye outlet's valve (its lever on the side-view wye). */
-    onGate?: (path: string[]) => void;
     /** The edited line's path and name, and every line's path in outlet order. */
     editedPath?: string[];
     editedName?: string;
     linePaths?: string[][];
     /** Each wye outlet's flow, by path joined with "/": an open empty outlet's spill. */
     outletFlows?: Record<string, number | null>;
-    /** Drop the picked piece on a spot (lib/pieces.ts); the page applies it as one undo step. */
-    /** `path` names another line of a branched lay, which becomes the edited one; the spot is in its numbering. */
-    onPlace?: (piece: PieceId, spot: Spot, path?: string[]) => void;
     /** Ajustes › Vista (UX.md §10.1): changes no number; the page remembers them per browser. */
     showGauges?: boolean;
     trueScale?: boolean;
@@ -342,6 +310,10 @@
   );
   const last = $derived(layout.nodes.length - 1);
   const authoredId = (i: number) => scenario.sections[i]?.id ?? "";
+  const intentSection = (i: number) => scenario.sections[i]?.id;
+  const intentJoint = (joint: number): JointTarget => joint === 0
+    ? { kind: "pump" }
+    : { kind: "section", id: scenario.sections[joint - 1].id! };
   const selectedSectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
   const selectedJointIndex = $derived(selection?.kind === "joint" ? jointIndex(scenario, selection.id) : null);
   const isSection = (i: number) => selection?.kind === "section" && selection.id === authoredId(i);
@@ -684,7 +656,7 @@
     constrained = !section.lengthFree && Math.hypot(run, height - press.upElevationM) > section.lengthM + 0.05;
     const node = layout.nodes[dragging];
     if (run !== Math.round((node.distanceM - layout.nodes[i].distanceM) * 2) / 2 || height !== node.elevationM) {
-      onMove(i, run, height);
+      onIntent({ kind: "move-coupling", line: view.path, sectionId: intentSection(i)!, runM: run, elevationM: height });
     }
   }
 
@@ -726,7 +698,7 @@
     const step = moves[event.key];
     if (step) {
       event.preventDefault();
-      onMove(i, step[0], step[1]);
+      onIntent({ kind: "move-coupling", line: view.path, sectionId: intentSection(i)!, runM: step[0], elevationM: step[1] });
     } else if (event.key === "Enter") {
       onSelect(nodeTarget(node));
     }
@@ -1258,7 +1230,7 @@
   /**
    * Removing what is selected, where it is (owner, 2026-10-18: "we should be
    * able to remove stuff while there"): a × on the selection, by Quitar's
-   * own rules (lib/pieces.ts), so it removes and refuses the same things.
+   * own rules (model/commands/pieces.ts), so it removes and refuses the same things.
    * Delete or Backspace does the same.
    */
   const removable = $derived.by(() => {
@@ -1291,7 +1263,7 @@
     // Read before placing: the removal clears the selection, and with it `removable`.
     const { spot, label } = removable;
     if (!spot) return;
-    onPlace?.("eraser", spot);
+    onIntent({ kind: "place", piece: "eraser", spot, line: view.path });
     say(label);
   }
   function hitSpot(c: (typeof spots)[number]) {
@@ -1299,7 +1271,7 @@
     if (c.blocked) return say(c.blocked);
     const piece = armed;
     if (isAdding(piece)) armed = null;
-    onPlace?.(piece, c.spot, c.path ?? undefined);
+    onIntent({ kind: "place", piece, spot: c.spot, line: c.path ?? view.path });
     say(c.label);
   }
 </script>
@@ -1308,7 +1280,7 @@
   <label class="canvas-aim">Inclinación {scenario.nozzle.aimDeg}°
     <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg}
       aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg} grados sobre la horizontal`}
-      oninput={(e) => onNozzleAim(e.currentTarget.valueAsNumber)} />
+      oninput={(e) => onIntent({ kind: "set-nozzle-aim", line: view.path, aimDeg: e.currentTarget.valueAsNumber })} />
     <small>{selectedTestAngle != null ? `Ensayo a ${selectedTestAngle}°` : "Sin ángulo de ensayo registrado"}</small>
   </label>
 {/snippet}
@@ -1515,7 +1487,7 @@
                 y={0}
                 selected={false}
                 color={colorOf(o.key)}
-                onToggle={() => onOtherNozzle?.(o.path)}
+                onToggle={() => onIntent({ kind: "toggle-nozzle", line: o.path })}
                 onGrab={(e) => downOther(e, o, o.layout.nodes.length - 1)}
               />
             </g>
@@ -1663,7 +1635,7 @@
           {@const jd = drawing.joints[wye.joint]}
           {#if jd}
             <g transform={`translate(${jd.x} ${jd.y}) scale(${k}) rotate(${jd.angle})`}>
-              <WyeDrawing outlets={wye.outlets} flows={outletFlows} onGate={(path: string[]) => tap(() => onGate?.(path))()} />
+              <WyeDrawing outlets={wye.outlets} flows={outletFlows} onGate={(path: string[]) => tap(() => onIntent({ kind: "toggle-gate", path }))()} />
             </g>
           {/if}
         {/each}
@@ -1720,7 +1692,7 @@
             y={0}
             selected={selection?.kind === "nozzle"}
             color={otherLines.length ? colorOf(editedKey) : null}
-            onToggle={onToggleNozzle}
+            onToggle={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: !scenario.nozzle.open })}
             onGrab={(e) => down(e, last, true)}
           />
         </g>
@@ -1772,7 +1744,7 @@
             <path class="spot-mark" d="M -4 -4 L 4 4 M 4 -4 L -4 4" />
           </g>
         {/if}
-        <!-- Where the picked piece can go (lib/pieces.ts), over everything. -->
+        <!-- Where the picked piece can go (model/commands/pieces.ts), over everything. -->
         {#each spots as c (c.key)}
           {#if c.at.from}<line class="spot-leader" x1={c.at.from.x} y1={c.at.from.y} x2={c.at.x} y2={c.at.y} stroke-width={1.5 * k} />{/if}
           <g
@@ -1813,16 +1785,16 @@
           <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
           <div class="chips" role="radiogroup" aria-label="Diámetro del tramo">
             {#each HOSE_SIZES as size (size.id)}
-              <button type="button" role="radio" aria-checked={s.hoseSizeId === size.id} class:on={s.hoseSizeId === size.id} onclick={() => onHoseSize(i, size.id)}>{hoseSizeName(size)}</button>
+              <button type="button" role="radio" aria-checked={s.hoseSizeId === size.id} class:on={s.hoseSizeId === size.id} onclick={() => onIntent({ kind: "set-section-hose", line: view.path, sectionId: intentSection(i)!, hoseSizeId: size.id })}>{hoseSizeName(size)}</button>
             {/each}
           </div>
           <div class="chips">
-            <button type="button" aria-label={`Acortar ${u.l(15)} ${u.length}`} onclick={() => onLength(i, s.lengthM - 15)}>−{u.l(15, 0)} {u.length}</button>
+            <button type="button" aria-label={`Acortar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM - 15 })}>−{u.l(15, 0)} {u.length}</button>
             <span class="len">{u.l(s.lengthM)} {u.length}</span>
-            <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onLength(i, s.lengthM + 15)}>+{u.l(15, 0)} {u.length}</button>
-            <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onToggleLock(i)}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
+            <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM + 15 })}>+{u.l(15, 0)} {u.length}</button>
+            <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: intentSection(i)! })}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
           </div>
-          <Actions target={{ kind: "section", id: s.id! }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "section", id: s.id! }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
           {@render removeButton()}
         </div>
       {/if}
@@ -1839,9 +1811,9 @@
         >
           <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
           {#if selectedJointIndex !== null}
-            <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onToggleFitting(selectedJointIndex!, kind)} />
+            <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onIntent({ kind: "toggle-fitting", line: view.path, joint: intentJoint(selectedJointIndex!), fitting: kind })} />
           {/if}
-          <Actions target={selection} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={selection} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
           {@render removeButton()}
         </div>
       {/if}
@@ -1872,13 +1844,13 @@
             <div class="chips"><span class="len">Sin pitón · {u.q(deliveredFlow(result), 0)} {u.flow}</span></div>
           {:else}
             <div class="chips" role="radiogroup" aria-label="Manija" data-tour="manija">
-              <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onNozzleOpen(false)}>Cerrado</button>
-              <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onNozzleOpen(true)}>Abierto</button>
+              <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: false })}>Cerrado</button>
+              <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: true })}>Abierto</button>
             </div>
             {#if n.kind === "selectable"}
               <div class="chips" role="radiogroup" aria-label={`Caudal (anillo), ${u.flow}`}>
                 {#each n.settingsGpm as q (q)}
-                  <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onNozzleSetting(q)}>{u.q(q, 0)}</button>
+                  <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onIntent({ kind: "set-nozzle-setting", line: view.path, flowGpm: q })}>{u.q(q, 0)}</button>
                 {/each}
               </div>
             {/if}
@@ -1886,12 +1858,12 @@
               <div class="chips" role="radiogroup" aria-label="Patrón">
                 {#each PATTERN_STOPS as stop (stop.value)}
                   {@const on = stop.value === 0 ? n.pattern === 0 : Math.abs(n.pattern - stop.value) < 0.13}
-                  <button type="button" role="radio" aria-checked={on} class:on onclick={() => onNozzlePattern(stop.value)}>{stop.label}</button>
+                  <button type="button" role="radio" aria-checked={on} class:on onclick={() => onIntent({ kind: "set-nozzle-pattern", line: view.path, pattern: stop.value })}>{stop.label}</button>
                 {/each}
               </div>
             {/if}
           {/if}
-          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onAction} />
+          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
           {@render removeButton()}
         </div>
       {/if}
@@ -1968,7 +1940,7 @@
 {/if}
 
 {#if menu}
-  <ContextMenu target={menu.target} x={menu.x} y={menu.y} choices={menu.choices} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} {onAction} onClose={() => (menu = null)} />
+  <ContextMenu target={menu.target} x={menu.x} y={menu.y} choices={menu.choices} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} {onIntent} onClose={() => (menu = null)} />
 {/if}
 
 <style>

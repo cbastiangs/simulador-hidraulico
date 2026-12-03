@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AppDocument } from "$lib/document.ts";
+  import type { AppDocument } from "../../model/document.ts";
   import { readLibrary, writeLibrary, downloadScenario, type SavedLay } from "$lib/library.ts";
   let { open, scenario, onOpen, onClose }: { open: boolean; scenario: AppDocument; onOpen: (s: AppDocument) => void; onClose: () => void } = $props();
   let dialog: HTMLDialogElement | undefined = $state();

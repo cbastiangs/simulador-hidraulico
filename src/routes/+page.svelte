@@ -3,7 +3,7 @@
   import { resolve } from "$app/paths";
   import { u } from "$lib/display-units.svelte.ts";
   import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
-  import { withElementIds, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
@@ -19,17 +19,16 @@
   import PumpPanel from "$lib/components/PumpPanel.svelte";
   import Sources from "$lib/components/Sources.svelte";
   import Sheet, { CLOSED_PX, sheetHeights, type SheetState } from "$lib/components/Sheet.svelte";
-  import type { Action, Target } from "$lib/actions.ts";
-  import * as edit from "$lib/edit.ts";
+  import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import { METHOD_LABELS } from "$lib/methods.ts";
   import Settings from "$lib/components/Settings.svelte";
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
   import * as share from "$lib/share.ts";
-  import { selectionExists, type Selection } from "$lib/selection.ts";
+  import { selectionExists, type Selection } from "../model/selection.ts";
   import TreeResults from "$lib/components/TreeResults.svelte";
-  import * as branch from "$lib/branch-edit.ts";
-  import { editLine, lineTo } from "../model/line.ts";
+  import { leafPaths } from "../model/commands/branch.ts";
+  import { lineTo, segmentAt } from "../model/line.ts";
   import { EXAMPLES, PRACTICES } from "../model/content/catalog.ts";
   import { loadContentLibrary } from "../model/content/library.ts";
   import { leafColor } from "$lib/line-colors.ts";
@@ -45,13 +44,14 @@
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
   import { lessons } from "$lib/lessons.ts";
-  import { parseDocument, pathKey, wrapScenario, type AppDocument, type Exercise } from "$lib/document.ts";
+  import { parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
   import PracticeSummary from "$lib/components/PracticeSummary.svelte";
   import FireFlowPractice from "$lib/components/FireFlowPractice.svelte";
-  import { feetToMeters } from "$hydraulics/units.ts";
-  import * as pieces from "$lib/pieces.ts";
+  import type { Intent } from "../model/commands/intents.ts";
+  import type { ExerciseIntent } from "../model/commands/exercise.ts";
+  import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
   import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
   import { setCompare, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
 
@@ -91,12 +91,6 @@
   const practiceRevealed = $derived(!!activeDocument.exercise && workspace.revealedPracticeKey === practiceKey);
   function revealPractice(value: boolean) { workspace.revealedPracticeKey = value ? practiceKey : null; }
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
-  function changeExercise(exercise: Exercise | undefined, key = "") {
-    applyDocument({ ...activeDocument, exercise }, key);
-  }
-  function addExercise() {
-    changeExercise({ lengthM: feetToMeters(40), widthM: feetToMeters(30), involvedFraction: 0.25, assignments: [] });
-  }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
@@ -166,50 +160,43 @@
     sheet = "closed";
   }
 
-  // Every action (lib/actions.ts) runs here, whichever surface offered it:
-  // one undo step, then the selection it names.
+  // Every edit is a typed intent; the workspace applies it and owns history.
   let fitSignal = $state(0);
-  function runAction(action: Action, target: Target) {
-    const c = { scenario: view.line, view, tree: scenario, target, requiredPsi: result.requiredPumpPressurePsi };
-    if (action.blocked?.(c)) return;
-    const out = action.run(c);
-    if (out.line) applyLine(out.line, "", out.anchor);
-    if (out.tree) {
-      apply(out.tree.tree);
-      selectedPath = out.tree.path;
-      keepSelection();
-    }
-    if (out.view === "fit") fitSignal += 1;
-    if (out.select === null) deselect();
-    else if (out.select) select(out.select);
-  }
-
-  /** A piece dropped on the canvas (lib/pieces.ts, UX.md §2 "Pieces"), on any drawn line: one undo step, then what it names. */
-  function place(piece: pieces.PieceId, spot: pieces.Spot, path?: string[]) {
+  function runIntent(intent: Intent) {
+    const pausesClock = intent.kind === "set-tank" || intent.kind === "set-tank-level" ||
+      intent.kind === "refill-tank" || intent.kind === "set-water-source" ||
+      intent.kind === "set-hydrant" || intent.kind === "set-pool" || intent.kind === "apply-apparatus";
+    if (pausesClock) pauseClock();
+    else advanceClock();
     // A spot on another line edits that line: it becomes the drawn one, as a tap on it would.
-    const target = path ? lineTo(scenario, path) : view;
-    if (path) selectedPath = path;
-    const out = pieces.place(piece, spot, target, scenario);
-    if (out.line) applyLine(out.line, "", out.anchor);
-    if (out.tree) {
-      apply(out.tree.tree);
-      selectedPath = out.tree.path;
-      keepSelection();
+    if (intent.kind === "place") selectedPath = intent.line;
+    // Otherwise the drawn line stays drawn: shutting its gate (or editing another
+    // line's nozzle) must not hand the drawing to another outlet.
+    else if (network) selectedPath = view.path;
+    const { outcome, removed, changed } = workspace.dispatch(intent);
+    if (!outcome.ok) {
+      say(intentReasonText(outcome.reason, u));
+      return;
     }
-    if (out.select === null) deselect();
-    else if (out.select) select(out.select, false);
+    if (outcome.path) selectedPath = outcome.path;
+    if (outcome.select === null) deselect();
+    else if (outcome.select) select(outcome.select, intent.kind !== "place");
+    // An edit can remove the selected element (a wye's outlet, a disconnected line).
+    else keepSelection();
+    if (outcome.view === "fit") fitSignal += 1;
+    if (outcome.refit) loads += 1;
+    const resetsRun = intent.kind === "set-tank" || intent.kind === "set-tank-level" ||
+      intent.kind === "refill-tank" || intent.kind === "apply-apparatus";
+    if (changed && resetsRun) workspace.resetRun();
+    if (changed && removed > 0) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
   }
 
-  // Undo and redo live in the workspace (UX.md §2). Every edit goes through
-  // `apply`; a burst of edits with the same key (one drag, one typed field) is one step.
-  function apply(next: Scenario, key = "") {
-    if (next === scenario) return;
-    // The clock drains the old lay before the new document becomes current.
+  function runExerciseIntent(intent: ExerciseIntent) {
     advanceClock();
-    // Edits may create or copy elements; every element keeps a unique id (ARCHITECTURE.md §5.2).
-    const removed = workspace.dispatch(next, key);
-    if (removed > 0) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
+    const outcome = workspace.dispatchExercise(intent);
+    if (!outcome.ok) say(exerciseReasonText(outcome.reason));
   }
+
   function applyDocument(next: AppDocument, key = "") {
     if (next === activeDocument) return;
     advanceClock();
@@ -225,25 +212,6 @@
   function selectLine(path: string[]) {
     if (landscapePanel) landscapePanel.scrollTop = 0;
     selectedPath = path;
-    keepSelection();
-  }
-
-  /** An edit of the whole branched lay (gates, lines, wyes). */
-  function applyTree(next: Scenario) {
-    // The drawn line stays drawn: shutting its gate must not hand the drawing to another outlet.
-    if (network) selectedPath = view.path;
-    apply(next);
-    keepSelection();
-  }
-
-  /**
-   * An edit of the drawn line, from the canvas, the panel or an action. On a
-   * branched lay it maps back into the tree; `anchor` is the hose the edit
-   * was made at, so a new hose joins its segment.
-   */
-  function applyLine(next: LineData, key = "", anchor?: string) {
-    if (next === view.line) return;
-    apply(editLine(scenario, view, next, anchor), network && key ? `${pathKey(view.path)}:${key}` : key);
     keepSelection();
   }
 
@@ -325,7 +293,7 @@
     !network && scenario.sections.length === 1 && !!practiceReadings?.lines[0]?.assigned);
   // The 1½″ counterfactual of the canonical lay, solved only while the practice shows it.
   const diameterSmall = $derived(diameterPractice && practiceRevealed && scenario.sections[0]?.hoseSizeId !== "1-1/2"
-    ? solveScenarioTreeWithTank(edit.setSectionHose(scenario, 0, "1-1/2"), tankEmpty ? 0 : null).root.result
+    ? solveScenarioTreeWithTank(setSectionHose(scenario, 0, "1-1/2"), tankEmpty ? 0 : null).root.result
     : null);
   async function inspectPracticeHose() {
     practiceOpen = false;
@@ -371,12 +339,12 @@
   const others = $derived.by(() => {
     if (!network) return [];
     const drawn = view.path;
-    return branch.leafPaths(scenario)
+    return leafPaths(scenario)
       .filter((p) => pathKey(p) !== pathKey(drawn))
       .map((p) => {
         const v = lineTo(scenario, p);
         const shared = p.findIndex((id, i) => drawn[i] !== id);
-        const shut = p.some((_, i) => !(branch.segmentAt(scenario, p.slice(0, i + 1)) as { open: boolean }).open);
+        const shut = p.some((_, i) => !(segmentAt(scenario, p.slice(0, i + 1)) as { open: boolean }).open);
         return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, view: v, result: pathReading(network.root, p), from: v.junctions[shared].joint, shut };
       });
   });
@@ -384,7 +352,7 @@
   const budgetLines = $derived.by(() => {
     if (!network) return [];
     const edited = pathKey(view.path);
-    return branch.leafPaths(scenario).map((p) => {
+    return leafPaths(scenario).map((p) => {
       const key = pathKey(p);
       if (key === edited) {
         return { key, path: p, name: lineName.split(" › ").at(-1) ?? "", color: leafColor(scenario, p) ?? "", result, openEnd: lineScenario.nozzle.design === "open-end", shut: false, edited: true };
@@ -456,7 +424,7 @@
   function newLine() {
     workspace.restartPractice();
     pauseClock();
-    applyDocument(wrapScenario(withElementIds(edit.blankLine(scenario))));
+    applyDocument(wrapScenario(withElementIds(blankLine(scenario))));
     workspace.resetRun();
     selectedPath = [];
     loads += 1;
@@ -615,11 +583,6 @@
     if (clockRunning) pauseClock();
     else workspace.resume(totalFlow, performance.now());
   }
-  function changeTank(next: Scenario) {
-    pauseClock();
-    apply(next);
-    workspace.resetRun();
-  }
   $effect(() => {
     const timer = setInterval(advanceClock, 500);
     const hidden = () => { if (document.hidden) { pauseClock(); persist(); } };
@@ -646,7 +609,7 @@
     <h2>Línea</h2>
     <label class="field">
       <span>Nombre</span>
-      <input type="text" value={scenario.name} maxlength="80" oninput={(e) => apply(edit.setName(scenario, e.currentTarget.value), "name")} />
+      <input type="text" value={scenario.name} maxlength="80" oninput={(e) => runIntent({ kind: "set-name", name: e.currentTarget.value })} />
     </label>
   </section>
 {/snippet}
@@ -662,14 +625,14 @@
       <button type="button" aria-pressed={pumpTab === "curve"} onclick={() => pumpTab = "curve"}>Curva y control</button>
     </nav>
     {#if pumpTab === "truck"}
-      <TruckPanel {scenario} onchange={next => { pauseClock(); applyTree(next); }} />
+      <TruckPanel {scenario} onIntent={runIntent} />
     {:else if pumpTab === "discharges"}
-      <DischargesPanel {scenario} {network} onchange={applyTree} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = lineTo(scenario, path).line.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
+      <DischargesPanel {scenario} {network} onIntent={runIntent} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = lineTo(scenario, path).line.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
     {:else if pumpTab === "tank"}
-      <SupplyPanel {scenario} operation={pumpResult.pump} onchange={next => { pauseClock(); applyTree(next); }} />
-      {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} tank={liveTank} flowGpm={totalFlow} running={clockRunning} onchange={changeTank} onToggle={toggleClock} />{/if}
+      <SupplyPanel {scenario} operation={pumpResult.pump} onIntent={runIntent} />
+      {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} tank={liveTank} flowGpm={totalFlow} running={clockRunning} onIntent={runIntent} onToggle={toggleClock} />{/if}
     {:else}
-      <PumpCurvePanel {scenario} operation={pumpResult.pump} onchange={applyTree} />
+      <PumpCurvePanel {scenario} operation={pumpResult.pump} onIntent={runIntent} />
     {/if}
   {/if}
   {#if lineScenario.sections.length && (selection?.kind !== "pump" || pumpTab === "discharges")}
@@ -677,9 +640,9 @@
     scenario={lineScenario}
     {view}
     {selection}
-    floorM={edit.floorOf(scenario)}
+    floorM={scenario.floorHeightM}
     onClose={deselect}
-    onchange={(line) => applyLine(line, `inspector:${JSON.stringify(selection)}`)}
+    onIntent={runIntent}
     onSelect={select}
     requiredPsi={result.requiredPumpPressurePsi}
     diameterReferenceGpm={diameterPractice && practiceRevealed ? practiceReadings?.reference.requiredFlowGpm : undefined}
@@ -687,10 +650,8 @@
     {result}
     {readings}
     branched={!!network}
-    onAction={runAction}
     tree={scenario}
     {outlets}
-    onTree={applyTree}
     onLine={selectLine}
   />
   {/if}
@@ -727,7 +688,7 @@
 {/snippet}
 
 {#snippet pumpPanel(mode: "strip" | "head" | "full" | "bar")}
-  <PumpPanel {scenario} result={pumpResult} {network} onchange={(s) => apply(s, "pump")} strip={mode === "strip"} head={mode === "head"} full={mode === "full"} onOpen={() => select({ kind: "pump" })} />
+  <PumpPanel {scenario} result={pumpResult} {network} onIntent={runIntent} strip={mode === "strip"} head={mode === "head"} full={mode === "full"} onOpen={() => select({ kind: "pump" })} />
   {#if (scenario.source.hydrant || scenario.source.pool) && mode !== "full"}
     {@const op = pumpResult.pump}
     <button class="supply-readings" type="button" title="Abrir abastecimiento" onclick={() => { pumpTab = "tank"; select({ kind: "pump" }); }}>
@@ -830,9 +791,7 @@
   </div>
   <div class="canvas" data-tour="canvas">
     {#if !lineScenario.sections.length && network}
-      <EmptyPumpCanvas {scenario} {network} onPump={() => select({ kind: "pump" })}
-        onGate={id => applyTree(branch.toggleGate(scenario, [id]))}
-        onConnect={(id, size) => { applyTree(branch.connectOutlet(scenario, [id], size)); selectedPath = [id]; loads += 1; deselect(); }} />
+      <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
     {:else}
     <Canvas
       scenario={lineScenario}
@@ -848,39 +807,26 @@
       visibleBottom={canvasBottom}
       bottomInsetPx={pressureDockHeight}
       topInsetPx={activeDocument.exercise ? practiceHeaderHeight + 12 : 0}
-      floorM={edit.floorOf(scenario)}
+      floorM={scenario.floorHeightM}
       onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
       initialOverview={presetId === DEFAULT_PRESET || others.length > 0}
       resetKey={`${presetId}#${loads}`}
       onSelect={select}
       onTapEmpty={deselect}
       onDeselect={deselect}
-      onMove={(i, runM, elevationM) => applyLine(edit.moveCoupling(lineScenario, i, { runM, elevationM }), `move:${i}`)}
-      onToggleLock={(i) => applyLine(edit.toggleLengthLock(lineScenario, i))}
-      onHoseSize={(i, id) => applyLine(edit.setSectionHose(lineScenario, i, id))}
-      onLength={(i, m) => applyLine(edit.setSectionLength(lineScenario, i, m), `length:${i}`)}
-      onToggleFitting={(j, kind) => applyLine(edit.toggleFitting(lineScenario, j, kind))}
-      onToggleNozzle={() => applyLine(edit.setNozzleOpen(lineScenario, !lineScenario.nozzle.open))}
-      onNozzleOpen={(open) => applyLine(edit.setNozzleOpen(lineScenario, open))}
-      onNozzleSetting={(flowGpm) => applyLine(edit.setNozzleSetting(lineScenario, flowGpm))}
-      onNozzlePattern={(pattern) => applyLine(edit.setNozzlePattern(lineScenario, pattern))}
-      onNozzleAim={(aimDeg) => applyLine(edit.setNozzleAim(lineScenario, aimDeg), "nozzle:aim")}
-      onAction={runAction}
+      onIntent={runIntent}
       {fitSignal}
       {others}
       editedPath={view.path}
       editedName={lineName.split(" › ").at(-1)}
-      linePaths={network ? branch.leafPaths(scenario) : []}
+      linePaths={network ? leafPaths(scenario) : []}
       outletFlows={Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm]))}
-      onGate={(path) => applyTree(branch.toggleGate(scenario, path))}
       onPick={(path, sel, open) => {
         selectedPath = path;
         select(sel, open);
       }}
-      onPlace={place}
       {showGauges}
       {trueScale}
-      onOtherNozzle={(path) => applyTree(branch.editSegment(scenario, path, (s) => ({ ...s, nozzle: { ...s.nozzle, open: !s.nozzle.open } })))}
     />
     {/if}
   </div>
@@ -921,7 +867,7 @@
 
 {#if storageReady}
   {#key practiceEpoch}
-  <FireFlowPractice open={practiceOpen} doc={activeDocument} readings={practiceReadings} revealed={practiceRevealed} guesses={workspace.guesses} onReveal={revealPractice} onClose={() => practiceOpen = false} onAdd={addExercise} onCompareHoses={diameterPractice ? inspectPracticeHose : undefined} onchange={changeExercise} />
+  <FireFlowPractice open={practiceOpen} doc={activeDocument} readings={practiceReadings} revealed={practiceRevealed} guesses={workspace.guesses} onReveal={revealPractice} onClose={() => practiceOpen = false} onCompareHoses={diameterPractice ? inspectPracticeHose : undefined} onExerciseIntent={runExerciseIntent} />
 {/key}
 {/if}
 
@@ -931,7 +877,7 @@
   open={settingsOpen}
   onClose={() => (settingsOpen = false)}
   {scenario}
-  onScenario={(next, key) => apply(next, key)}
+  onIntent={runIntent}
   compareId={comparing}
   onCompare={setCompare}
   {showGauges}

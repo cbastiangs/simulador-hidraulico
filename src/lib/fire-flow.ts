@@ -1,7 +1,7 @@
 import { pathResult, readingsById, type ScenarioTreeResult } from '../hydraulics/solve.ts';
 import type { SeriesResult } from '../hydraulics/series.ts';
 import { compareNfaFireFlow, calculateNfaFireFlow } from '../extinguishment/fire-flow.ts';
-import { terminals, type AppDocument } from './document.ts';
+import { terminals, type AppDocument } from '../model/document.ts';
 
 /** Aggregate terminal delivery only; upstream shared-feed terms are never summed. */
 export function exerciseReadings(

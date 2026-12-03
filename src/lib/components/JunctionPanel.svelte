@@ -1,10 +1,14 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
-  import * as branch from "$lib/branch-edit.ts";
-  import { pathKey } from "$lib/document.ts";
+  import { deviceLimit } from "../../model/commands/branch.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
+  import { pathKey } from "../../model/document.ts";
+  import { segmentAt, type Junction } from "../../model/line.ts";
+  import { branchLabel } from "$lib/format/branch.ts";
+  import { branchReasonText } from "$lib/format/reasons.ts";
   import { leafColor } from "$lib/line-colors.ts";
-  import { prefs, setControls } from "$lib/prefs.svelte.ts";
+  import { prefs, setControls } from "../../state/prefs.svelte.ts";
   import WyeCloseUp from "./WyeCloseUp.svelte";
 
   // A wye's panel (UX.md §2 "Branched lays"): the device (bifurco or
@@ -18,18 +22,18 @@
     tree,
     junction,
     outlets,
-    onTree,
+    onIntent,
     onLine,
   }: {
     /** The whole branched lay, which these edits change. */
     tree: Scenario;
-    junction: branch.Junction;
+    junction: Junction;
     outlets: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
-    onTree: (s: Scenario) => void;
+    onIntent: (intent: Intent) => void;
     onLine: (path: string[]) => void;
   } = $props();
 
-  const segments = $derived(junction.outlets.map((o) => ({ ...o, segment: branch.segmentAt(tree, o.path)! })));
+  const segments = $derived(junction.outlets.map((o) => ({ ...o, segment: segmentAt(tree, o.path)! })));
   const DEVICES = [{ id: "wye", label: "Bifurco" }, { id: "trifurca", label: "Trifurco" }] as const;
   const readingOf = (o: { open: boolean; path: string[]; empty: boolean }) => {
     const r = outlets[pathKey(o.path)];
@@ -42,14 +46,14 @@
   <button type="button" onclick={() => setControls(prefs.controls === "drawn" ? "plain" : "drawn")}>{prefs.controls === "drawn" ? "Ver controles simples" : "Ver bifurco dibujado"}</button>
 </div>
 {#if prefs.controls === "drawn"}
-  <WyeCloseUp outlets={segments.map((o) => ({ ...o, reading: readingOf(o) }))} onGate={(path) => onTree(branch.toggleGate(tree, path))} />
+  <WyeCloseUp outlets={segments.map((o) => ({ ...o, reading: readingOf(o) }))} onGate={(path) => onIntent({ kind: "toggle-gate", path })} />
 {/if}
 
 <div class="seg device" role="radiogroup" aria-label="Accesorio">
   {#each DEVICES as d (d.id)}
-    {@const why = d.id === junction.device ? null : branch.deviceLimit(tree, junction.owner, d.id)}
-    <button type="button" role="radio" aria-checked={junction.device === d.id} class:on={junction.device === d.id} disabled={why !== null} title={why ?? undefined}
-      onclick={() => junction.device !== d.id && onTree(branch.setDevice(tree, junction.owner, d.id))}>{d.label}</button>
+    {@const why = d.id === junction.device ? null : deviceLimit(tree, junction.owner, d.id)}
+    <button type="button" role="radio" aria-checked={junction.device === d.id} class:on={junction.device === d.id} disabled={why !== null} title={why === null ? undefined : branchReasonText(why)}
+      onclick={() => junction.device !== d.id && onIntent({ kind: "set-device", path: junction.owner, device: d.id })}>{d.label}</button>
   {/each}
 </div>
 
@@ -66,7 +70,7 @@
           </span>
         {:else}
           <b>{#if !o.segment.wye}<span class="line-dot" style:background={leafColor(tree, o.path)}></span>{/if}{o.name}</b>
-          <span>{branch.branchLabel(o.segment).slice(o.name.length + 3)}</span>
+          <span>{branchLabel(o.segment).slice(o.name.length + 3)}</span>
           <span class="reading">
             {#if !o.open}Válvula cerrada · 0 {u.flow}{:else if r?.isolated}Aislada aguas arriba{:else if r}{u.q(r.flowGpm, 0)} {u.flow}{r.nozzlePsi !== null ? ` · pitón ${u.p(r.nozzlePsi, 0)} ${u.pressure}` : ""}{/if}
           </span>
@@ -74,8 +78,8 @@
       </div>
       {#if prefs.controls === "plain"}
       <div class="seg" role="radiogroup" aria-label={`Válvula de ${o.empty ? "la salida vacía" : o.name}`}>
-        <button type="button" role="radio" aria-checked={o.open} class:on={o.open} onclick={() => !o.open && onTree(branch.toggleGate(tree, o.path))}>Abierta</button>
-        <button type="button" role="radio" aria-checked={!o.open} class:on={!o.open} onclick={() => o.open && onTree(branch.toggleGate(tree, o.path))}>Cerrada</button>
+        <button type="button" role="radio" aria-checked={o.open} class:on={o.open} onclick={() => !o.open && onIntent({ kind: "toggle-gate", path: o.path })}>Abierta</button>
+        <button type="button" role="radio" aria-checked={!o.open} class:on={!o.open} onclick={() => o.open && onIntent({ kind: "toggle-gate", path: o.path })}>Cerrada</button>
       </div>
       {/if}
       {#if !o.empty}

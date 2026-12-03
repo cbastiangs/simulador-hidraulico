@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { exerciseReadings } from '$lib/fire-flow.ts';
-  import type { ExerciseLessonId } from '$lib/document.ts';
+  import type { ExerciseLessonId } from '../../model/document.ts';
   import { exerciseLessons } from '$lib/exercise-lessons.ts';
   import { u } from '$lib/display-units.svelte.ts';
   let { readings, revealed, lessonId, compact = false, onOpen }: {

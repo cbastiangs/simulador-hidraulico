@@ -15,7 +15,7 @@
   import { driver, type Driver, type PopoverDOM } from "driver.js";
   import { onDestroy, untrack } from "svelte";
   import type { Scenario, ScenarioBranch } from "$hydraulics/scenario.ts";
-  import type { Selection } from "$lib/selection.ts";
+  import type { Selection } from "../../model/selection.ts";
 
   // The welcome tour (UX.md §8.4). Steps point at kinds of things, found by
   // their `data-tour` mark, so the tour runs on whatever lay is open; a step

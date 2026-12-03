@@ -92,9 +92,11 @@ That one decision gives:
 - **Lessons, if ever wanted:** a preset plus a few lines of text. No separate
   system.
 
-The document stores hydraulic facts (lengths, diameters, heights) and
-separately a layout (where things are drawn). Moving something on screen
-never changes the hydraulics.
+The document stores hydraulic facts (lengths, diameters, heights) plus a
+few per-element drawing annotations (`runM`, `lengthFree`, `floorHeightM`,
+nozzle `pattern` and `aimDeg`) that travel with the lay and that `compile`
+ignores (ARCHITECTURE.md D7). Moving something on screen never changes the
+hydraulics.
 
 **Evolving the format.** Strict on purpose, because documents leave the app
 (links, files). Additions are new optional fields with defaults, so old
@@ -590,7 +592,7 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
 0b. ✅ **The "Piezas" strip** (owner, 2026-10-18: "Cant find the toolbox";
    the "Añadir … al final" buttons felt wrong): a strip on the canvas's left
    edge, a tray on the phone; pick a piece, tap a lit spot (UX.md §2
-   "Pieces", `src/lib/pieces.ts`). Hoses, wyes, nozzles and an eraser.
+   "Pieces", `src/model/commands/pieces.ts`). Hoses, wyes, nozzles and an eraser.
    Adding and removing left the panel (owner: buttons there "feel really
    awkward"). **Deferred:** dragging a piece from the strip (it would reuse
    the same spots; tap-then-tap is the phone's way anyway) and fittings as

@@ -2,8 +2,11 @@
   import { onMount } from "svelte";
   import type { Scenario } from "$hydraulics/scenario.ts";
   import { WATEROUS_CX, parsePump } from "$hydraulics/pump.ts";
-  import { BUILTIN_APPARATUS, M11_5_APPARATUS, readApparatus, writeApparatus, parseApparatus, applyApparatus, type Apparatus } from "$lib/apparatus.ts";
-  let { scenario, onchange }: { scenario: Scenario; onchange: (s: Scenario) => void } = $props();
+  import { BUILTIN_APPARATUS, M11_5_APPARATUS, readApparatus, writeApparatus } from "$lib/apparatus.ts";
+  import { apparatusProblem, parseApparatus, type Apparatus } from "../../model/commands/apparatus.ts";
+  import { apparatusProblemText } from "$lib/format/intents.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
+  let { scenario, onIntent }: { scenario: Scenario; onIntent: (intent: Intent) => void } = $props();
   let saved = $state<Apparatus[]>([]);
   let draft = $state<Apparatus>(structuredClone(BUILTIN_APPARATUS[0]));
   let dirty = $state(false);
@@ -13,8 +16,10 @@
   const builtin = $derived(BUILTIN_APPARATUS.some(p => p.id === draft.id));
   const profiles = $derived([...BUILTIN_APPARATUS, ...saved]);
   const applyError = $derived.by(() => {
-    try { applyApparatus(scenario, draft); return ""; }
-    catch (e) { return e instanceof Error ? e.message : "No se puede aplicar este camión."; }
+    try {
+      const problem = apparatusProblem(scenario, draft);
+      return problem === null ? "" : apparatusProblemText(problem);
+    } catch (e) { return e instanceof Error ? e.message : "No se puede aplicar este camión."; }
   });
   onMount(() => {
     try {
@@ -45,8 +50,8 @@
     } catch (e) { message = `No se guardó el perfil. ${e instanceof Error ? e.message : "Almacenamiento no disponible."}`; }
   }
   function apply() {
-    try { onchange(applyApparatus(scenario, draft)); message = "Camión aplicado. Sus valores quedan guardados en la tendida."; }
-    catch (e) { message = e instanceof Error ? e.message : "No se pudo aplicar el camión."; }
+    onIntent({ kind: "apply-apparatus", apparatus: draft });
+    message = "Camión aplicado. Sus valores quedan guardados en la tendida.";
   }
 </script>
 

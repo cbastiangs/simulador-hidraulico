@@ -9,7 +9,7 @@ import { solveSeriesLine } from "../src/hydraulics/series.ts";
 import { solveScenario } from "../src/hydraulics/solve.ts";
 import { feetToMeters } from "../src/hydraulics/units.ts";
 
-import { parseDocument } from "../src/lib/document.ts";
+import { parseDocument } from "../src/model/document.ts";
 
 const PRESSURES = [0, 50, 100, 125, 150, 200];
 const HEIGHTS = [-3, 0, 3, 6];

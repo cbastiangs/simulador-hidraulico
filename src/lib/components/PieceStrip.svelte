@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PIECES, type PieceId, type Piece } from "$lib/pieces.ts";
+  import { PIECES, type PieceId, type Piece } from "$lib/format/pieces.ts";
 
   // The "Piezas" strip (UX.md §2 "Pieces"): a column on the canvas's left
   // edge on wider screens, a row in the phone's tray. Tapping a piece picks

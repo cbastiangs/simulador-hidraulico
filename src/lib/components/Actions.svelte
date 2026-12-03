@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { LineData, Scenario } from "$hydraulics/scenario.ts";
-  import { actionReasonText, actionsFor, labelOf, type Action, type Target } from "$lib/actions.ts";
+  import { actionsFor, type Target } from "../../model/commands/actions.ts";
+  import { actionReasonText, labelOf } from "$lib/format/actions.ts";
+  import type { Intent } from "../../model/commands/intents.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import type { LineView } from "../../model/line.ts";
 
@@ -14,7 +16,7 @@
     tree,
     requiredPsi,
     place,
-    onAction,
+    onIntent,
   }: {
     target: Target;
     scenario: LineData;
@@ -22,7 +24,7 @@
     tree: Scenario;
     requiredPsi: number | null;
     place: "quick" | "panel";
-    onAction: (action: Action, target: Target) => void;
+    onIntent: (intent: Intent) => void;
   } = $props();
 
   const ctx = $derived({ scenario, tree, view, target, requiredPsi });
@@ -37,7 +39,7 @@
   <div class="actions {place}">
     <div class="row">
       {#each items as { a, label, why } (a.id)}
-        <button type="button" class:danger={a.danger} disabled={why !== null} title={why ?? undefined} onclick={() => onAction(a, target)}>{label}</button>
+        <button type="button" class:danger={a.danger} disabled={why !== null} title={why ?? undefined} onclick={() => onIntent({ kind: "action", id: a.id, target, line: view.path, requiredPsi })}>{label}</button>
       {/each}
     </div>
     {#if place === "panel" && reasons.length > 0}

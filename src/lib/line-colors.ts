@@ -1,6 +1,6 @@
 import type { Scenario } from "$hydraulics/scenario.ts";
-import { leafPaths } from "./branch-edit.ts";
-import { pathKey } from "./document.ts";
+import { leafPaths } from "../model/commands/branch.ts";
+import { pathKey } from "../model/document.ts";
 
 // A colour per line of a branched lay (UX.md §2, owner 2026-10-17): a dot
 // beside its name and its gauges, like the coloured discharges of a pump panel.
