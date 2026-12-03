@@ -1,0 +1,185 @@
+{
+  "schema": "simulador-hidraulico/document",
+  "version": 3,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Práctica · 3. Segunda descarga",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 140,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "rpm",
+        "speedRpm": 3200
+      }
+    },
+    "sections": [],
+    "nozzle": {
+      "kind": "selectable",
+      "specId": "AKR-17204001",
+      "settingsGpm": [
+        30,
+        60,
+        95,
+        125
+      ],
+      "ratedFlowGpm": 95,
+      "ratedPressurePsi": 100,
+      "pattern": 0,
+      "open": true,
+      "design": "fog",
+      "inletIn": 1.5
+    },
+    "discharges": [
+      {
+        "id": "outlet-1",
+        "name": "Descarga 1",
+        "open": true,
+        "sections": [
+          {
+            "hoseSizeId": "2-1/2",
+            "diameterIn": 2.5,
+            "frictionCoefficient": 2,
+            "lengthM": 30,
+            "endElevationM": 0,
+            "runM": 8
+          }
+        ],
+        "nozzle": {
+          "kind": "selectable",
+          "specId": "PRO-368",
+          "settingsGpm": [
+            95,
+            125,
+            150,
+            200,
+            250
+          ],
+          "ratedFlowGpm": 250,
+          "ratedPressurePsi": 100,
+          "pattern": 0,
+          "open": true,
+          "inletIn": 2.5,
+          "design": "fog"
+        },
+        "outletSizeIn": 2.5
+      },
+      {
+        "id": "outlet-2",
+        "name": "Descarga 2",
+        "open": false,
+        "sections": [
+          {
+            "hoseSizeId": "2-1/2",
+            "diameterIn": 2.5,
+            "frictionCoefficient": 2,
+            "lengthM": 30,
+            "endElevationM": 0,
+            "runM": 28
+          }
+        ],
+        "nozzle": {
+          "kind": "selectable",
+          "specId": "PRO-368",
+          "settingsGpm": [
+            95,
+            125,
+            150,
+            200,
+            250
+          ],
+          "ratedFlowGpm": 250,
+          "ratedPressurePsi": 100,
+          "pattern": 0,
+          "open": true,
+          "inletIn": 2.5,
+          "design": "fog"
+        },
+        "outletSizeIn": 2.5
+      },
+      {
+        "id": "outlet-3",
+        "name": "Descarga 3",
+        "open": false,
+        "outletSizeIn": 2.5,
+        "sections": [],
+        "nozzle": {
+          "kind": "fixed-orifice",
+          "specId": null,
+          "settingsGpm": [],
+          "ratedFlowGpm": 100,
+          "ratedPressurePsi": 100,
+          "pattern": 0.25,
+          "open": true,
+          "design": "open-end"
+        }
+      }
+    ]
+  },
+  "exercise": {
+    "lengthM": 18.288,
+    "widthM": 18.288,
+    "involvedFraction": 0.5,
+    "assignments": [
+      {
+        "nozzleId": "n2",
+        "role": "attack"
+      },
+      {
+        "nozzleId": "n3",
+        "role": "backup"
+      }
+    ],
+    "lessonId": "second-discharge"
+  },
+  "guide": {
+    "purpose": "Segunda descarga: ¿qué le pasa a la primera línea al abrir otra con el acelerador fijo?",
+    "steps": [
+      "La bomba está en «RPM fijas» a 3200 rpm de eje: acelerador fijo, unos {p:141} con una línea. Guarda las lecturas iniciales.",
+      "Selecciona la bomba y abre Descarga 2. Compara la Descarga 1, el total y la presión.",
+      "Cierra Descarga 2, cambia la bomba a «Presión» y guarda otra vez las lecturas. Abre Descarga 2 de nuevo."
+    ],
+    "expect": "Con giro fijo, la Descarga 1 baja unos {q:4.4} y la bomba unos {p:4.4}: poco, porque la curva es casi plana a estos caudales. Con el gobernador de presión, la Descarga 1 no cambia."
+  }
+}

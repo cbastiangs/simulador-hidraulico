@@ -1,0 +1,104 @@
+{
+  "schema": "simulador-hidraulico/document",
+  "version": 3,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Práctica · 1. Diámetro de manguera",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 125,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "pressure",
+        "speedRpm": 4000
+      }
+    },
+    "sections": [
+      {
+        "hoseSizeId": "1-1/2",
+        "diameterIn": 1.5,
+        "frictionCoefficient": 24,
+        "lengthM": 60,
+        "endElevationM": 0
+      }
+    ],
+    "nozzle": {
+      "kind": "selectable",
+      "specId": "AKR-1723P",
+      "settingsGpm": [
+        95,
+        125,
+        150,
+        200
+      ],
+      "ratedFlowGpm": 150,
+      "ratedPressurePsi": 100,
+      "pattern": 0,
+      "open": true,
+      "design": "fog",
+      "inletIn": 1.5
+    }
+  },
+  "exercise": {
+    "lengthM": 12.192,
+    "widthM": 9.144,
+    "involvedFraction": 0.375,
+    "assignments": [
+      {
+        "nozzleId": "n1",
+        "role": "attack"
+      }
+    ],
+    "lessonId": "diameter"
+  },
+  "guide": {
+    "purpose": "Diámetro de manguera: ¿cuánto caudal gana la línea al pasar de 1½″ a 2½″?",
+    "steps": [
+      "Mira la entrega y la fricción de la línea de 1½″.",
+      "Selecciona el tramo y cambia de 1½″ a 2½″. Mantén el largo, la bomba y el pitón.",
+      "Compara la fricción y la entrega con las de antes."
+    ],
+    "expect": "La fricción baja mucho y la entrega sube: con menos pérdida en la manguera, llega más presión al pitón."
+  }
+}

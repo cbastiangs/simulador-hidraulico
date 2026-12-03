@@ -1,0 +1,99 @@
+{
+  "schema": "simulador-hidraulico/document",
+  "version": 3,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Ataque al 3.º piso: 2½″ + 1½″, pitón combinado",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 132,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "pressure",
+        "speedRpm": 4000
+      }
+    },
+    "sections": [
+      {
+        "hoseSizeId": "2-1/2",
+        "diameterIn": 2.5,
+        "frictionCoefficient": 2,
+        "lengthM": 30,
+        "endElevationM": 0
+      },
+      {
+        "hoseSizeId": "1-1/2",
+        "diameterIn": 1.5,
+        "frictionCoefficient": 24,
+        "lengthM": 30,
+        "endElevationM": 6
+      }
+    ],
+    "nozzle": {
+      "kind": "selectable",
+      "specId": "AKR-17204001",
+      "settingsGpm": [
+        30,
+        60,
+        95,
+        125
+      ],
+      "ratedFlowGpm": 95,
+      "ratedPressurePsi": 100,
+      "pattern": 0,
+      "open": true,
+      "design": "fog",
+      "inletIn": 1.5
+    }
+  },
+  "guide": {
+    "purpose": "Un ataque a un piso alto: {l:30} de 2½″ hasta la base y {l:30} de 1½″ que sube {l:6}.",
+    "steps": [
+      "Mira en la barra de presión cuánto se va en altura y cuánto en fricción.",
+      "Toca «Ideal» en la bomba para dar al pitón su presión nominal.",
+      "Cambia el tramo de 1½″ por 2½″ y compara la fricción."
+    ],
+    "expect": "La altura cuesta unos {p:8.5} y casi toda la fricción está en el tramo de 1½″."
+  }
+}

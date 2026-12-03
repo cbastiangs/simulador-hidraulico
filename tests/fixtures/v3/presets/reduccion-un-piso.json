@@ -1,0 +1,99 @@
+{
+  "schema": "simulador-hidraulico/document",
+  "version": 3,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Reducción 2½″ a 1½″, un piso arriba",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 135,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "pressure",
+        "speedRpm": 4000
+      }
+    },
+    "sections": [
+      {
+        "hoseSizeId": "2-1/2",
+        "diameterIn": 2.5,
+        "frictionCoefficient": 2,
+        "lengthM": 30,
+        "endElevationM": 3
+      },
+      {
+        "hoseSizeId": "1-1/2",
+        "diameterIn": 1.5,
+        "frictionCoefficient": 24,
+        "lengthM": 30,
+        "endElevationM": 3
+      }
+    ],
+    "nozzle": {
+      "kind": "selectable",
+      "specId": "AKR-17204001",
+      "settingsGpm": [
+        30,
+        60,
+        95,
+        125
+      ],
+      "ratedFlowGpm": 95,
+      "ratedPressurePsi": 100,
+      "pattern": 0,
+      "open": true,
+      "design": "fog",
+      "inletIn": 1.5
+    }
+  },
+  "guide": {
+    "purpose": "Una reducción de 2½″ a 1½″ un piso arriba.",
+    "steps": [
+      "Selecciona el acople entre los tramos: es la reducción.",
+      "Mira su pérdida: 0 hasta {q:350} y {p:10} por encima, la regla de entrenamiento.",
+      "Compara la fricción de cada tramo en la barra de presión."
+    ],
+    "expect": "A unos {q:95} la reducción no suma pérdida; casi toda la fricción está en el tramo de 1½″."
+  }
+}
