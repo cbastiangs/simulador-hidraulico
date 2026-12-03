@@ -7,8 +7,7 @@
 
 - 155 tests in 23 files pass; `svelte-check` 0 errors/0 warnings.
 - CI exists: test, typecheck, build.
-- Public repo; `architecture-steps-0-2` is on `origin`, clean, not yet merged
-  to `master`.
+- Public repo; the architecture work is merged into `master`.
 - No root README. Proprietary “all rights reserved” licence while the repo is
   public — resolve this contradiction.
 - Static offline app; no server/database observability or backup needed beyond
@@ -17,8 +16,8 @@
 ## P0 — do first
 
 - [x] **Commit and push the architecture branch.** Done 2026-12-03 (`e272bc5`).
-- [ ] **Merge it.** Open a PR to `master`, let CI go green, merge.
-  - Acceptance: CI green on the PR; `master` contains `e272bc5`.
+- [x] **Merge it.** Done 2026-12-03: CI green, `master` fast-forwarded to the
+  branch.
 
 - [ ] **Add the missing root `README.md`.**
   - What it is, who it is for, screenshots, how to run/test, model limits,
@@ -59,5 +58,5 @@
 | Date | Change | Verification | Remaining risk |
 |---|---|---|---|
 | 2026-11-30 | Backlog written | — | Not executed yet |
-| 2026-12-03 | Branch committed and pushed; baseline updated | 155 tests, typecheck, build pass | Branch not merged; README and licence open |
+| 2026-12-03 | Branch committed and pushed; baseline updated | 155 tests, typecheck, build pass | README and licence open |
 |  |  |  |  |
