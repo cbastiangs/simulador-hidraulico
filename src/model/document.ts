@@ -5,9 +5,18 @@ export type Assignment = { nozzleId: string; role: 'attack' | 'confinement' | 'b
 export const EXERCISE_LESSON_IDS = ['diameter', 'nozzle-capacity', 'second-discharge'] as const;
 export type ExerciseLessonId = typeof EXERCISE_LESSON_IDS[number];
 export type Exercise = { lessonId?: ExerciseLessonId; lengthM: number; widthM: number; involvedFraction: number; assignments: Assignment[] };
-export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: ParsedScenario; exercise?: Exercise };
+/**
+ * Teaching text carried by the document (version 3; UX.md "Guided scenarios").
+ * Numbers are tokens, `{p:140}` psi, `{q:95}` US gpm, `{l:3}` metres, so the
+ * view shows them in the person's units.
+ */
+export type Guide = { purpose: string; steps: string[]; expect?: string };
+export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: ParsedScenario; exercise?: Exercise; guide?: Guide };
 /** The document version this build writes and reads after migration. */
-export const DOCUMENT_VERSION = 2;
+export const DOCUMENT_VERSION = 3;
+/** A guide number token: kind (p psi, q gpm, l metres) and value. */
+export const GUIDE_TOKEN = /\{([pql]):(-?\d+(?:\.\d+)?)\}/g;
+export const GUIDE_LIMITS = { purpose: 200, step: 300, expect: 300, steps: 6 } as const;
 /**
  * Document migrations, keyed by the version each starts from (ARCHITECTURE.md §5.2).
  *
@@ -31,6 +40,8 @@ const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {
     });
     return { ...raw, version: 2, scenario, exercise: { ...exercise, assignments } };
   },
+  /** 2 → 3: adds the optional guide; no version 2 document had one. */
+  2: (raw) => ({ ...raw, version: 3 }),
 };
 export const wrapScenario = (scenario: ParsedScenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: DOCUMENT_VERSION, scenario });
 export const pathKey = (path: readonly string[]) => JSON.stringify(path);
@@ -53,7 +64,8 @@ export function parseDocument(value: unknown): AppDocument {
   if (raw.schema === 'simulador-hidraulico/scenario') return wrapScenario(parseScenario(value));
   if (raw.schema !== 'simulador-hidraulico/document') throw new ScenarioError('schema', 'Unknown document');
   const migrated = migrate(raw, DOCUMENT_VERSION, DOCUMENT_MIGRATIONS);
-  const doc = wrapScenario(parseScenario(migrated.scenario));
+  const base = wrapScenario(parseScenario(migrated.scenario));
+  const doc = migrated.guide === undefined ? base : { ...base, guide: parseGuide(migrated.guide) };
   if (migrated.exercise === undefined) return doc;
   const e = object(migrated.exercise, 'exercise');
   const number = (key: string, min: number, max: number) => {
@@ -74,8 +86,22 @@ export function parseDocument(value: unknown): AppDocument {
   });
   return { ...doc, exercise: { lengthM, widthM, involvedFraction, assignments, ...(e.lessonId === undefined ? {} : { lessonId: e.lessonId as ExerciseLessonId }) } };
 }
+function guideText(value: unknown, path: string, max: number): string {
+  if (typeof value !== 'string' || !value.trim() || value.length > max) throw new ScenarioError(path, `Expected text of 1–${max} characters`);
+  if (/[{}]/.test(value.replace(GUIDE_TOKEN, ''))) throw new ScenarioError(path, 'Braces only in {p:n}, {q:n} or {l:n} number tokens');
+  return value.trim();
+}
+function parseGuide(value: unknown): Guide {
+  const g = object(value, 'guide');
+  if (!Array.isArray(g.steps) || g.steps.length < 1 || g.steps.length > GUIDE_LIMITS.steps) throw new ScenarioError('guide.steps', `Expected 1–${GUIDE_LIMITS.steps} steps`);
+  const guide: Guide = {
+    purpose: guideText(g.purpose, 'guide.purpose', GUIDE_LIMITS.purpose),
+    steps: g.steps.map((step, i) => guideText(step, `guide.steps.${i}`, GUIDE_LIMITS.step)),
+  };
+  return g.expect === undefined ? guide : { ...guide, expect: guideText(g.expect, 'guide.expect', GUIDE_LIMITS.expect) };
+}
 /** Keep old hydraulic-only exports readable by the previous app. */
-export const portableDocument = (doc: AppDocument) => doc.exercise ? doc : doc.scenario;
+export const portableDocument = (doc: AppDocument) => doc.exercise || doc.guide ? doc : doc.scenario;
 
 /** Removal/replacement clears assignments in the same edit; undo restores both. */
 export function withScenario(doc: AppDocument, scenario: ParsedScenario): AppDocument {

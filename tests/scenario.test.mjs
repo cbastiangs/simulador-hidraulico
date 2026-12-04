@@ -7,7 +7,7 @@ import { parseDocument } from "../src/model/document.ts";
 import { parseScenario, ScenarioError, toSeriesLine, joints } from "../src/hydraulics/scenario.ts";
 import { solveScenario, solveScenarioTree } from "../src/hydraulics/solve.ts";
 
-const PRESETS = new URL("../data/presets/", import.meta.url);
+const PRESETS = new URL("./fixtures/v1/presets/", import.meta.url);
 const EXERCISES = new URL("../data/exercises/", import.meta.url);
 const preset = (name) => JSON.parse(readFileSync(new URL(name, PRESETS), "utf8"));
 

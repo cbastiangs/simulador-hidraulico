@@ -63,7 +63,7 @@ test("a missing catalog file is rejected", () => {
 });
 
 test("an unexpected file is rejected", () => {
-  const valid = JSON.parse(readFileSync(new URL("presets/linea-basica.json", DATA), "utf8"));
+  const valid = JSON.parse(readFileSync(new URL("presets/alcance-turbojet.json", DATA), "utf8"));
   for (const path of ["/data/presets/not-in-catalog.json", "/data/exercises/not-in-catalog.json"]) {
     const files = diskFiles();
     files[path] = valid;

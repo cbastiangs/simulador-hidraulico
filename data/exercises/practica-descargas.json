@@ -1,6 +1,6 @@
 {
   "schema": "simulador-hidraulico/document",
-  "version": 1,
+  "version": 3,
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
@@ -50,7 +50,7 @@
             }
           ]
         },
-        "mode": "pressure",
+        "mode": "rpm",
         "speedRpm": 3200
       }
     },
@@ -163,18 +163,23 @@
     "involvedFraction": 0.5,
     "assignments": [
       {
-        "path": [
-          "outlet-1"
-        ],
+        "nozzleId": "n2",
         "role": "attack"
       },
       {
-        "path": [
-          "outlet-2"
-        ],
+        "nozzleId": "n3",
         "role": "backup"
       }
     ],
     "lessonId": "second-discharge"
+  },
+  "guide": {
+    "purpose": "Segunda descarga: ¿qué le pasa a la primera línea al abrir otra con el acelerador fijo?",
+    "steps": [
+      "La bomba está en «RPM fijas» a 3200 rpm de eje: acelerador fijo, unos {p:141} con una línea. Guarda las lecturas iniciales.",
+      "Selecciona la bomba y abre Descarga 2. Compara la Descarga 1, el total y la presión.",
+      "Cierra Descarga 2, cambia la bomba a «Presión» y guarda otra vez las lecturas. Abre Descarga 2 de nuevo."
+    ],
+    "expect": "Con giro fijo, la Descarga 1 baja unos {q:4.4} y la bomba unos {p:4.4}: poco, porque la curva es casi plana a estos caudales. Con el gobernador de presión, la Descarga 1 no cambia."
   }
 }

@@ -21,7 +21,7 @@
     if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit, u);
     switch (op.status) {
       case "holding": return "Mantiene la presión solicitada";
-      case "limited": return "Capacidad alcanzada · la presión cae";
+      case "limited": return `Límite de giro · ${pump?.curve.maxRpm} rpm de eje · la presión cae`;
       case "rpm": return "RPM fijas · la presión depende de la tendida";
       case "stopped": return "Bomba detenida";
       default: return pumpLimitMessage(op, u);
@@ -41,21 +41,23 @@
       <button type="button" aria-pressed={pump.mode === "pressure"} onclick={() => setMode("pressure")}>Presión</button>
       <button type="button" aria-pressed={pump.mode === "rpm"} onclick={() => setMode("rpm")}>RPM fijas</button>
     </div>
-    <NumberField label={pump.mode === "pressure" ? "Límite de giro · eje de bomba" : "Giro · eje de bomba"}
-      value={pump.speedRpm} unit="rpm" step={100} digits={0}
-      onchange={setSpeed} />
-    <p>{pump.curve.minRpm}–{pump.curve.maxRpm} rpm de eje, no de motor; 0 detiene la bomba.</p>
+    {#if pump.mode === "rpm"}
+      <NumberField label="Giro · eje de bomba" value={pump.speedRpm} unit="rpm" step={100} digits={0} onchange={setSpeed} />
+      <p>{pump.curve.minRpm}–{pump.curve.maxRpm} rpm de eje, no de motor; 0 detiene la bomba.</p>
+    {:else}
+      <p>El gobernador sube el giro hasta {pump.curve.maxRpm} rpm de eje, el máximo de esta bomba, para sostener la presión solicitada.</p>
+    {/if}
     {#if operation}
       <strong class="status" role="status">{status(operation)}</strong>
       <div class="readings">
         <span>Solicitada: {pump.mode === "pressure" ? `${u.p(scenario.source.pressurePsi, 0)} ${u.pressure}` : "control por RPM"}</span>
         <b>Descarga: {u.p(operation.pressurePsi)} {u.pressure} · {u.q(operation.flowGpm)} {u.flow}</b>
       </div>
-      {#if operation.status === "limited"}<p>La tendida demanda más agua de la que la bomba sostiene a la presión solicitada. La descarga real baja hasta equilibrarse. Cerrar una salida o cambiar el límite de giro cambia ese equilibrio.</p>
+      {#if operation.status === "limited"}<p>La tendida demanda más agua de la que la bomba sostiene a la presión solicitada. La descarga real baja hasta equilibrarse. Cerrar una salida o pedir menos presión cambia ese equilibrio.</p>
       {:else if operation.status === "outside-curve" && !operation.hydrantLimit && !operation.poolLimit}<p>La tendida exige un punto fuera de los datos disponibles. Reduce la demanda cerrando una salida o elige otra configuración; el modelo no puede afirmar cuánto entregaría aquí.</p>
       {:else if operation.status === "holding"}<p>La bomba puede sostener la presión solicitada con las salidas abiertas actualmente.</p>
       {/if}
-      {#if pump.speedRpm > 0 && operation.status !== "empty"}
+      {#if operation.status !== "stopped" && operation.status !== "empty"}
         <svg viewBox="0 0 340 212" role="img" aria-label="Curva de bomba y demanda de la tendida, con el punto de operación">
           <path d="M44 28 V174 H312" class="axis" />
           <text x="8" y="22">{u.pressure}</text><text x="282" y="205">{u.flow}</text>

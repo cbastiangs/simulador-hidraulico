@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { PumpConfig, PumpOperation } from '$hydraulics/pump.ts';
   import { u } from '$lib/display-units.svelte.ts';
-  let { values, baseline, canCapture, onCapture, pump, status, onCase }: {
+  let { values, baseline, canCapture, onCapture, pump, status }: {
     values: (number | null)[]; baseline: number[] | null;
-    pump?: PumpConfig; status?: PumpOperation["status"]; onCase: (reserve: boolean) => void;
+    pump?: PumpConfig; status?: PumpOperation["status"];
     canCapture: boolean; onCapture: () => void;
   } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
@@ -16,6 +16,18 @@
     const change = value - baseline[index];
     return `${change > 0 ? '+' : ''}${format(change, index)}`;
   }
+  const unit = (index: number) => index === 2 ? u.pressure : u.flow;
+  const said = (index: number) => `${delta(values[index], index)} ${unit(index)}`;
+  // The outcome in one sentence, from the solved readings (UX.md "Guided scenarios"):
+  // only once the baseline exists, Descarga 2 is open and every reading is valid.
+  const outcome = $derived.by(() => {
+    if (!baseline || canCapture || values.some(v => v === null)) return '';
+    const change = `Al abrir Descarga 2, el total cambió ${said(1)}, la Descarga 1 ${said(0)} y la presión de la bomba ${said(2)}.`;
+    if (status === 'rpm') return `${change} Con giro fijo, más caudal mueve el punto por la curva de la bomba y la presión baja; aquí poco, porque la curva CX es casi plana a estos caudales.`;
+    if (status === 'holding') return `${change} El gobernador subió el giro y mantuvo la presión solicitada, así que la Descarga 1 no pierde agua.`;
+    if (status === 'limited') return `${change} La bomba llegó a su límite de giro (${pump?.curve.maxRpm} rpm de eje): no sostiene la presión solicitada.`;
+    return change;
+  });
 </script>
 
 <section class="comparison" aria-label="Cambios de descargas">
@@ -26,6 +38,7 @@
       {/each}
     </dl>
   {/if}
+  {#if outcome}<p class="outcome" role="status">{outcome}</p>{/if}
   <div class="quick-actions">
     {#if !baseline}<button type="button" disabled={!canCapture || values.some(v => v === null)} onclick={onCapture}>Guardar lecturas iniciales</button>{/if}
     <button type="button" onclick={() => dialog?.showModal()}>{baseline ? 'Ver comparación y explicación' : 'Cómo comparar'} ›</button>
@@ -37,11 +50,11 @@
   <div class="dialog-content">
     <header><h2>Comparación de descargas</h2><button type="button" aria-label="Cerrar comparación" onclick={() => dialog?.close()}>✕</button></header>
   <strong>¿Qué cambia al abrir otra descarga?</strong>
-  <p class="conditions">{pump ? (pump.mode === 'pressure' ? `Control de presión · límite ${pump.speedRpm} rpm del eje de bomba` : `RPM fijas · ${pump.speedRpm} rpm del eje de bomba`) : 'Fuente de presión ideal · sin límite de capacidad'}</p>
+  <p class="conditions">{pump ? (pump.mode === 'pressure' ? `Control de presión · hasta ${pump.curve.maxRpm} rpm del eje de bomba` : `RPM fijas · ${pump.speedRpm} rpm del eje de bomba`) : 'Fuente de presión ideal · sin límite de capacidad'}</p>
   {#if status === 'holding'}
     <p>La bomba mantiene la presión solicitada. Abrir otra descarga no reduce necesariamente el caudal de la primera línea.</p>
   {:else if status === 'limited'}
-    <p>La bomba llegó al límite de giro: no alcanza la presión solicitada. La menor presión reduce el caudal de las líneas abiertas.</p>
+    <p>La bomba llegó a su límite de giro: no alcanza la presión solicitada. La menor presión reduce el caudal de las líneas abiertas.</p>
   {:else if status === 'rpm'}
     <p>El giro permanece fijo: la presión depende de dónde se cruzan la curva de bomba y la demanda de las líneas.</p>
   {:else if status}
@@ -61,13 +74,9 @@
     <p>Con Descarga 2 cerrada, guarda las lecturas iniciales. Después abre esa descarga en la bomba y compara.</p>
   {/if}
   {#if values.some(v => v === null)}<p role="status">Comparación no disponible: falta un resultado hidráulico válido.</p>{/if}
+  {#if outcome}<p class="outcome">{outcome}</p>{/if}
   <details open={!baseline}><summary>Inicio y cómo repetir</summary>
-  <p>Abre o cierra Descarga 2 en la bomba; mantén los demás ajustes.</p>
-  <fieldset><legend>Repetir con otra condición</legend>
-    <p>Carga la tendida genérica inicial con Descarga 2 cerrada y borra las lecturas iniciales. Curva CX de familia, sin calibración M11-5. Puedes deshacer.</p>
-    <button type="button" onclick={() => onCase(true)}>Capacidad disponible · 4000 rpm</button>
-    <button type="button" onclick={() => onCase(false)}>Límite al abrir · 3200 rpm</button>
-  </fieldset>
+  <p>Abre o cierra Descarga 2 en la bomba; mantén los demás ajustes. Cambiar el modo o el giro de la bomba borra las lecturas iniciales: cierra Descarga 2 y guárdalas otra vez. Reiniciar vuelve a la tendida inicial. Curva CX de familia, sin calibración M11-5.</p>
   <button type="button" disabled={!canCapture || values.some(v => v === null)} onclick={onCapture}>{baseline ? 'Actualizar lecturas iniciales' : 'Guardar lecturas iniciales'}</button>
   {#if !canCapture}<p>Cierra Descarga 2 para guardar un nuevo inicio.</p>{/if}
   </details>
@@ -90,7 +99,7 @@
   header button { width: 44px; flex: none; margin: 0; }
   .return { font-weight: 700; }
   .comparison { padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
-  fieldset { margin: 8px 0; padding: 8px; border: 1px solid var(--line); min-width: 0; }
+  .outcome { color: var(--ink); font-weight: 600; }
   .conditions { font-weight: 600; color: var(--ink); }
   strong { font-size: 13px; } p { margin: 8px 0; line-height: 1.4; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }

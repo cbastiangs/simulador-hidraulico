@@ -671,6 +671,24 @@ matches at 390 and 1024 px.
   builds. Tests: every fixture migrates to the same nozzles and round-trips;
   an unknown v1 path is still invalid. The v1 NFA link fixture opens in the
   browser with its assignment and autosaves as v2.
+- **`source.pump.speedRpm` is the RPM-mode throttle only (2026-12-03,
+  owner).** In pressure mode the governor's ceiling is the curve snapshot's
+  `maxRpm` (MODEL §3.8). The field's shape is unchanged, so there is no
+  version or migration: an older pressure-mode document that lowered
+  `speedRpm` to stage a limit now governs up to the pump's maximum, which is
+  the intended correction. A pressure-mode `speedRpm` of 0 no longer stops
+  the pump; a zero request does.
+- **Document version 3 (2026-12-03, owner).** A document may carry an
+  optional `guide` (`{ purpose, steps[1–6], expect? }`, Spanish text with
+  `{p:n}` / `{q:n}` / `{l:n}` number tokens in psi, US gpm and metres) that
+  the view formats in display units (UX.md, "Guided scenarios and a
+  realistic pump"). The `2 → 3` migration only stamps the version: no v2
+  document had a guide. `parseDocument` validates the guide at the
+  boundary (lengths, step count, token grammar); an invalid guide makes the
+  document invalid. `withScenario` keeps the guide; `portableDocument`
+  keeps the wrapper when a guide or an exercise exists. A v3 document does
+  not open in a v2 build. The guide is document content, not view state:
+  hiding the card is view state and is never saved.
 - **`src/model/line.ts`**: `lineTo(scenario, path)` → `LineView` (path,
   nozzle id, segments with their hose ids, junctions, and the flattened line
   for the single-line helpers) and `editLine(scenario, view, edited, anchor)`.

@@ -1395,7 +1395,14 @@ The first M3 delivery offers an ideal source or a Waterous CX family model
 in the selected pump's panel. Label it family data, not M11-5. Pressure mode
 edits a requested pressure; RPM mode edits pump-shaft rpm. Always distinguish
 the requested pressure from solved discharge, especially on the phone strip.
-The selected speed is the governor ceiling in pressure mode. Offer a pump ×
+The governor ceiling in pressure mode is the pump's own maximum, not the
+selected speed (owner, 2026-12-03; see "Guided scenarios and a realistic
+pump"). When flowing at that ceiling below the requested pressure, name the ceiling beside the actual
+discharge in the desktop header and phone strip as pump-shaft rpm ("límite de
+giro · 3200 rpm de eje"), never bare "rpm": crews read the engine tachometer.
+The pump detail owns the shaft-speed adjustment (RPM mode only) and uses the
+same name for the state. Built-in lays never lower the ceiling to stage a limit (see
+"Guided scenarios and a realistic pump", 2026-12-03). Offer a pump ×
 lay chart with engine-supplied points, the operating point and explicit
 capacity-limited/outside-curve states. Outside the supported curve there is
 no numeric delivery claim. Keep the manufacturer source and approximation
@@ -1438,7 +1445,8 @@ Named local copies can be opened, renamed, duplicated and deleted; deletion
 offers undo. A share link takes precedence over the last local working lay.
 Storage failure is visible and leaves file export available. These are
 browser-local saves, not accounts or cloud storage. Teaching presets show
-one question and one suggested action in the line panel. Installation and
+one question and one suggested action in the line panel (superseded
+2026-12-03: the guide card, "Guided scenarios and a realistic pump"). Installation and
 offline readiness are explained in the scenario menu after caching succeeds.
 Cache activation waits for every app asset and prerendered page; updates
 wait until old app windows close to avoid mixing versions. External source
@@ -1550,7 +1558,9 @@ it, with an explicit reminder to change only discharge 2. Existing discharge
 controls open/close the line. Keep the current teaching preset: one decimal
 place makes its small capacity effect visible without exaggerating physics.
 
-**Pump-dependent discharge lesson (2026-11-13):** show live control mode and
+**Pump-dependent discharge lesson (2026-11-13; superseded 2026-12-03 by
+"Guided scenarios and a realistic pump": one fixed-throttle case, no
+3200/4000 rpm repeat cases):** show live control mode and
 pump-shaft speed (ceiling in pressure mode). Explain holding/limited/RPM
 states from the solver, not from the selected case's name. The repeat section
 loads either the original 3200 rpm case or an identical 4000 rpm pressure-mode
@@ -1830,3 +1840,79 @@ lay and the intake pressure needed to maintain its attack flow with a
 1½-inch jet feed. The scenario gauges show the unassisted operating point.
 Entering an assisted intake gauge reading (measured or assumed) also shows
 the conditional attack flow, total pump flow and discharge pressure.
+
+### Guided scenarios and a realistic pump (owner, 2026-12-03)
+
+**Why.** The owner found the built-in lays "all over the place, no context
+nor feedback": a two-line Waterous case capped at 3200 shaft rpm could not
+reach 200 psi, which a real CX does easily (M11-5's plate rates 1050 gpm at
+200 psi at about 4100 shaft rpm, MODEL §3.8), and nothing said the cap was
+staged. Its lesson lived in the line panel, keyed by preset id, so a reload
+or a share link dropped it. The "Práctica NFA" button sat on every lay.
+
+**Decisions.**
+
+- **A realistic pump everywhere.** Every built-in lay uses the Waterous CX
+  family curve, never the ideal source. "Límite de giro" therefore appears
+  only when a lay really asks more than the pump gives.
+- **The ceiling belongs to the pump (owner, 2026-12-03: "leave the ceiling
+  fixed unless customizing the pump").** In pressure mode the governor runs
+  up to the pump's own maximum, the curve snapshot's `maxRpm` (4800 shaft
+  rpm, the data's end; M11-5's governor reaches about 5450). It is not an
+  operator control: the pump detail states it as text and shows the shaft-rpm
+  field only in RPM mode, where `speedRpm` is the fixed throttle. Switching
+  modes never edits either value. Pressure mode stops at a zero request.
+  Changing the ceiling means customizing the pump (its curve snapshot), which
+  has no screen yet. No built-in lay lowers the ceiling to stage a
+  limit; a drop in pressure or flow is shown where physics makes it.
+- **One discharge practice.** "Waterous CX · límite", "Abre la segunda
+  descarga" and the 4000 rpm variant are removed; their files become test
+  fixtures. Práctica 3 runs at a **fixed throttle** (RPM mode, 3200 shaft rpm,
+  about 1410 engine rpm, chosen to give about 140 psi on one line). Opening
+  Descarga 2 lowers line 1 by about 4.5 gpm and the pump by about 4.5 psi:
+  small, because a 1500 gpm pump's curve is flat at these flows. The guide then
+  asks for Presión mode, where the governor holds 140 psi and line 1 does
+  not change. Do not exaggerate the drop.
+- **The guide lives in the document.** A document may carry `guide`: one
+  purpose line, one to six steps, and an optional "what you should see".
+  It survives reloads, autosave and share links (ARCHITECTURE §5.2,
+  document version 3). Numbers in guide text are written as `{p:140}`,
+  `{q:95}`, `{l:3}` (psi, US gpm, metres) and shown in the person's units.
+  Code no longer keys lesson text by preset id.
+- **One guide card.** Desktop: above the drawing, below the toolbar.
+  Phone: between the pump strip and the drawing. Closed, it is one line, the
+  purpose, with "Pasos" (44 px) to open the steps and the expected
+  result. "Ocultar" hides it for this sitting (view state); loading another
+  lay shows it again. It sits above the practice summary when both exist.
+  A lay without a guide shows no card and reserves no space.
+- **NFA practice hidden (owner, 2026-12-03: "ux is awful for it, it needs
+  to be hidden for now").** The area → reference-flow dialog, its auto-open on
+  load, the "Práctica NFA · Falta X gpm" strip and the menu entry are hidden
+  by one composition constant in the editor route (`NFA_PRACTICE`). Practices
+  1–3 load as guided lays: guide card only; Práctica 3 keeps its discharge
+  comparison without a reveal step. A document with an exercise still parses
+  and opens; its NFA data is kept and ignored. The NFA file is a v3 test
+  fixture. Before it returns it needs a redesign: a frame that fits only
+  the NFA question (not every practice), no dialog over the lay on load,
+  and rounded floor dimensions.
+- **Feedback from the solver.** After the discharge baseline is captured
+  and Descarga 2 is open, the comparison states the outcome in one sentence
+  from the readings: the change in line 1 and pump pressure, and, by
+  control mode, why (fixed throttle: the curve; pressure mode: the governor
+  held it). Unavailable readings say so; no sentence without both readings.
+- **A restored lay is named.** When the app reopens the last working lay,
+  the notice says "Tendida anterior: <name>" and offers "Ejemplo inicial".
+- **One default.** The starting lay (30 m of 1½″, Turbojet 1720) is the
+  default and its guide introduces reach and the pump. The duplicate
+  "Línea básica" entry is removed.
+
+**States.** No guide: no card. Guide present but the steps reference parts
+the person removed: the card stays (it describes the original lay; "Ejemplo
+inicial" and Reiniciar restore it). Hidden: nothing until another lay loads.
+Invalid guide in a file or link: the document is invalid, like any other
+field (the four outcomes stay distinct).
+
+**Deferred.** Outcome sentences for the diameter and nozzle practices, and
+the NFA practice's own structure (every practice currently wears the NFA
+area/flow frame), are audited separately before any change.
+

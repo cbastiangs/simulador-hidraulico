@@ -4,7 +4,7 @@
   import { pathKey, type AppDocument, type Assignment } from '../../model/document.ts';
   import type { ExerciseIntent } from '../../model/commands/exercise.ts';
   import type { exerciseReadings } from '$lib/fire-flow.ts';
-  import { exerciseLessons } from '$lib/exercise-lessons.ts';
+  import { guideText } from '$lib/format/guide.ts';
   import { u } from '$lib/display-units.svelte.ts';
   import { exerciseFloor } from '$lib/geometry/exercise.ts';
   import type { PracticeGuesses } from '../../state/workspace.svelte.ts';
@@ -16,7 +16,8 @@
   } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
   const e = $derived(doc.exercise);
-  const lesson = $derived(e?.lessonId ? exerciseLessons(u)[e.lessonId] : null);
+  const guide = $derived(doc.guide);
+  const t = (text: string) => guideText(text, u);
   const areaUnit = $derived(u.length === 'ft' ? 'ft²' : 'm²');
   const areaFactor = $derived(u.length === 'ft' ? 1 / METERS_PER_FOOT ** 2 : 1);
   const area = (m2: number) => (m2 * areaFactor).toFixed(1);
@@ -46,7 +47,7 @@
       <button type="button" class="primary" onclick={() => onExerciseIntent({ kind: 'add-exercise' })}>Añadir práctica a esta tendida</button>
       <p class="note">Empieza con un piso de 40 × 30 ft al 25 %. Tú eliges las líneas que participan.</p>
     {:else}
-      <div class="intro"><p>{lesson?.question ?? '¿Cuánta agua pide el área afectada y cuánta entrega tu tendida?'}</p><span class="badge">Un piso · convención de entrenamiento</span></div>
+      <div class="intro"><p>{guide ? t(guide.purpose) : '¿Cuánta agua pide el área afectada y cuánta entrega tu tendida?'}</p><span class="badge">Un piso · convención de entrenamiento</span></div>
       <div class="columns">
         <section class="building" aria-label="Área del ejercicio">
           <h3>1. Observa el piso</h3>
@@ -109,7 +110,7 @@
           {:else}<p role="status">Selecciona al menos un pitón para comparar su entrega con la referencia.</p>{/if}
         {/if}
       </section>
-      <section class="next"><h3>4. Cambia una cosa</h3><p>{lesson?.action ?? 'Vuelve a la tendida y cambia 1½″ por 2½″, manteniendo bomba, largo y pitón. Observa fricción y entrega. Después prueba otro pitón o una segunda línea: ¿qué limita ahora el caudal?'}</p><button type="button" class="primary" onclick={onClose}>Volver a la tendida</button></section>
+      <section class="next"><h3>4. Cambia una cosa</h3>{#if guide}<ol>{#each guide.steps as step, i (i)}<li>{t(step)}</li>{/each}</ol>{:else}<p>Vuelve a la tendida y cambia 1½″ por 2½″, manteniendo bomba, largo y pitón. Observa fricción y entrega. Después prueba otro pitón o una segunda línea: ¿qué limita ahora el caudal?</p>{/if}<button type="button" class="primary" onclick={onClose}>Volver a la tendida</button></section>
       <details class="scope"><summary>Alcance y fuente de la referencia</summary><p>Convención NFA para un piso y el conjunto de líneas de confinamiento, extinción y respaldo. Igualar la referencia no demuestra extinción ni determina una táctica segura.</p><p>La regla pierde precisión por encima del 50 % de afectación o 1000 US gpm y con techos de más de 10 ft. No se aplican topes ni reducciones automáticas. Otros pisos y exposiciones quedan fuera de este ejercicio.</p><a href={SOURCES.nfaInitialCompanyOperations.url} target="_blank" rel="noreferrer">NFA · Strategy and Tactics, 2016 · SM2-28–30</a></details>
       <button type="button" class="remove" onclick={() => onExerciseIntent({ kind: 'remove-exercise' })}>Quitar práctica de esta tendida</button>
     {/if}

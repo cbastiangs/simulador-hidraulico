@@ -1,35 +1,92 @@
 {
-  "schema": "simulador-hidraulico/scenario",
-  "version": 1,
-  "name": "Cambia el diámetro",
-  "methodId": "physical",
-  "source": {
-    "kind": "fixed-pressure",
-    "pressurePsi": 125
-  },
-  "sections": [
-    {
-      "hoseSizeId": "1-1/2",
-      "diameterIn": 1.5,
-      "frictionCoefficient": 24,
-      "lengthM": 30,
-      "endElevationM": 0
-    }
-  ],
-  "nozzle": {
-    "kind": "selectable",
-    "specId": "AKR-17204001",
-    "settingsGpm": [
-      30,
-      60,
-      95,
-      125
+  "schema": "simulador-hidraulico/document",
+  "version": 3,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Cambia el diámetro",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 125,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "pressure",
+        "speedRpm": 4000
+      }
+    },
+    "sections": [
+      {
+        "hoseSizeId": "1-1/2",
+        "diameterIn": 1.5,
+        "frictionCoefficient": 24,
+        "lengthM": 30,
+        "endElevationM": 0
+      }
     ],
-    "ratedFlowGpm": 95,
-    "ratedPressurePsi": 100,
-    "pattern": 0,
-    "open": true,
-    "design": "fog",
-    "inletIn": 1.5
+    "nozzle": {
+      "kind": "selectable",
+      "specId": "AKR-17204001",
+      "settingsGpm": [
+        30,
+        60,
+        95,
+        125
+      ],
+      "ratedFlowGpm": 95,
+      "ratedPressurePsi": 100,
+      "pattern": 0,
+      "open": true,
+      "design": "fog",
+      "inletIn": 1.5
+    }
+  },
+  "guide": {
+    "purpose": "¿Cuánta presión se pierde en la manguera? Compara 1½″ y 2½″ con la misma bomba.",
+    "steps": [
+      "Anota la fricción de la barra de presión y el caudal del pitón.",
+      "Selecciona el tramo y cambia 1½″ por 2½″ sin tocar la bomba; el adaptador se añade solo.",
+      "Compara la fricción y el caudal con lo que anotaste."
+    ],
+    "expect": "La fricción cae casi a cero, así que el pitón recibe más presión y entrega algo más de caudal."
   }
 }

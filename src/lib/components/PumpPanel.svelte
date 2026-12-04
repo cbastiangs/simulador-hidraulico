@@ -81,7 +81,14 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
       }
       return pressure + (missing.length ? "Falta un adaptador" : STATE[result.state]);
     }
-    if (operation) return `${u.p(actualPsi, 0)} ${u.pressure} reales${operation.status === "limited" ? " · límite de capacidad" : ""}`;
+    if (operation) {
+      const discharge = `${u.p(actualPsi, 0)} ${u.pressure} reales`;
+      const pump = scenario.source.pump;
+      if (operation.status === "limited" && pump) {
+        return compact ? `${discharge} · límite de giro` : `${discharge} · límite de giro · ${pump.curve.maxRpm} rpm de eje`;
+      }
+      return discharge;
+    }
     if (branched) return compact ? "Total de líneas" : "Caudal total · líneas conectadas";
     return `${compact ? "" : "Fluyendo · "}${u.p(result.nozzlePressurePsi, 0)} ${u.pressure} ${rated ? "en pitón" : "en la punta"}`;
   }

@@ -68,7 +68,7 @@
       <p>7 descargas y 3 entradas, confirmadas por el propietario el 06/11/2026. Tanque de 500 US gal, confirmado el 30/10/2026.</p>
       <p>Entradas: piloto, 6″ y 2½″; copiloto, 6″. El hidrante del simulador usa entradas esquemáticas y pérdidas configurables.</p>
       <p>Bomba identificada: Waterous CXVC22C, 1500 gpm nominales. Se usa la curva de familia CX (Waterous 810304), sin calibración para esta unidad. El caudal entregado depende de la tendida.</p>
-      <p>Inicio a 4000 rpm del eje de la bomba: valor de simulación. La lectura de 2400 rpm del gobernador sigue sin identificar; no se usa como límite.</p>
+      <p>Límite de giro del gobernador: {WATEROUS_CX.maxRpm} rpm del eje de la bomba, el final de la curva de datos. La placa de M11-5 da 1050 gpm a 200 psi con unas 1807 rpm de motor (≈ 4100 de eje); la lectura de 2400 rpm del gobernador sigue sin identificar.</p>
     </aside>
   {/if}
   <div class="actions">
@@ -79,11 +79,11 @@
   <fieldset disabled={builtin} oninput={() => dirty = true} onchange={() => dirty = true}>
     <legend>Equipo</legend>
     <label>Nombre del camión<input maxlength="80" bind:value={draft.name} /></label>
-    <label>Bomba<select value={draft.pump ? "cx" : "ideal"} onchange={e => { draft.pump = e.currentTarget.value === "cx" ? parsePump({ curve: WATEROUS_CX, mode: "pressure", speedRpm: 4000 }) : undefined; }}>
+    <label>Bomba<select value={draft.pump ? "cx" : "ideal"} onchange={e => { draft.pump = e.currentTarget.value === "cx" ? parsePump({ curve: WATEROUS_CX, mode: "pressure", speedRpm: WATEROUS_CX.referenceRpm }) : undefined; }}>
       <option value="ideal">Presión ideal · sin límite de capacidad</option>
       <option value="cx">Waterous CX · modelo de familia</option>
     </select></label>
-    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión a {draft.pump.speedRpm} rpm del eje de la bomba; opera el control en «Curva y control».</p>{/if}
+    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; opera el control en «Curva y control».</p>{/if}
     <label>Capacidad del tanque (US gal)<input type="number" min="1" step="any" placeholder="Desconocida / sin tanque" bind:value={draft.tankCapacityGal} /></label>
     <label>Número de descargas<select value={draft.outlets.length} onchange={e => count(Number(e.currentTarget.value))}>{#each [1,2,3,4,5,6,7,8] as n}<option value={n}>{n}</option>{/each}</select></label>
     {#each draft.outlets as outlet, i}

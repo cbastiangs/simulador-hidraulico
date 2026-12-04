@@ -7,6 +7,12 @@ import { POOL, poolIntakePsi, type PoolSupply } from "./pool.ts";
 
 export type PumpPoint = { flowGpm: number; pressurePsi: number };
 export type PumpCurve = { id: string; referenceRpm: number; minRpm: number; maxRpm: number; points: PumpPoint[] };
+/**
+ * `speedRpm` is the fixed-throttle setting and applies in RPM mode only. In
+ * pressure mode the governor may run up to the pump's own ceiling,
+ * `curve.maxRpm` (owner, 2026-12-03): the ceiling belongs to the pump, not
+ * to the operator's control.
+ */
 export type PumpConfig = { curve: PumpCurve; mode: "pressure" | "rpm"; speedRpm: number };
 export type HydrantLimit = "intake-zero" | "test-flow" | "below-inlet";
 export type PumpOperation = {
@@ -70,7 +76,7 @@ export function dischargePressureAt(curve: readonly PumpPoint[], flowGpm: number
 export function solvePump(pump: PumpConfig, requestPsi: number,
   demand: (pressurePsi: number) => { flowGpm: number; balanced: boolean; issue?: BalanceIssue }, supply?: HydrantSupply | PoolSupply): PumpOperation {
   const p = parsePump(pump);
-  const net = scaledPumpCurve(p);
+  const net = scaledPumpCurve(p.mode === "pressure" ? { ...p, speedRpm: p.curve.maxRpm } : p);
   const pool = supply && "liftM" in supply ? supply : undefined;
   const hydrant = supply && "layout" in supply ? supply : undefined;
   const inlet = (q: number) => hydrant ? supplyAtFlow(hydrant, q).intakePsi : pool ? poolIntakePsi(pool, q)! : 0;
@@ -117,7 +123,7 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
       addedPsi: status === "stopped" ? 0 : pressurePsi === null || intakePsi === null ? null : pressurePsi - intakePsi,
       hydrantLimit: hydrantLimit ?? (domainLimit === "intake-zero" && intakePsi !== null && intakePsi < 1e-7 ? domainLimit : undefined) };
   }
-  if (!p.speedRpm || (p.mode === "pressure" && requestPsi === 0)) return answer("stopped", 0, 0);
+  if (p.mode === "rpm" ? !p.speedRpm : requestPsi === 0) return answer("stopped", 0, 0);
   const upper = p.mode === "pressure" ? Math.min(requestPsi, head) : head;
   const top = demand(upper);
   if (pool && top.flowGpm > 0) {

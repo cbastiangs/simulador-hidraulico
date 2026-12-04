@@ -68,7 +68,10 @@ const VARIANTS = {
 };
 
 test("the one solver reads every single line exactly as the series oracle", () => {
-  const single = documents().filter(({ scenario }) => !scenario.wye && !scenario.discharges && !scenario.source.pump && !scenario.source.tank);
+  // The oracle solves a fixed-pressure source: built-in lays carry the CX pump, so compare their lines without it.
+  const single = documents()
+    .filter(({ scenario }) => !scenario.wye && !scenario.discharges && !scenario.source.tank)
+    .map(({ file, scenario }) => ({ file, scenario: { ...scenario, source: { ...scenario.source, pump: undefined } } }));
   assert.ok(single.length > 0);
   let cases = 0;
   for (const { file, scenario } of single) {

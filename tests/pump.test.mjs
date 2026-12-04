@@ -7,7 +7,9 @@ import { solveScenario as solveScenarioParsed, solveScenarioTree as solveScenari
 const solveScenario = (scenario, methodId) => solveScenarioParsed(parseScenario(scenario), methodId);
 const solveScenarioTree = (scenario, methodId) => solveScenarioTreeParsed(parseScenario(scenario), methodId);
 const near=(a,b,t=1e-5)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b} ± ${t}`);
-const config=(mode='pressure',speedRpm=4000)=>({curve:structuredClone(WATEROUS_CX),mode,speedRpm});
+// In pressure mode the governor runs up to the curve's own ceiling, so a
+// pressure-mode pump here is a CX whose ceiling is the given speed.
+const config=(mode='pressure',speedRpm=4000)=>({curve:{...structuredClone(WATEROUS_CX),...(mode==='pressure'?{maxRpm:speedRpm}:{})},mode,speedRpm});
 const hose={hoseSizeId:null,diameterIn:2.5,frictionCoefficient:2,lengthM:0,endElevationM:0};
 const nozzle={kind:'fixed-orifice',specId:null,settingsGpm:[],ratedFlowGpm:1000,ratedPressurePsi:202,open:true,pattern:0};
 const lay=()=>({schema:'simulador-hidraulico/scenario',version:1,name:'CX arithmetic',methodId:'physical',source:{kind:'fixed-pressure',pressurePsi:250,pump:config()},sections:[hose],nozzle});

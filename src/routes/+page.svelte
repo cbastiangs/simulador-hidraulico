@@ -43,7 +43,7 @@
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
-  import { lessons } from "$lib/lessons.ts";
+  import GuideCard from "$lib/components/GuideCard.svelte";
   import { parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
@@ -84,11 +84,18 @@
     ? { ...scenario.source.tank, remainingGal: workspace.run.remainingGal ?? scenario.source.tank.remainingGal }
     : undefined);
   const tankEmpty = $derived(liveTank?.remainingGal === 0);
+  // The NFA practice (area → reference flow dialog and its summary strip) is
+  // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
+  // hidden"). Documents with an exercise still parse and open; practices
+  // load as guided lays.
+  const NFA_PRACTICE = false;
   let practiceOpen = $state(false);
   let practiceHeaderHeight = $state(0);
   let pressureDockHeight = $state(70);
   const practiceKey = $derived(JSON.stringify([practiceEpoch, activeDocument.exercise?.lengthM, activeDocument.exercise?.widthM, activeDocument.exercise?.involvedFraction]));
   const practiceRevealed = $derived(!!activeDocument.exercise && workspace.revealedPracticeKey === practiceKey);
+  const nfa = $derived(NFA_PRACTICE && !!activeDocument.exercise);
+  const dischargePractice = $derived(activeDocument.exercise?.lessonId === 'second-discharge' && (!NFA_PRACTICE || practiceRevealed));
   function revealPractice(value: boolean) { workspace.revealedPracticeKey = value ? practiceKey : null; }
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
@@ -188,7 +195,7 @@
     const resetsRun = intent.kind === "set-tank" || intent.kind === "set-tank-level" ||
       intent.kind === "refill-tank" || intent.kind === "apply-apparatus";
     if (changed && resetsRun) workspace.resetRun();
-    if (changed && removed > 0) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
+    if (changed && removed > 0 && NFA_PRACTICE) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
   }
 
   function runExerciseIntent(intent: ExerciseIntent) {
@@ -312,15 +319,7 @@
   });
   const dischargeKey = $derived(JSON.stringify([practiceKey, scenario.source]));
   const baselineValues = $derived(dischargeBaseline?.key === dischargeKey ? dischargeBaseline.values : null);
-  $effect(() => { if (!practiceRevealed) workspace.dischargeBaseline = null; });
-  function chooseDischargeCase(reserve: boolean) {
-    pauseClock();
-    const preset = content.byId.get(reserve ? "practica-descargas-reserva" : "practica-descargas")!;
-    applyDocument(structuredClone(preset.scenario));
-    workspace.dischargeBaseline = null;
-    selection = null;
-    selectedPath = [];
-  }
+  $effect(() => { if (NFA_PRACTICE && !practiceRevealed) workspace.dischargeBaseline = null; });
   function captureDischargeBaseline() {
     if (dischargeValues.every(v => v !== null)) workspace.dischargeBaseline = { key: dischargeKey, values: dischargeValues as number[] };
   }
@@ -457,7 +456,7 @@
   function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
     pauseClock();
     workspace.load(next, undoable, preset);
-    practiceOpen = !!next.exercise;
+    practiceOpen = NFA_PRACTICE && !!next.exercise;
     selectedPath = [];
     loads += 1;
     deselect();
@@ -502,6 +501,8 @@
       }
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
+      // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
+      if (restored) say(`Tendida anterior: ${workspace.document.scenario.name.trim() || "sin nombre"}`, { label: "Ejemplo inicial", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
       else if (unread.length > 0) novedadesOpen = true;
     });
@@ -591,7 +592,11 @@
     addEventListener("pagehide", leaving);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", hidden); removeEventListener("pagehide", leaving); };
   });
-  const lesson = $derived(presetId ? lessons(u)[presetId] : undefined);
+  // The guide card (UX.md "Guided scenarios"): hidden for this sitting only; any load shows it again.
+  let guideHiddenAt = $state(-1);
+  const guide = $derived(activeDocument.guide);
+  const showGuide = $derived(!!guide && guideHiddenAt !== loads);
+  const hideGuide = () => (guideHiddenAt = loads);
 
 </script>
 
@@ -604,8 +609,7 @@
 
 {#snippet line()}
   <section class="line-tools" aria-label="Línea">
-    <button type="button" class="practice-entry" onclick={openPractice}>{activeDocument.exercise ? "Continuar práctica NFA" : "Práctica NFA · área y caudal"}</button>
-    {#if lesson}<aside class="lesson"><strong>{lesson.question}</strong><p>{lesson.action}</p></aside>{/if}
+    {#if nfa}<button type="button" class="practice-entry" onclick={openPractice}>Continuar práctica NFA</button>{/if}
     <h2>Línea</h2>
     <label class="field">
       <span>Nombre</span>
@@ -719,7 +723,7 @@
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:has-practice={!!activeDocument.exercise} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
+<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:has-practice={nfa || dischargePractice || showGuide} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
   <header class="top">
     <div class="scenario-heading">
       {#if shortPortrait}
@@ -776,17 +780,18 @@
       <div class="pump" data-tour="pump">{@render pumpPanel(phone ? "strip" : "bar")}</div>
     {/if}
 
-    {#if !landscape && !shortPortrait && activeDocument.exercise && practiceReadings}
+    {#if !landscape && !shortPortrait && (showGuide || dischargePractice || (nfa && practiceReadings))}
       <div class="practice-summary" bind:clientHeight={practiceHeaderHeight} inert={phone && sheet === "full"} style:visibility={phone && sheet === "full" ? "hidden" : undefined}>
-        <PracticeSummary readings={practiceReadings} revealed={practiceRevealed} lessonId={activeDocument.exercise.lessonId} compact onOpen={openPractice} />
-        {#if practiceRevealed && activeDocument.exercise?.lessonId === 'second-discharge'}
-          <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} onCase={chooseDischargeCase} />
+        {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
+        {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
+        {#if dischargePractice}
+          <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
         {/if}
       </div>
     {/if}
 
-    {#if shortPortrait && activeDocument.exercise}
-      <button type="button" class="practice-short" onclick={() => { selection = null; sheet = 'full'; }}>Práctica NFA · ver resultados y comparación ›</button>
+    {#if shortPortrait && (nfa || dischargePractice)}
+      <button type="button" class="practice-short" onclick={() => { selection = null; sheet = 'full'; }}>{nfa ? "Práctica NFA · ver resultados y comparación ›" : "Ver comparación de descargas ›"}</button>
     {/if}
   </div>
   <div class="canvas" data-tour="canvas">
@@ -806,7 +811,7 @@
       {wide}
       visibleBottom={canvasBottom}
       bottomInsetPx={pressureDockHeight}
-      topInsetPx={activeDocument.exercise ? practiceHeaderHeight + 12 : 0}
+      topInsetPx={nfa || dischargePractice || showGuide ? practiceHeaderHeight + 12 : 0}
       floorM={scenario.floorHeightM}
       onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
       initialOverview={presetId === DEFAULT_PRESET || others.length > 0}
@@ -840,13 +845,12 @@
   {:else if landscape}
     <div class="side landscape-panel" bind:this={landscapePanel} style:--pump-height={`${pumpHeaderHeight}px`} aria-label="Controles y resultados">
       <div class="landscape-pump" bind:offsetHeight={pumpHeaderHeight}>{@render pumpPanel("strip")}</div>
+      {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
       {@render side()}
       {@render summary()}
-      {#if practiceReadings}
-        <PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />
-        {#if practiceRevealed && activeDocument.exercise?.lessonId === 'second-discharge'}
-          <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} onCase={chooseDischargeCase} />
-        {/if}
+      {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
+      {#if dischargePractice}
+        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
       {/if}
       {@render results()}
     </div>
@@ -865,7 +869,7 @@
 {/if}
 <Tour running={touring} {phone} {scenario} {selection} onFit={() => (fitSignal += 1)} onDeselect={deselect} onEnd={() => (touring = false)} />
 
-{#if storageReady}
+{#if storageReady && NFA_PRACTICE}
   {#key practiceEpoch}
   <FireFlowPractice open={practiceOpen} doc={activeDocument} readings={practiceReadings} revealed={practiceRevealed} guesses={workspace.guesses} onReveal={revealPractice} onClose={() => practiceOpen = false} onCompareHoses={diameterPractice ? inspectPracticeHose : undefined} onExerciseIntent={runExerciseIntent} />
 {/key}
@@ -894,13 +898,13 @@
     {#if sheet === "full" && selection?.kind === "pump" && activeDocument.exercise && pumpTab === "discharges"}
       {@render pumpPanel("full")}
     {/if}
-    {#if sheet === "full" && practiceReadings}
-      <div class="sheet-practice"><PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />
-      {#if practiceRevealed && activeDocument.exercise?.lessonId === 'second-discharge'}
-        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} onCase={chooseDischargeCase} />
+    {#if sheet === "full" && ((nfa && practiceReadings) || dischargePractice)}
+      <div class="sheet-practice">{#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
+      {#if dischargePractice}
+        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
       {/if}</div>
     {/if}
-    {#if shortPortrait && selection === null}{@render side()}{/if}
+    {#if shortPortrait && selection === null}{#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}{@render side()}{/if}
     {@render results()}
   </Sheet>
 {:else if !landscape && !budgetVisible && lineScenario.sections.length}
@@ -914,7 +918,6 @@
   .pump-tabs button { flex: 1; min-height: 44px; padding: 8px 4px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
   .pump-tabs button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
   .file-input { display: none; }.save-status { padding: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); max-width: 310px; }
-  .lesson { padding: 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); font-size: 14px; }.lesson p { margin: 6px 0 0; font-size: 13px; }
   .supply-readings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; min-height:44px; padding:6px 2px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; cursor:pointer; }
   .supply-readings span { display:grid; gap:2px; text-align:center; color:var(--muted); font-size:11px; }
   .supply-readings span + span { border-left:1px solid var(--line); }
@@ -940,7 +943,7 @@
     grid-template-rows: auto auto 1fr;
   }
   .sheet-practice { display: grid; gap: 6px; }
-  .practice-summary { grid-area: practice; min-width: 0; }
+  .practice-summary { grid-area: practice; min-width: 0; display: grid; gap: 6px; }
   .app.wide.has-practice { overflow-anchor: none; grid-template-areas: "top top" "practice side" "canvas side" "results side"; grid-template-rows: auto auto auto 1fr; }
   .app.wide .practice-summary { align-self: start; }
   .app.wide .head { position: sticky; top: 0; z-index: 5; }

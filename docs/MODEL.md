@@ -590,8 +590,11 @@ exercise result nor an NPSH curve. Priming, cavitation and unit-specific
 performance remain outside this exercise.
 [Waterous F-2115](https://www.waterousco.com/media/pdfs/f2115.pdf)
 
-Pressure control uses P_source(Q) = min(requested psi, P_curve(Q,N_limit));
-RPM control uses P_curve(Q,N). Solve the existing lay at trial discharge
+Pressure control uses P_source(Q) = min(requested psi, P_curve(Q,N_limit)),
+where N_limit is the pump's own ceiling, the curve snapshot's `maxRpm`
+(owner, 2026-12-03: fixed unless the pump is customized); a zero request
+stops it. RPM control uses P_curve(Q,N) with N = `speedRpm`, the fixed
+throttle; `speedRpm` has no effect in pressure mode. Solve the existing lay at trial discharge
 pressure and bracket P_curve(Q_lay(P)) − P. Check both pump and lay balance;
 a discontinuity is not an exact operating point. Beyond the last scaled
 flow point, report no supported operating point; never extrapolate or clamp

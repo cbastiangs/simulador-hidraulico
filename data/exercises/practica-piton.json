@@ -1,6 +1,6 @@
 {
   "schema": "simulador-hidraulico/document",
-  "version": 1,
+  "version": 3,
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
@@ -8,7 +8,51 @@
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",
-      "pressurePsi": 125
+      "pressurePsi": 125,
+      "pump": {
+        "curve": {
+          "id": "waterous-cx-810304-v1",
+          "referenceRpm": 4000,
+          "minRpm": 2600,
+          "maxRpm": 4800,
+          "points": [
+            {
+              "flowGpm": 0,
+              "pressurePsi": 224
+            },
+            {
+              "flowGpm": 250,
+              "pressurePsi": 222
+            },
+            {
+              "flowGpm": 500,
+              "pressurePsi": 218
+            },
+            {
+              "flowGpm": 750,
+              "pressurePsi": 212
+            },
+            {
+              "flowGpm": 1000,
+              "pressurePsi": 202
+            },
+            {
+              "flowGpm": 1250,
+              "pressurePsi": 184
+            },
+            {
+              "flowGpm": 1500,
+              "pressurePsi": 154
+            },
+            {
+              "flowGpm": 1600,
+              "pressurePsi": 140
+            }
+          ]
+        },
+        "mode": "pressure",
+        "speedRpm": 4000
+      }
     },
     "sections": [
       {
@@ -42,10 +86,19 @@
     "involvedFraction": 0.3125,
     "assignments": [
       {
-        "path": [],
+        "nozzleId": "n1",
         "role": "attack"
       }
     ],
     "lessonId": "nozzle-capacity"
+  },
+  "guide": {
+    "purpose": "Capacidad del pitón: ¿cómo cambian la entrega y la presión al girar el anillo?",
+    "steps": [
+      "Mira la entrega y la presión en el pitón con el anillo en {q:60}.",
+      "Selecciona el Turbojet 1720 y sube el anillo de {q:60} a {q:125} nominales. Mantén bomba y manguera.",
+      "Compara la entrega y la presión en el pitón."
+    ],
+    "expect": "Con más abertura el pitón entrega más caudal y su presión baja: el número del anillo es una clasificación, no el caudal resuelto."
   }
 }

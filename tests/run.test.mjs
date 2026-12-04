@@ -93,7 +93,7 @@ test("the solver uses the run level only at the empty edge", () => {
 });
 
 test("an external supply keeps solving with an empty run tank", () => {
-  const preset = JSON.parse(readFileSync(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
+  const preset = JSON.parse(readFileSync(new URL("./fixtures/v1/presets/segunda-descarga.json", import.meta.url)));
   preset.source.tank = { capacityGal: 500, remainingGal: 500 };
   preset.source.hydrant = { layout: "single", outlet: "2.5", testFlowGpm: 500, intakeRefPsi: 0, siameseRefPsi: 0 };
   const external = parseScenario(preset);

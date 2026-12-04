@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { parseDocument, pathKey, terminals, withScenario } from "../src/model/document.ts";
+import { DOCUMENT_VERSION, parseDocument, pathKey, portableDocument, terminals, withScenario } from "../src/model/document.ts";
 import * as branch from "../src/model/commands/branch.ts";
 import * as edit from "../src/model/commands/edit.ts";
 import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/model/selection.ts";
@@ -195,9 +195,9 @@ test("a branch id containing '/' never collides with a deeper line", async () =>
 test("v1 → v2: every fixture's assignments move to the same nozzles, and v2 round-trips", () => {
   let moved = 0;
   for (const { name, raw } of fixtures) {
-    if (!raw.exercise?.assignments?.length) continue;
+    if (!raw.exercise?.assignments?.length || raw.version !== 1) continue;
     const document = parseDocument(raw);
-    assert.equal(document.version, 2, name);
+    assert.equal(document.version, DOCUMENT_VERSION, name);
     const byPath = new Map(terminals(document.scenario).map((t) => [pathKey(t.path), t.nozzle.id]));
     assert.deepEqual(document.exercise.assignments,
       raw.exercise.assignments.map(({ path, role }) => ({ nozzleId: byPath.get(pathKey(path)), role })), name);
@@ -221,3 +221,40 @@ test("an assignment follows its nozzle when a wye is added after it", () => {
   const next = withScenario(document, scenario);
   assert.deepEqual(next.exercise.assignments, document.exercise.assignments);
 });
+
+// UX.md "Guided scenarios": the guide is document content, version 3.
+const guided = () => structuredClone(fixtures.find((f) => f.name === "v3/exercises/practica-descargas.json").raw);
+
+test("v2 → v3 only stamps the version; a guide survives parse, round trip, edits and export", () => {
+  const v2 = { ...guided(), version: 2 };
+  delete v2.guide;
+  const migrated = parseDocument(v2);
+  assert.equal(migrated.version, 3);
+  assert.equal(migrated.guide, undefined);
+  assert.deepEqual(migrated.exercise, parseDocument(guided()).exercise);
+
+  const document = parseDocument(guided());
+  assert.equal(document.guide.steps.length, 3);
+  assert.deepEqual(parseDocument(JSON.parse(JSON.stringify(document))), document);
+  assert.deepEqual(withScenario(document, document.scenario).guide, document.guide);
+  // A guided lay without an exercise still exports as a document, not a bare scenario.
+  const { exercise, ...plain } = document;
+  assert.deepEqual(portableDocument(plain).guide, document.guide);
+});
+
+test("a malformed guide makes the document invalid, at the guide's path", () => {
+  const cases = [
+    [(g) => { g.purpose = ""; }, "guide.purpose"],
+    [(g) => { g.steps = []; }, "guide.steps"],
+    [(g) => { g.steps = Array(7).fill("Paso"); }, "guide.steps"],
+    [(g) => { g.steps[1] = "Abre {x:3} descargas"; }, "guide.steps.1"],
+    [(g) => { g.steps[0] = "Sube a {p:} psi"; }, "guide.steps.0"],
+    [(g) => { g.expect = "x".repeat(301); }, "guide.expect"],
+  ];
+  for (const [change, path] of cases) {
+    const raw = guided();
+    change(raw.guide);
+    assert.throws(() => parseDocument(raw), (e) => e instanceof ScenarioError && e.path === path, path);
+  }
+});
+

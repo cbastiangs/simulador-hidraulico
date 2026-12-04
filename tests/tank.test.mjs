@@ -14,7 +14,7 @@ test('tank volume conservation: 1000 gal at 250 gpm lasts 4 min; empty supply st
   assert.equal(tankMinutes(tank,0),null);assert.equal(tankMinutes(tank,null),null);
   assert.deepEqual(drainTank(tank,0,120),tank);
   tank=drainTank(tank,250,130);assert.equal(tank.remainingGal,0);
-  const s=parseScenario(JSON.parse(readFileSync(new URL('../data/presets/segunda-descarga.json',import.meta.url))));
+  const s=parseScenario(JSON.parse(readFileSync(new URL('./fixtures/v1/presets/segunda-descarga.json',import.meta.url))));
   s.source.tank=tank;
   const dry=solveScenarioTree(s);
   assert.equal(dry.totalFlowGpm,0);assert.equal(dry.root.result.pump.status,'empty');

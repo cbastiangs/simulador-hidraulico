@@ -56,7 +56,7 @@ import { assistedDraft } from "../src/hydraulics/jet-draft.ts";
 import { solveScenarioTree } from "../src/hydraulics/solve.ts";
 
 test("the break-even inlet reading preserves both attack lines with the jet running", () => {
-  const s = JSON.parse(readFileSync(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
+  const s = JSON.parse(readFileSync(new URL("./fixtures/v1/presets/segunda-descarga.json", import.meta.url)));
   s.source.pool = { diameterIn: 6, liftM: 1.5 };
   s.source.pump.mode = "rpm";
   s.discharges[1].open = true;

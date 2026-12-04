@@ -6,7 +6,8 @@ import { parseDocument } from "../src/model/document.ts";
 import { readingsById, solveScenarioTree } from "../src/hydraulics/solve.ts";
 
 function preset(name) {
-  return parseDocument(JSON.parse(readFileSync(new URL(`../data/presets/${name}.json`, import.meta.url), "utf8"))).scenario;
+  const url = name === "segunda-descarga" ? `./fixtures/v1/presets/${name}.json` : `../data/presets/${name}.json`;
+  return parseDocument(JSON.parse(readFileSync(new URL(url, import.meta.url), "utf8"))).scenario;
 }
 
 function walk(node, visit) {

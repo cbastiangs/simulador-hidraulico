@@ -37,7 +37,7 @@ test("Kennedy K81-D whole-hydrant loss uses its outlet configuration and total f
 test("saved sandbox supply balances both attack lines and follows a discharge closure", async () => {
   const { readFile } = await import("node:fs/promises");
   const { parseScenario } = await import("../src/hydraulics/scenario.ts"); const { solveScenarioTree } = await import("../src/hydraulics/solve.ts");
-  const s = JSON.parse(await readFile(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
+  const s = JSON.parse(await readFile(new URL("./fixtures/v1/presets/segunda-descarga.json", import.meta.url)));
   s.source.pump.mode = "rpm";
   s.source.tank = { capacityGal: 500, remainingGal: 0 };
   s.source.hydrant = { layout: "siamese", outlet: "2.5", testFlowGpm: 1200, intakeRefPsi: 2, siameseRefPsi: 4 };
@@ -74,7 +74,7 @@ test("saved sandbox supply balances both attack lines and follows a discharge cl
 test("series hydrant agrees with the guided rig and a governor holds discharge, not net boost", async () => {
   const { readFile } = await import("node:fs/promises");
   const { parseScenario } = await import("../src/hydraulics/scenario.ts"); const { solveScenario } = await import("../src/hydraulics/solve.ts");
-  const preset = JSON.parse(await readFile(new URL("../data/presets/segunda-descarga.json", import.meta.url)));
+  const preset = JSON.parse(await readFile(new URL("./fixtures/v1/presets/segunda-descarga.json", import.meta.url)));
   const outlet = preset.discharges[0];
   const h = { layout: "siamese", outlet: "2.5", testFlowGpm: 500, intakeRefPsi: 4, siameseRefPsi: 6 };
   const s = parseScenario({ ...preset, discharges: undefined, sections: outlet.sections, nozzle: outlet.nozzle,
@@ -90,7 +90,8 @@ test("series hydrant agrees with the guided rig and a governor holds discharge, 
   s.source.pressurePsi = 1;
   assert.equal(solveScenario(s).pump.hydrantLimit, "below-inlet");
   assert.equal(solveScenario(s).pump.pressurePsi, null);
-  s.source.pump.speedRpm = 0;
+  // A governor stops at a zero request; its throttle setting only applies in RPM mode.
+  s.source.pressurePsi = 0;
   const stopped = solveScenario(s).pump;
   assert.deepEqual([stopped.hydrantPsi, stopped.intakePsi, stopped.addedPsi, stopped.pressurePsi], [65,65,0,0]);
 });

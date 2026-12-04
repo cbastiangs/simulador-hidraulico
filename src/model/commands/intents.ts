@@ -296,7 +296,7 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       return changed({
         ...scenario,
         source: intent.installed
-          ? { ...scenario.source, pump: { curve: structuredClone(WATEROUS_CX), mode: "pressure", speedRpm: 4000 } }
+          ? { ...scenario.source, pump: { curve: structuredClone(WATEROUS_CX), mode: "pressure", speedRpm: WATEROUS_CX.referenceRpm } }
           : { ...scenario.source, pump: undefined, pool: undefined, hydrant: undefined },
       });
 
@@ -310,7 +310,7 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       const source = scenario.source;
       const pump = source.pump ?? (intent.source === "tank"
         ? undefined
-        : { curve: structuredClone(WATEROUS_CX), mode: "rpm" as const, speedRpm: 4000 });
+        : { curve: structuredClone(WATEROUS_CX), mode: "rpm" as const, speedRpm: WATEROUS_CX.referenceRpm });
       const base = { ...source, pump };
       if (intent.source === "tank") return changed({ ...scenario, source: { ...base, hydrant: undefined, pool: undefined } });
       if (intent.source === "hydrant") {

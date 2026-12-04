@@ -1,13 +1,10 @@
 <script lang="ts">
   import type { exerciseReadings } from '$lib/fire-flow.ts';
-  import type { ExerciseLessonId } from '../../model/document.ts';
-  import { exerciseLessons } from '$lib/exercise-lessons.ts';
   import { u } from '$lib/display-units.svelte.ts';
-  let { readings, revealed, lessonId, compact = false, onOpen }: {
+  let { readings, revealed, compact = false, onOpen }: {
     readings: NonNullable<ReturnType<typeof exerciseReadings>>; revealed: boolean;
-    lessonId?: ExerciseLessonId; compact?: boolean; onOpen: () => void;
+    compact?: boolean; onOpen: () => void;
   } = $props();
-  const lesson = $derived(lessonId ? exerciseLessons(u)[lessonId] : null);
 </script>
 
 <section aria-label="Resumen de práctica NFA" class="practice-live" class:compact>
@@ -24,9 +21,6 @@
   {:else}
     <p>Referencia oculta hasta comprobar tu estimación.</p>
   {/if}
-  {#if lesson && !compact}
-    <details><summary>Predice y cambia una cosa</summary><p><b>{lesson.question}</b></p><p>{lesson.action}</p></details>
-  {/if}
 </section>
 <style>
   .practice-live { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
@@ -36,6 +30,4 @@
   dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 8px 12px 4px; }
   dt { font-size: 11px; color: var(--muted); } dd { margin: 4px 0 0; font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } small { font-size: 11px; font-weight: 500; }
   p { margin: 0; padding: 4px 12px 8px; font-size: 11px; line-height: 1.4; color: var(--muted); }
-  details { border-top: 1px solid var(--line); } summary { min-height: 44px; box-sizing: border-box; padding: 12px; color: var(--accent); font-size: 12px; cursor: pointer; } details p { font-size: 12px; color: var(--ink); }
-  details[open] { max-height: 210px; overflow-y: auto; }
 </style>
