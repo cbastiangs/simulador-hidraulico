@@ -40,6 +40,7 @@
   import SavedLays from "$lib/components/SavedLays.svelte";
   import Offline from "$lib/components/Offline.svelte";
   import Novedades from "$lib/components/Novedades.svelte";
+  import NinuSignature from "$lib/components/NinuSignature.svelte";
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
@@ -770,6 +771,7 @@
         <button type="button" onclick={openNovedades}>Novedades</button>
         <hr />
         <Offline />
+        <NinuSignature />
       </div>
     </details>
     <button type="button" class="gear" aria-label="Ajustes" title="Ajustes: método, altura de piso, accesorios, vista" onclick={() => (settingsOpen = true)}>⚙</button>

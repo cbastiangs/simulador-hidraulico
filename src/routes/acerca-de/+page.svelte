@@ -7,6 +7,7 @@
   import { labelOfSpec } from "$lib/format/nozzles.ts";
   import { METHOD_LABELS } from "$lib/methods.ts";
   import { currentVersion, releaseDate, releases } from "$lib/novedades.ts";
+  import NinuSignature from "$lib/components/NinuSignature.svelte";
   import { version } from "../../../package.json";
 
   const sections = [
@@ -112,7 +113,7 @@
 
       <section id="novedades">
         <h2>Versión y novedades</h2>
-        <p>Versión {currentVersion ?? version}</p>
+        <p>Versión {currentVersion ?? version} · <NinuSignature /></p>
         <p>El simulador incluye software libre de terceros. <a href={asset("/third-party-licenses.txt")} target="_blank" rel="noopener">Ver sus licencias</a></p>
         {#each releases as release (release.id)}
           <details>
