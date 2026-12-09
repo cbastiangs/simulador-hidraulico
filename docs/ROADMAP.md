@@ -1091,7 +1091,7 @@ observed intake pressure to compare delivered flow on the same lay.
 **Guided scenarios and a realistic pump (owner, 2026-12-03).** Built-in lays
 use the CX family curve, never an ideal source and never a ceiling lowered to
 stage a limit. The governor's ceiling is the pump's own maximum (the curve's
-4800 shaft rpm), fixed unless the pump is customized; `speedRpm` is the
+5000 shaft rpm; owner, 2026-12-07, MODEL §3.8), fixed unless the pump is customized; `speedRpm` is the
 RPM-mode throttle only. The NFA practice is hidden until it is redesigned;
 practices 1–3 load as guided lays. The three overlapping 3200 rpm cases become one fixed-throttle
 discharge practice. Teaching text moves into the document as an optional

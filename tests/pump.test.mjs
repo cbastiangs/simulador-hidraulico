@@ -24,6 +24,11 @@ test('pump affinity: 80% speed gives 80% flow and 64% head',()=>{
   // Hand arithmetic: (1000,202) at 4000 → (800,129.28) at 3200.
   near(pumpPressureAt(scaledPumpCurve(config('rpm',3200)),800),129.28);
 });
+test('CX ceiling: zero-flow head at maxRpm reaches, and does not exceed, the 810304 350 psi rating',()=>{
+  // MODEL §3.8 ceiling basis: 224 · (5000/4000)² = 350 psi.
+  const top=scaledPumpCurve({curve:WATEROUS_CX,mode:'rpm',speedRpm:WATEROUS_CX.maxRpm});
+  near(top[0].pressurePsi,350);
+});
 test('pump/lay balance: governor, RPM, shared branches, closed nozzle and domain boundary',()=>{
   // Zero hose loss; nozzle takes 1000 at 202 psi, exactly a chart node.
   const s=parseScenario(lay());

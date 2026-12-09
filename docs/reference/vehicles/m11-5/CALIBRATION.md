@@ -39,7 +39,7 @@ unknown, so these differences are not calibration residuals.
 | 752 | 250 | 1920 | 4358.40 | 253.397 | +3.397 psi |
 
 If 2400 rpm is engine speed and that ratio applies, it implies 5448 shaft
-rpm: above the simulator's 4800 rpm ceiling and the stored family
+rpm: above the simulator's 5000 rpm ceiling and the stored family
 publication's 5200 rpm maximum. Resolve the recorded labels/configuration;
 do not raise model limits from this inference. This is not a finding about
 actual apparatus operation. The graph's approximately ±3 psi digitization

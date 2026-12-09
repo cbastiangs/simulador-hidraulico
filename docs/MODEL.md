@@ -563,12 +563,19 @@ P(Q,N) = (N/4000)² P_ref(Q/(N/4000)). Reference points (gpm, psi):
 the first M3 implementation. F-2115's two 4000 rpm points cross-check within
 5 psi; do not replace the graph with those different published values.
 
-In the lay editor, source intake pressure defaults to zero. Hydrant supply follows §3.9. The first model permits 2600–4800
-**pump-shaft** rpm, plus zero for stopped; the chosen 4800 rpm model ceiling
-is below the publication's 5200 rpm maximum. All allowed zero-flow heads
-are below its 350 psi maximum. Speed scaling is an approximation, not a
-claim that the other published curves have been digitized. Engine power,
-suction capacity, tank plumbing and transients remain unmodelled.
+In the lay editor, source intake pressure defaults to zero. Hydrant supply follows §3.9. The model permits 2600–5000
+**pump-shaft** rpm, plus zero for stopped. **Ceiling basis (owner,
+2026-12-07):** every speed other than 4000 rpm is already an affinity
+estimate, so the ceiling is not set where the data ends but where the
+estimate meets the publication's pressure rating: the zero-flow head is
+224 · (5000/4000)² = 350 psi, exactly the 350 psi maximum. The publication's
+5200 rpm maximum would estimate 379 psi, beyond that rating, so it is not
+used. The screen says the curve is an estimate at any speed but 4000 rpm;
+there is no separate label for the top of the range. Speed scaling is an
+approximation, not a claim that the other published curves have been
+digitized. Engine power is not modelled, so at the ceiling and high flow the
+curve may show a pressure a given truck's engine cannot deliver. Suction
+capacity, tank plumbing and transients remain unmodelled.
 
 **Primed pool practice (2026-11-23).** For this fixed exercise use the
 4000 shaft-rpm 810304 curve directly as net pressure. The atmosphere is at

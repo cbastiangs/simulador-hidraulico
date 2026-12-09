@@ -43,9 +43,9 @@
     </div>
     {#if pump.mode === "rpm"}
       <NumberField label="Giro · eje de bomba" value={pump.speedRpm} unit="rpm" step={100} digits={0} onchange={setSpeed} />
-      <p>{pump.curve.minRpm}–{pump.curve.maxRpm} rpm de eje, no de motor; 0 detiene la bomba.</p>
+      <p>{pump.curve.minRpm}–{pump.curve.maxRpm} rpm de eje, no de motor; 0 detiene la bomba.{#if pump.speedRpm !== 0 && pump.speedRpm !== pump.curve.referenceRpm} Curva estimada desde {pump.curve.referenceRpm} rpm.{/if}</p>
     {:else}
-      <p>El gobernador sube el giro hasta {pump.curve.maxRpm} rpm de eje, el máximo de esta bomba, para sostener la presión solicitada.</p>
+      <p>El gobernador sube el giro hasta {pump.curve.maxRpm} rpm de eje, el máximo de esta bomba, para sostener la presión solicitada. Fuera de {pump.curve.referenceRpm} rpm la curva es estimada.</p>
     {/if}
     {#if operation}
       <strong class="status" role="status">{status(operation)}</strong>
@@ -79,7 +79,7 @@
     <details>
       <summary>Fuente y límites</summary>
       <p><a href="https://waterousco.com/media/pdfs/810304.pdf" target="_blank" rel="noreferrer">Waterous 810304 · revisión 2020</a>, impulsores 71888/71896. Puntos leídos a 4000 rpm (aprox. ±3 psi), interpolación lineal; otras velocidades por leyes de afinidad.</p>
-      <p>El límite de este modelo es 4800 rpm; el documento indica 5200 rpm y 350 psi máximos. No se extrapola más allá del caudal de la curva. No modela cavitación ni transitorios.</p>
+      <p>El modelo llega hasta 5000 rpm: ahí la presión estimada sin caudal alcanza los 350 psi máximos del documento, aunque este indica giros de hasta 5200 rpm. No se extrapola más allá del caudal de la curva. No modela la potencia del motor; no modela cavitación ni transitorios.</p>
     </details>
   {/if}
 </section>

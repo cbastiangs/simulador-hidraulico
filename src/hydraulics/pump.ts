@@ -29,7 +29,7 @@ export type PumpOperation = {
   system: (PumpPoint | null)[];
 };
 export const WATEROUS_CX: PumpCurve = {
-  id: "waterous-cx-810304-v1", referenceRpm: 4000, minRpm: 2600, maxRpm: 4800,
+  id: "waterous-cx-810304-v1", referenceRpm: 4000, minRpm: 2600, maxRpm: 5000,
   points: [[0,224],[250,222],[500,218],[750,212],[1000,202],[1250,184],[1500,154],[1600,140]]
     .map(([flowGpm, pressurePsi]) => ({ flowGpm, pressurePsi })),
 };

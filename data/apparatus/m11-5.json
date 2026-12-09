@@ -38,7 +38,7 @@
       "id": "waterous-cx-810304-v1",
       "referenceRpm": 4000,
       "minRpm": 2600,
-      "maxRpm": 4800,
+      "maxRpm": 5000,
       "points": [
         {
           "flowGpm": 0,

@@ -16,9 +16,10 @@ its published flow range.
 
 Other speeds use the [Hydraulic Institute affinity approximation](https://datatool.pumps.org/pump-fundamentals/pump-curves) (constant efficiency assumed): q_ref = q / r,
 p(q,N) = r² p_ref(q/r), r = N/4000. This is not a digitization of the other
-printed speed curves. The first simulator control range is 2600–4800 shaft
-rpm (or stopped at zero); 4800 is our modelling limit, not the published
-5200 rpm maximum. No engine power limit, suction limitation, tank plumbing,
+printed speed curves. The first simulator control range is 2600–5000 shaft
+rpm (or stopped at zero); 5000 is our modelling limit, where the estimated
+zero-flow head reaches the published 350 psi maximum, not the published
+5200 rpm maximum (MODEL §3.8). No engine power limit, suction limitation, tank plumbing,
 cavitation, regulator transient or unit-specific drivetrain is represented.
 Intake gauge pressure is assumed zero. Pressure mode is an ideal governor
 beneath the selected speed's curve, with no lower-speed regulating limit.

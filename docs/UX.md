@@ -1857,8 +1857,8 @@ or a share link dropped it. The "Práctica NFA" button sat on every lay.
   only when a lay really asks more than the pump gives.
 - **The ceiling belongs to the pump (owner, 2026-12-03: "leave the ceiling
   fixed unless customizing the pump").** In pressure mode the governor runs
-  up to the pump's own maximum, the curve snapshot's `maxRpm` (4800 shaft
-  rpm, the data's end; M11-5's governor reaches about 5450). It is not an
+  up to the pump's own maximum, the curve snapshot's `maxRpm` (5000 shaft
+  rpm, where the estimated zero-flow head meets the 350 psi rating, MODEL §3.8; M11-5's governor reaches about 5450). It is not an
   operator control: the pump detail states it as text and shows the shaft-rpm
   field only in RPM mode, where `speedRpm` is the fixed throttle. Switching
   modes never edits either value. Pressure mode stops at a zero request.
