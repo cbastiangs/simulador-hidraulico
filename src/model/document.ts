@@ -10,13 +10,15 @@ export type Exercise = { lessonId?: ExerciseLessonId; lengthM: number; widthM: n
  * Numbers are tokens, `{p:140}` psi, `{q:95}` US gpm, `{l:3}` metres, so the
  * view shows them in the person's units.
  */
-export type Guide = { purpose: string; steps: string[]; expect?: string };
+export type Guide = { purpose: string; steps: string[]; expect?: string; predict?: Prediction };
+/** A question asked before the steps (version 4; UX.md "Predict first"); `answer` indexes `choices`. */
+export type Prediction = { question: string; choices: string[]; answer: number };
 export type AppDocument = { schema: 'simulador-hidraulico/document'; version: typeof DOCUMENT_VERSION; scenario: ParsedScenario; exercise?: Exercise; guide?: Guide };
 /** The document version this build writes and reads after migration. */
-export const DOCUMENT_VERSION = 3;
+export const DOCUMENT_VERSION = 4;
 /** A guide number token: kind (p psi, q gpm, l metres) and value. */
 export const GUIDE_TOKEN = /\{([pql]):(-?\d+(?:\.\d+)?)\}/g;
-export const GUIDE_LIMITS = { purpose: 200, step: 300, expect: 300, steps: 6 } as const;
+export const GUIDE_LIMITS = { purpose: 200, step: 300, expect: 300, steps: 6, question: 200, choice: 80, choices: 4 } as const;
 /**
  * Document migrations, keyed by the version each starts from (ARCHITECTURE.md §5.2).
  *
@@ -42,6 +44,8 @@ const DOCUMENT_MIGRATIONS: Readonly<Record<number, Migration>> = {
   },
   /** 2 → 3: adds the optional guide; no version 2 document had one. */
   2: (raw) => ({ ...raw, version: 3 }),
+  /** 3 → 4: adds the guide's optional prediction; no version 3 document had one. */
+  3: (raw) => ({ ...raw, version: 4 }),
 };
 export const wrapScenario = (scenario: ParsedScenario): AppDocument => ({ schema: 'simulador-hidraulico/document', version: DOCUMENT_VERSION, scenario });
 export const pathKey = (path: readonly string[]) => JSON.stringify(path);
@@ -98,7 +102,16 @@ function parseGuide(value: unknown): Guide {
     purpose: guideText(g.purpose, 'guide.purpose', GUIDE_LIMITS.purpose),
     steps: g.steps.map((step, i) => guideText(step, `guide.steps.${i}`, GUIDE_LIMITS.step)),
   };
-  return g.expect === undefined ? guide : { ...guide, expect: guideText(g.expect, 'guide.expect', GUIDE_LIMITS.expect) };
+  if (g.expect !== undefined) guide.expect = guideText(g.expect, 'guide.expect', GUIDE_LIMITS.expect);
+  if (g.predict !== undefined) guide.predict = parsePrediction(g.predict);
+  return guide;
+}
+function parsePrediction(value: unknown): Prediction {
+  const p = object(value, 'guide.predict');
+  if (!Array.isArray(p.choices) || p.choices.length < 2 || p.choices.length > GUIDE_LIMITS.choices) throw new ScenarioError('guide.predict.choices', `Expected 2–${GUIDE_LIMITS.choices} choices`);
+  const choices = p.choices.map((c, i) => guideText(c, `guide.predict.choices.${i}`, GUIDE_LIMITS.choice));
+  if (!Number.isInteger(p.answer) || (p.answer as number) < 0 || (p.answer as number) >= choices.length) throw new ScenarioError('guide.predict.answer', 'Expected the index of a choice');
+  return { question: guideText(p.question, 'guide.predict.question', GUIDE_LIMITS.question), choices, answer: p.answer as number };
 }
 /** Keep old hydraulic-only exports readable by the previous app. */
 export const portableDocument = (doc: AppDocument) => doc.exercise || doc.guide ? doc : doc.scenario;

@@ -1,6 +1,6 @@
 {
   "schema": "simulador-hidraulico/document",
-  "version": 3,
+  "version": 4,
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,

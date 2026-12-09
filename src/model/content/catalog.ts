@@ -120,22 +120,6 @@ const catalog = [
   {
     kind: 'scenario',
     group: 'examples',
-    id: 'cambia-diametro',
-    title: 'Cambia el diámetro',
-    description: 'Observa la fricción y el caudal al cambiar de manguera.',
-    path: '/data/presets/cambia-diametro.json',
-  },
-  {
-    kind: 'scenario',
-    group: 'examples',
-    id: 'gira-selector',
-    title: 'Gira el selector',
-    description: 'Observa cómo cambia la entrega al girar el anillo del pitón.',
-    path: '/data/presets/gira-selector.json',
-  },
-  {
-    kind: 'scenario',
-    group: 'examples',
     id: 'pitones-gforce-75-100',
     title: 'G-Force: 75 y 100 psi · misma tendida',
     path: '/data/presets/pitones-gforce-75-100.json',
@@ -161,7 +145,7 @@ const catalog = [
     section: 'editor',
     id: 'practica-diametro',
     title: '1. Diámetro de manguera',
-    description: 'Compara fricción y entrega con dos diámetros de manguera.',
+    description: 'Predice cuánto caudal gana la línea con una manguera más ancha y compruébalo.',
     path: '/data/exercises/practica-diametro.json',
   },
   {
@@ -170,7 +154,7 @@ const catalog = [
     section: 'editor',
     id: 'practica-piton',
     title: '2. Capacidad del pitón',
-    description: 'Compara el ajuste nominal con el caudal que entrega el pitón.',
+    description: 'Predice qué pasa con la entrega al girar el anillo del pitón y compruébalo.',
     path: '/data/exercises/practica-piton.json',
   },
   {

@@ -689,6 +689,12 @@ matches at 390 and 1024 px.
   keeps the wrapper when a guide or an exercise exists. A v3 document does
   not open in a v2 build. The guide is document content, not view state:
   hiding the card is view state and is never saved.
+- **Document version 4 (2026-12-07, owner).** A guide may carry an
+  optional `predict` (`{ question, choices[2–4], answer }`, same text and
+  token rules; `answer` is the index of the right choice). The `3 → 4`
+  migration only stamps the version: no v3 document had one. The person's
+  pick and whether the answer is shown are view state, never saved
+  (UX.md, "Predict first"). A v4 document does not open in a v3 build.
 - **`src/model/line.ts`**: `lineTo(scenario, path)` → `LineView` (path,
   nozzle id, segments with their hose ids, junctions, and the flattened line
   for the single-line helpers) and `editLine(scenario, view, edited, anchor)`.

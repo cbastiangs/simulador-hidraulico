@@ -1,6 +1,6 @@
 {
   "schema": "simulador-hidraulico/document",
-  "version": 3,
+  "version": 4,
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
@@ -93,12 +93,21 @@
     "lessonId": "diameter"
   },
   "guide": {
-    "purpose": "Diámetro de manguera: ¿cuánto caudal gana la línea al pasar de 1½″ a 2½″?",
+    "purpose": "Diámetro de manguera: predice cuánto caudal gana la línea al pasar de 1½″ a 2½″.",
+    "predict": {
+      "question": "Con la misma bomba, el mismo largo y el mismo pitón, al cambiar la manguera de 1½″ a 2½″ la entrega…",
+      "choices": [
+        "Casi no cambia (menos de 10 %)",
+        "Sube entre 20 y 60 %",
+        "Se duplica o más"
+      ],
+      "answer": 1
+    },
     "steps": [
       "Mira la entrega y la fricción de la línea de 1½″.",
       "Selecciona el tramo y cambia de 1½″ a 2½″. Mantén el largo, la bomba y el pitón.",
       "Compara la fricción y la entrega con las de antes."
     ],
-    "expect": "La fricción baja mucho y la entrega sube: con menos pérdida en la manguera, llega más presión al pitón."
+    "expect": "La entrega pasa de unos {q:117} a {q:161}, casi un 40 % más: la fricción cae mucho y llega más presión al pitón, que entrega más agua."
   }
 }

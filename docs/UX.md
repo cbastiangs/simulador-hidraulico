@@ -1912,7 +1912,29 @@ inicial" and Reiniciar restore it). Hidden: nothing until another lay loads.
 Invalid guide in a file or link: the document is invalid, like any other
 field (the four outcomes stay distinct).
 
-**Deferred.** Outcome sentences for the diameter and nozzle practices, and
-the NFA practice's own structure (every practice currently wears the NFA
-area/flow frame), are audited separately before any change.
+**Deferred.** The NFA practice's own structure (every practice currently wears the NFA
+area/flow frame) is audited separately before any change.
+
+### Predict first (owner, 2026-12-07)
+
+**Why.** Practices 1 and 2 asked the same questions as the examples "Cambia
+el diámetro" and "Gira el selector", so the person could only watch numbers
+change. A practice now asks for a prediction before the steps; the two
+look-alike examples leave the menu (their files stay as v3 test fixtures).
+
+- **Data.** A guide may carry `predict`: one question, two to four choices,
+  and the index of the right one (document version 4). Choices are ranges
+  or outcomes the solve can decide, never trick wording. A test solves each
+  practice before and after its change and checks the marked choice.
+- **Flow.** Closed, the card's button reads "Predecir" instead of "Pasos".
+  Open: the question and its choices (44 px buttons, one pressed). Picking a
+  choice shows the steps; the person may change the pick until they press
+  "Ver resultado", which shows "Acertaste" or "No era esa: <right choice>"
+  and the expected result. The pick and the reveal are view state: loading
+  a lay, Reiniciar or a reload start over. Selection on the drawing never
+  answers.
+- **States.** No `predict`: the card behaves as before. Hidden card: no
+  prediction asked. A practice the person already changed before predicting
+  still asks; the result names the solved numbers, so the pick is judged
+  against the lay as loaded.
 

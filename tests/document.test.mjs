@@ -5,6 +5,7 @@ import { DOCUMENT_VERSION, parseDocument, pathKey, portableDocument, terminals, 
 import * as branch from "../src/model/commands/branch.ts";
 import * as edit from "../src/model/commands/edit.ts";
 import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/model/selection.ts";
+import { solveScenario } from "../src/hydraulics/solve.ts";
 import { branchesOf, NewerVersionError, parseScenario, ScenarioError, withElementIds } from "../src/hydraulics/scenario.ts";
 
 // ARCHITECTURE.md §5.2: documents migrate before validation, and every part of
@@ -225,11 +226,11 @@ test("an assignment follows its nozzle when a wye is added after it", () => {
 // UX.md "Guided scenarios": the guide is document content, version 3.
 const guided = () => structuredClone(fixtures.find((f) => f.name === "v3/exercises/practica-descargas.json").raw);
 
-test("v2 → v3 only stamps the version; a guide survives parse, round trip, edits and export", () => {
+test("v2 → v3 → v4 only stamp the version; a guide survives parse, round trip, edits and export", () => {
   const v2 = { ...guided(), version: 2 };
   delete v2.guide;
   const migrated = parseDocument(v2);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, DOCUMENT_VERSION);
   assert.equal(migrated.guide, undefined);
   assert.deepEqual(migrated.exercise, parseDocument(guided()).exercise);
 
@@ -250,6 +251,9 @@ test("a malformed guide makes the document invalid, at the guide's path", () => 
     [(g) => { g.steps[1] = "Abre {x:3} descargas"; }, "guide.steps.1"],
     [(g) => { g.steps[0] = "Sube a {p:} psi"; }, "guide.steps.0"],
     [(g) => { g.expect = "x".repeat(301); }, "guide.expect"],
+    [(g) => { g.predict = { question: "¿?", choices: ["Una"], answer: 0 }; }, "guide.predict.choices"],
+    [(g) => { g.predict = { question: "¿?", choices: ["Una", "Otra"], answer: 2 }; }, "guide.predict.answer"],
+    [(g) => { g.predict = { question: "", choices: ["Una", "Otra"], answer: 0 }; }, "guide.predict.question"],
   ];
   for (const [change, path] of cases) {
     const raw = guided();
@@ -258,3 +262,24 @@ test("a malformed guide makes the document invalid, at the guide's path", () => 
   }
 });
 
+
+// UX.md "Predict first": the marked choice must be what the solver gives
+// when the person makes the practice's change.
+test("each practice's marked prediction matches the solved change", () => {
+  const load = (file) => parseDocument(JSON.parse(readFileSync(new URL(`../data/exercises/${file}`, import.meta.url), "utf8")));
+  const flow = (scenario) => solveScenario(scenario).flowGpm;
+  const cases = [
+    // 1½″ → 2½″, same length, pump and nozzle: "Sube entre 20 y 60 %".
+    ["practica-diametro.json", (s) => Object.assign(s.sections[0], { hoseSizeId: "2-1/2", diameterIn: 2.5, frictionCoefficient: 2 }), (r) => r >= 1.2 && r <= 1.6, 1],
+    // Ring 60 → 125 gpm, same pump and hose: "Sube cerca del doble".
+    ["practica-piton.json", (s) => { s.nozzle.ratedFlowGpm = 125; }, (r) => r >= 1.8 && r <= 2.2, 1],
+  ];
+  for (const [file, change, inAnswer, answer] of cases) {
+    const document = load(file);
+    assert.equal(document.guide.predict?.answer, answer, `${file}: marked choice`);
+    const after = structuredClone(document.scenario);
+    change(after);
+    const ratio = flow(after) / flow(document.scenario);
+    assert.ok(inAnswer(ratio), `${file}: flow ratio ${ratio.toFixed(2)} is outside the marked choice`);
+  }
+});
