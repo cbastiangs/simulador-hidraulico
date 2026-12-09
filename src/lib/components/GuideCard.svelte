@@ -52,8 +52,9 @@
 <style>
   .guide { background: var(--accent-soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); color: var(--ink); }
   .head { display: grid; grid-template-columns: minmax(0, 1fr) max-content 44px; align-items: center; gap: 6px; padding: 0 0 0 12px; }
-  .purpose { margin: 0; padding: 6px 0; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-  /* Closed, the card stays small on a phone: two lines, the rest with the steps. */
+  .purpose { margin: 6px 0; padding: 0; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  /* Closed, the card stays small on a phone: two lines, the rest with the steps.
+     No padding inside the clamped box: padding would show part of a third line. */
   .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   button { min-height: 44px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .toggle { padding: 0 8px; }

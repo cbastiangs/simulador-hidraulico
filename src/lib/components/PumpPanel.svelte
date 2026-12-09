@@ -159,10 +159,10 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
         label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
         hideLabel
         dark
-        compact
         value={controlValue}
         unit={rpmMode ? "rpm" : "psi"}
-      step={rpmMode ? 100 : 1}
+        step={rpmMode ? 100 : 1}
+        bigStep={{ size: rpmMode ? 500 : 10, label: rpmMode ? "500" : "10" }}
         onchange={setControl}
       />
       {#if !rpmMode && !branched && rated && required !== null}<button class="chip small ideal" class:at={atIdeal} type="button" title={requiredTip} aria-label={idealLabel} onclick={applyRequired}>
@@ -243,8 +243,10 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   .head { padding: 10px 12px; display: grid; grid-template-columns: 64px 1fr; gap: 10px 12px; align-items: center; }
   .head .flow { margin: 0; }
   .kicker { font-size: 12px; font-weight: 600; color: var(--panel-muted); }
-  .head .controls { grid-column: 1 / -1; display: grid; grid-template-columns: max-content 56px max-content; gap: 8px; align-items: center; justify-content: space-between; }
-  .head .controls.branched { grid-template-columns: max-content max-content; }
+  /* The pressure field takes its own row (±1 and ±10); «Ideal» and «Detener» share the next. */
+  .head .controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .head .controls > :global(.field) { flex: 1 0 100%; }
+  .head .controls .kill { margin-left: auto; }
   .head .controls .chip { white-space: nowrap; }
   .head .controls .chip.small { width: 56px; min-width: 56px; }
   .chip.kill { border-color: #a33a3a; color: #ffc9c9; background: #3a1616; }

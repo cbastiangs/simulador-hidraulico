@@ -390,7 +390,10 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   - **Pattern collar:** straight stream ↔ wide fog. Drawn on the stream.
   - **Stream:** grows and collapses with the flow; shape follows the
     pattern.
-- **Pump header:** discharge gauge, pressure (typed, ±), **"Presión
+- **Pump header:** discharge gauge, pressure (typed, ±1 and ±10 psi or ±100
+  and ±500 rpm; owner, 2026-12-09: a stopgap until the control chosen on the
+  "Mandos de bomba" bench replaces it; on a phone the ±10 lives in the full
+  pump sheet, the strip keeps ±1), **"Presión
   ideal"**, **"Ralentí"** and the flow, large, always in view (§4). The
   ideal pressure is what the pump needs for the nozzle to get its rated
   pressure (nozzle + friction + elevation + fittings, under the chosen
