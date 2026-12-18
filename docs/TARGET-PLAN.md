@@ -1,0 +1,257 @@
+# Target Plan & Open Backlog Reconciliation
+
+> **Date:** 2026-12-17 (grounded in `HEAD` `e69f578`).
+> **Purpose:** Reconcile every open backlog item across the repository with an
+> ambitious product target so work proceeds in a deliberate, organized sequence.
+>
+> **Authority boundaries:** This document is a master plan and backlog map. It
+> does **not** override `MODEL.md` (hydraulic laws and sources), `UX.md` (screen
+> contracts), `ARCHITECTURE.md` (tiers and state ownership), or `PATTERNS.md`.
+> Before implementing any new law, document schema version, browser key, or new
+> screen, update the corresponding authoritative doc first (`AGENTS.md`).
+
+---
+
+## 1. North Star: Why & Where We Are Aiming
+
+The December architecture migration (`compile → solveNetwork`, stable element
+IDs, typed `Intent` commands, separated run state, 155 numerical/boundary tests)
+proved the engineering foundation. Yet on screen the app still reads as a
+static, single-truck 2D line calculator—close enough in surface shape to a
+one-shot web applet that its invisible physical rigor goes under-appreciated.
+
+**Target identity:** Make `simulador-hidraulico` the **CircuitJS + Kerbal Space
+Program of fireground hydraulics**—an offline-first, physically honest,
+instrument-grade fireground sandbox and pump-operator laboratory for
+firefighters, *maquinistas*, and instructors.
+
+Four design commitments govern the push:
+
+1. **Keep the foundation; elevate the UI/UX boldly.** The `engine → model → state`
+   tiers hold up today. The `view` tier (`src/lib/`, `src/routes/`) needs a
+   deliberate jump from generic form chrome (`UX-08`) to a **precision
+   instrument workspace**—do not bolt new flagship features into the old cramped
+   tab stack.
+2. **Physics stays honest and sourced.** Every new law enters `MODEL.md` with
+   provenance before code. Flow remains a solved output, never a typed input.
+3. **Make invisible physics visible.** Replace wall-of-text explanations with
+   direct visual physics (Hydraulic Grade Line, A/B ghost overlays, operating
+   cliffs, live pump-panel behavior).
+4. **Zero-backend, phone-to-projector utility.** Everything works offline on a
+   390 px phone and a station projector, with portable documents and share links.
+
+---
+
+## 2. Complete Open Backlog Audit
+
+Every currently open, deferred, or hidden item found across `QUALITY.md`,
+`docs/ROADMAP.md`, `docs/MODEL.md`, `docs/UX.md`, `docs/UX-AUDIT.md`,
+`docs/ARCHITECTURE.md`, `docs/ARCHITECTURE-REVIEW-2026-12-03.md`, and
+`docs/PLAN-fire-flow-training.md`—with its disposition in this plan.
+
+### 2.1 Repository, Release & Quality (`QUALITY.md`, `ROADMAP.md` §11)
+
+| Item | Source | Status | Disposition |
+| --- | --- | --- | --- |
+| Missing root `README.md` (overview, screenshots, run/test, what is/isn't modeled) | `QUALITY.md` P0/P1 | Done (2026-12-17) | **Track 0 ✅** |
+| Licence vs repo visibility ("all rights reserved") | `QUALITY.md` P0 · `ROADMAP.md` §11.4 | Resolved (2026-12-17: repo is private) | **Resolved ✅** |
+| Automated browser E2E & accessibility checks in CI | `QUALITY.md` P1 | Open | **Track 0 / Act I** (as new UI shell ships) |
+| Preview static deploy decision (GitHub Pages / Vercel / Netlify) | `QUALITY.md` P1 | Open (owner decision) | **Track 0 (Decision)** |
+| Component tests for highest-risk UI (pump controls, wye, nozzle) | `QUALITY.md` P2 | Open | **Act I** (after UI shell stabilizes; stay within `AGENTS.md` test budget) |
+| Cloud saves / accounts (planned paid tier) & `fd-app` integration | `ROADMAP.md` §11.9–11 · `PLAN-simulador.md` §5 | Deferred | **Parked** (outside static offline simulator scope) |
+| Real-phone station walkthrough checklist | `docs/PHONE-WALKTHROUGH.md` · `ROADMAP.md` §10i | Deferred | **Run at Act I milestone** (non-blocking until then) |
+
+### 2.2 Open UX, Navigation & Visual Craft (`UX-AUDIT.md`, `UX.md`, `ROADMAP.md` §10e)
+
+| Item | Source | Status | Disposition |
+| --- | --- | --- | --- |
+| Controls read like generic forms rather than precision equipment (`UX-08`) | `UX.md` §10.7 | Open | **Act I.1** (core driver of the Instrument UI overhaul) |
+| Mismatch recovery: `Accesorios automáticos` off tells users to use `Piezas`, which has no adapter piece | `UX-AUDIT.md` High | Done (2026-12-17) | **Track 0 ✅** |
+| Saved work ("Mis líneas") hidden in `Opciones` instead of `Cambiar escenario`; autosave vs saved copy unclear | `UX-AUDIT.md` High | Done (2026-12-17) | **Track 0 ✅** |
+| Practice picker mixes editor lays with standalone `/hidrante` & `/piscina` routes | `UX-AUDIT.md` Medium | Clarified (2026-12-17); unify in Act I.3 | **Track 0 ✅ / Act I.3** |
+| Multiple simultaneous `gpm` numbers without clear scope (pump total vs nozzle rating vs delivery vs budget) | `UX-AUDIT.md` Medium | Open | **Act I.1** (scoped instrument readouts) |
+| Phone bottom-sheet discoverability (`Partes` and formulas hidden behind budget bar) | `UX-AUDIT.md` Medium | Open | **Act I.1** (new phone layout / instrument dock) |
+| Switching water source silently keeps newly installed CX pump on switch-back | `UX-AUDIT.md` Medium | Open | **Track 0 / Act I.3** (explicit supply-change preview) |
+| Hidden NFA area/flow practice (`NFA_PRACTICE = false`; "ux is awful for it") | `UX.md` (2026-12-03) · `ROADMAP.md` | Hidden | **Act III.1** (reborn inside the 2D spatial building canvas—never as a modal over a schematic) |
+| `UX-05` (1024 px toolbar clip / empty band) & `UX-06` (budget contrast) | `UX.md` §10.7 · `ROADMAP.md` §10e.8 | Partly addressed | **Act I.1** (verify & close in new shell) |
+| Before/after deltas ("+12 gpm · −8 psi fricción") | `ROADMAP.md` §10e.3 | Backlog | **Act I.2** (absorbed & upgraded into **A/B Ghost Overlay**) |
+| Physical M11-5 / apparatus visual pump-panel layout | `ROADMAP.md` (2026-11-12) | Deferred | **Act I.3** (revived as **Interactive Pump Panel**) |
+| Leader lines for lifted gauges on crowded phone views | `ROADMAP.md` §10e.7 | Backlog | **Act I.2** (with HGL & canvas declutter) |
+| Desktop keyboard polish (arrow nudge coupling, Tab stepping) | `ROADMAP.md` §10e.4 | Partial | **Act I.1** |
+| Dragging pieces from `Piezas` strip & hover/tap feedback (`UX.md` §8.1b) | `ROADMAP.md` §10e.0b · `UX.md` | Deferred | **Act I.1** (opportunistic polish) |
+| Pending nozzle artwork (M-RS1000-NJ, SM-1250, CSW-LB, 5160, 2069, POK 150/300) | `UX.md` §3.1 | Pending | **Act I.3 / Act II** (as automatic & master-stream laws land) |
+| Parked top-down connection diagram (`backlog/top-down-view`) | `ROADMAP.md` §5 | Parked | **Superseded by Act III.1** (2D spatial fireground) |
+
+### 2.3 Open Hydraulic Model, Equipment & Domain Backlog (`MODEL.md`, `ROADMAP.md`)
+
+| Item | Law / Area | Source | Status | Disposition |
+| --- | --- | --- | --- | --- |
+| Partial valve opening (discharge gates, nozzle bale) | `valve.partial` | `ROADMAP.md` §10c, §10g · `MODEL.md` §2 | Deferred (needs sourced/labelled Cv curve) | **Act I.3** (essential for real pump operation) |
+| Automatic nozzles (constant-pressure fog & under-pumped trap) | `nozzle.automatic` | `ROADMAP.md` §7.2, §10f · `MODEL.md` §9 | Deferred (needs limit curves) | **Act I.3** (headline learning & fault-diagnosis case) |
+| `us-training` (Colorado DFPC 2020) runtime profile + cloneable custom methods | Methods | `MODEL.md` §4 · `ROADMAP.md` §11.3, §11.7 | Planned (only `physical` & `cgbvp-2019` run) | **Act I.5** |
+| Arbitrary target-flow planning mode (`P_required(Q_target)` alongside delivered Q) | Planning | `MODEL.md` §2 · `ROADMAP.md` §7.1 | Planned | **Act I.5** |
+| Primary IFSTA citation check for 350 gpm rule & C table | Citation | `MODEL.md` §9 (2026-12-03) | Open | **Act I.5** (research pass) |
+| Physically valid lay rules blocked by parser (wye straight on pump outlet, all-empty wye) | Topology rules | `ROADMAP.md` §10e.0b | Open | **Act I.3** (write rule in `MODEL.md` first) |
+| Relief valve mode (alongside governor & RPM) | `pump.relief` | `ROADMAP.md` §6 | Deferred (needs law in `MODEL.md`) | **Act I.4 / Act II** |
+| General network solver (EPANET-guided GGA) for loops, siamese & multi-pump relays | `solve.gga` | `MODEL.md` §2 · `ROADMAP.md` §7.1, §7.7 | Planned (Step 7) | **Act II.1** |
+| Measured appliance ΔP–Q curves (Elkhart B-100 wye, Humat siamese, monitors, eductors) | `appliance.k` | `MODEL.md` §9 · `ROADMAP.md` §7.4 | Planned (M4) | **Act II.2** |
+| Standpipes: outlet preset (L1), Hazen–Williams steel riser (L2), `valve.prv` (L3), dual-engine FDC (L4) | `pipe.hazen-williams`, `valve.prv` | `ROADMAP.md` §7.4b · `MODEL.md` §9 | Planned (M2/M4) | **Act II.2** (L1 preset can ship in Act I) |
+| Full NFPA 291 hydrant curve & suction/cavitation/priming boundaries | `supply.hydrant`, drafting | `ROADMAP.md` §7.3a, §10d · `MODEL.md` §9 | Partial (pool F-2093 + basic hydrant exist) | **Act I.3** (unified intake & cavitation cliff) + **Act II** (priming time once primer spec sourced) |
+| 1D water-hammer / transient teaching mode (Method of Characteristics) | `transient.moc` | `PLAN-simulador.md` §6 · `MODEL.md` §6 | Out of scope today | **Act II.3** (explicit separate lab, documented in `MODEL.md` first) |
+| Aerial / PLT-11 module (overturning/restoring moment + load chart + waterway reaction) | `src/aerial/` | `ROADMAP.md` §8 | Reference data imported; awaiting OEM geometry/manual | **Act II.4** |
+| Heat-balance extinguishment UI (explicit user-chosen η + sourced NIST HRR references; no default η) | `extinguish.absorption` | `ROADMAP.md` §7.6 · `MODEL.md` §9 | Engine math built; UI deferred | **Act III.1** (alongside spatial building & NFA) |
+| 2D spatial building, obstacle-aware finite-length hose routing, stairs/hoists, synced 3D view | Spatial / 3D | `PLAN-fire-flow-training.md` · `ROADMAP.md` §5 | Drafted & deferred | **Act III.1–III.2** |
+| Station-calibrated apparatus (M11-5 curve, M11-1 plate, hose/nozzle loads, PLT-11 OEM specs) | Field data | `ROADMAP.md` §6, §8, §11 | Waiting on real station evidence | **Ongoing data track** (never blocks generic/approximate models) |
+
+### 2.4 Open Architecture & Code-Health Debt (`ARCHITECTURE.md` §7, `ARCHITECTURE-REVIEW-2026-12-03.md`)
+
+| Item | Source | Status | Disposition |
+| --- | --- | --- | --- |
+| Propagate `ParsedScenario` type into `compile`, `lineTo`, `editLine`, `runIntent` | Arch Review §4, §5, §7 | Open | **Opportunistic (Track 0 / Act I)** |
+| Granular intent refusal reasons (`unknown-target`, `empty-segment`, `interleave`) | Arch Review §6, §7 | Open | **Opportunistic (Act I)** |
+| Move clock/run policy from `+page.svelte` into `Workspace` | Arch Review §7, §8 | Open | **Act I.4** (naturally done when generalizing `TankRun` → `SimulationRun`) |
+| Move `readingsById`, line selectors, `fire-flow` aggregation to `src/model/selectors/` and pure share codec to `src/model/share.ts` | `ARCHITECTURE.md` §7 | Open | **Opportunistic** (move as touched) |
+| Remove Spanish error string from model apparatus parser (formatting at edge) | Arch Review §7.7 | Done (2026-12-17) | **Track 0 ✅** |
+| Shrink `+page.svelte` (1,058 lines) and `Canvas.svelte` (2,113 lines) | `ARCHITECTURE.md` §7 | Open | **Act I.1** (decompose via sibling instrument components; do not keep adding to them) |
+| Step 7: node/link `Network` + general solver | `ARCHITECTURE.md` §7 | Deferred until §7.7 | **Act II.1** |
+
+---
+
+## 3. The Target Plan: Organized Roadmap
+
+Work proceeds in **Track 0 + Three Acts**. Each milestone is independently
+shippable, verified with `pnpm test`, `pnpm typecheck`, `pnpm build`, and
+browser screenshots at 390 px and 1024 px.
+
+### Track 0 — Cleanup & High-Priority UX Paper Cuts (Foundation Polish)
+
+*Goal: Clear obvious blockers and paper cuts before building the new instrument shell.*
+
+- [x] **0.1 Repo clarity & decisions (2026-12-17):** Root `README.md` added (overview, what is/isn't modeled, run/test commands, architecture, licence). Repo confirmed private, resolving the `QUALITY.md` licence/visibility contradiction.
+- [x] **0.2 `UX-AUDIT.md` high-priority fixes (2026-12-17):**
+  - Direct recovery action on a coupling size mismatch when `Accesorios automáticos` is off (updated Settings copy, fixed nozzle-coupling subtitle, and wired the canvas warning button straight to the mismatched coupling / pump discharges tab).
+  - Surfaced saved lays (`Mis líneas`) inside `Cambiar escenario` alongside examples/practices, with clear autosave vs saved-copy copy and explicit export labels.
+  - Added consequence subtitles and `Abre banco aparte ↗` cues for standalone `/hidrante` and `/piscina` entries until Act I.3 unifies them.
+  - Replaced the Spanish error string in `src/model/commands/apparatus.ts` with typed `ApparatusParseError`, formatted at the UI edge.
+
+---
+
+### Act I — Instrument-Grade UI/UX, X-Ray Physics & The Live Pump Operator
+
+*Goal: Transform the app from a 2D line calculator into an unmistakable, tactile
+fireground hydraulics instrument and live pump-operator lab—built directly on
+today's solid `engine → model → state` foundation.*
+
+#### Milestone I.1 — Precision Instrument UI Shell & Visual System ✅ (2026-12-17)
+- [x] Establish a deliberate industrial-instrument design system in `src/lib/styles/app.css` (typography hierarchy, technical monospace readouts, high-contrast gauge/meter tokens, universal focus outlines, zero generic-form clutter — closes `UX-08`, `UX-06`).
+- [x] Elevate the workspace shell around framed instrument surfaces and add [TelemetryStrip.svelte](../src/lib/components/TelemetryStrip.svelte) with explicitly scoped readings (*Bomba · total* vs *Pitón / Esta línea* vs *Fricción* vs *Reacción / Tanque*).
+- [x] Upgrade phone bottom-sheet discoverability (`Partes y detalles ▴` cue) and segmented pump tabs without adding bloat to `Canvas.svelte`.
+- [x] Add desktop keyboard part-stepping (`[` / `]` across pump, hoses, couplings, and nozzle).
+
+#### Milestone I.2 — X-Ray Physics & A/B Ghost Overlay ✅ (2026-12-17)
+- [x] **Live Hydraulic Grade Line (HGL):** Toggleable energy/pressure grade line ([XRayOverlay.svelte](../src/lib/components/XRayOverlay.svelte), [xray.ts](../src/model/selectors/xray.ts)) drawn over the elevation canvas with static pump-head reference, shaded amber friction-loss wedge, vertical pressure stems, and low-pressure collapse marker.
+- [x] **Live A/B Ghost Compare:** One-click **Fijar A** pins a derived operating snapshot; subsequent edits render **Ghost A's stream arc**, **Ghost A's HGL**, signed deltas in [CompareBar.svelte](../src/lib/components/CompareBar.svelte), and the **A → B operating-point vector** on [PumpCurvePanel.svelte](../src/lib/components/PumpCurvePanel.svelte) (closes `ROADMAP.md` M2 A/B compare & §10e.3).
+- [x] **Operating-Cliff Indicators:** Clickable active/approaching cliff pills for governor ceiling, hydrant zero-intake margin, pool draft envelope, 350 gpm step, high-point collapse, under-pumped nozzle, and low/empty tank.
+- Leader lines for crowded phone gauges (`ROADMAP.md` §10e.7) remain opportunistic follow-up polish.
+
+#### Milestone I.3 — Tactile Pump Panel, Partial Gating & Automatic Nozzles ✅ (2026-12-17)
+- [x] *Model first (`MODEL.md`):*
+  - Specified and implemented `valve.partial` (explicitly labelled illustrative quadratic partial-gating law `R(x, d) = (1 - x²) / (30 · d² · x²)²` with additive `branch.opening`, compiled in `network.ts`, solved in `tree.ts`, with `set-gate-opening` intent and energy-conservation tests in `tests/valve-automatic.test.mjs`).
+  - Specified and implemented `nozzle.automatic` (piecewise constant-pressure baffle with exact 3-regime analytical leaf solve and derivative, 3 generic specs `fog-auto-100`, `fog-auto-75`, `fog-auto-250`, Inspector regime & under-pumped warning, `BudgetBar`/`Breakdown` terms, and `automatic-under-pumped` operating cliff in `xray.ts`).
+- [x] **Interactive Pump Panel View (`OperatorDeck.svelte`, Generic & M11-5):** Dedicated `Tendida` | `Panel de bomba` toggleable operator panel with compound intake gauge (live vacuum `inHg` / residual `psi`), master discharge & Governor/RPM selector, tactile `Tape` throttle, unified 3-way `Tanque` / `Hidrante` / `Piscina` changeover bay with LED tank indicator & clock controls, individually gateable `0–100 %` discharge cards with live downstream line pressure and `−ΔP válvula` loss badges, and collapsible Waterous CX pump curve.
+- [ ] *Optional follow-ups (deferred to Act I.5 / content pass):* allow wye directly on pump outlet & all-empty wye (`ROADMAP.md` §10e.0b), Level-1 standpipe showcase preset (`ROADMAP.md` §7.4b.1), and OEM top-view artwork for automatic models (`UX.md` §3.1).
+
+#### Milestone I.4 — Live Fireground Events, Replay Scrubbing & Fault-Diagnosis Drills ✅ (2026-12-17)
+- [x] **Generalize Run State (`src/model/timeline.ts` + `Workspace`):** Added immutable in-memory `LiveTimeline` / `BlackBoxFrame` ring buffer (240 frames) and moved live clock/event policy into `Workspace` (`tickLive`, `startLive`, `toggleLive`, `pauseLive`, `scrubTo`, `triggerQuickEvent`, `startDrill`, `exitDrill`), keeping `TankRun` untouched and live runs completely isolated from saved documents and undo history (`AppDocument` stays at v4).
+- [x] **"Operar en vivo" (Live Crew Event Timeline):** Added 2 scripted multi-event fireground missions (*Segunda línea y cambio a hidrante*, *Caída de hidrante · 2.º camión*) plus context-aware one-tap manual crew events (`quickEventsFor`) runnable on any lay.
+- [x] **Black-Box Timeline Scrubbing (`LiveRunBar.svelte`):** Pausing unlocks a read-only `Caja negra` range scrubber with event markers; dragging replays the exact solved scenario, HGL, gauges, and tank state at any recorded second without mutating the document, with one-tap **Volver a en vivo**.
+- [x] **"¿Qué está fallando?" (Live Fault-Diagnosis Mode, `src/model/drills.ts` + `DrillsDialog.svelte`):** Built 5 real-equipment troubleshooting drills (*Pitón automático engañando*, *Compuerta cerrada a medias*, *Bomba contra el tope del gobernador*, *Aspiración fuera de rango*, *Colapso en cuarto piso*) with radio symptoms, live hydraulic verification checklists, optional hints, and physical debriefs—all proven in `tests/drills-timeline.test.mjs`.
+
+#### Milestone I.5 — Station Hose Calibration, Target-Flow Planning & Standpipe Showcase ✅ (2026-12-18)
+- [x] **Station Hose Flow-Test Calibrator (`src/model/selectors/planning.ts`, `HoseCalibrator.svelte`, `set-section-c`):** Computes real measured hose `C` from station flow-test readings (`P_bomba`, `P_pitón`, `Q`, `L`, `desnivel`), shows `%` delta vs. generic table, and applies custom `C` directly to any section while keeping diameter/couplings intact.
+- [x] **Arbitrary Target-Flow & Capacity Planner (`planTargetFlow`, `TargetFlowPlanner.svelte`):** Evaluates exact required pump pressure `P_requerida(Q_objetivo)` for any target flow across fixed, smooth-bore, and automatic nozzles, checking Waterous CX curve ceiling, intermediate high points, and working-pressure advisories, with one-tap apply.
+- [x] **High-Rise Standpipe Outlet Showcase Preset (`data/presets/columna-humeda.json`):** Guided 100 psi floor-valve preset (45 m of 1¾″ + `15/16″` smooth bore @ 50 psi) designed for **Fijar A** + **Rayos X** comparison against 75 psi and 100 psi fog nozzles.
+- [ ] *Deferred (`us-training` / Colorado DFPC runtime profile):* Skipped as a headline runtime method per owner discussion (2026-12-18); the Colorado chart is an intentionally rounded US mental-math shortcut (`0.5 psi/ft`) rather than better physics. Can be exposed later if NFPA 1002 exam comparison is requested.
+
+---
+
+### Act II — The Whole Fireground Network (Engine Moat)
+
+*Goal: Unlock multi-source, looped, vertical, transient, and aerial fireground
+hydraulics that lightweight tools cannot model.*
+
+#### Milestone II.1 — Pure-TS General Node/Link Graph & GGA Solver (`ARCHITECTURE.md` Step 7) ✅ (2026-12-18)
+- [x] Implemented our own zero-dependency pure-TypeScript Global Gradient Algorithm solver ([gga.ts](../src/hydraulics/gga.ts)) supporting arbitrary node/link graphs: hoses, partial gate valves, fixed/step/K appliances, NFPA 13/14 Hazen–Williams steel risers (`pipe-hw`), fixed-RPM and governor pumps with automatic check-valve backflow closure and ceiling clamping, fixed-orifice and automatic constant-pressure nozzles, and BFS isolation detection.
+- [x] Implemented [graph-compile.ts](../src/hydraulics/graph-compile.ts) compiling every existing tree `Scenario` / `Network` to `HydraulicGraph` while keeping `AppDocument` v4 untouched until II.2 introduces relay/siamese UI.
+- [x] Proven in [gga.test.mjs](../tests/gga.test.mjs): matches `solveScenarioTree` across every on-disk preset and exercise, plus analytical benchmarks for equal/unequal siamese parallel hoses, Wheatstone looped rings (KCL & KVL < 1e-4), 2-engine Waterous CX relay pumping over 300 m of 5″ LDH, and dual-engine FDC standpipe feeds (both symmetric load-sharing and check-valve closure).
+
+#### Milestone II.2 — Interactive Relays, Siamese & High-Rise Standpipes Lab ✅ (2026-12-18)
+- [x] *Model first (`MODEL.md`):* documented and implemented `pipe.hazen-williams` (NFPA 13/14 steel risers, wet $C=120$ / dry $C=100$), `valve.prv` active-set pressure-reducing valve in `gga.ts`, and Humat Rural Hitch siamese $K$ models (`ideal`, `humat-straight`, `humat-clapper`).
+- [x] Built pure [networks.ts](../src/model/networks.ts) + [NetworksLab.svelte](../src/lib/components/NetworksLab.svelte) wired into the `Tendida` | `Panel de bomba` | `Redes` workspace switcher:
+  - **Relevo de bombas:** 2 Waterous CX engines in series over single or twin parallel 4″/5″ LDH with elevation, governor/RPM control, and live low-intake (< 20 psi) / collapse (< 0 psi) alerts.
+  - **Siamesa y líneas paralelas:** Dual independent hoses merging through ideal/Humat siamese into a 500–1000 gpm monitor with exact asymmetric `%` split.
+  - **Columna húmeda · FDC:** Dual Waterous CX engines → FDC → Hazen–Williams steel riser (floors 2–25) → active PRV (`100–175 psi`) → fire-floor attack lines, demonstrating check-valve backflow closure and PRV regulation.
+- [x] Proven in [networks-lab.test.mjs](../tests/networks-lab.test.mjs).
+
+#### Milestone II.3 — 1D Water-Hammer Transient Teaching Lab ✅ (2026-12-18)
+- [x] *Model first (`MODEL.md` §9):* documented 1D Method of Characteristics (`transient.moc`, Wylie & Streeter 1993) with Courant-exact grid ($\Delta t = \Delta x / a$), Joukowsky equation ($\Delta P = \rho a \Delta v$), critical closure time $T_c = 2L/a$, vapor-pressure cavitation floor, and explicit illustrative fire-hose wave speed ($200\text{–}450\text{ m/s}$ vs. rigid steel pipe $1100\text{ m/s}$).
+- [x] Implemented pure-TS [transient.ts](../src/hydraulics/transient.ts) + analytical Joukowsky & slow-closure verification in [transient.test.mjs](../tests/transient.test.mjs).
+- [x] Built interactive [WaterHammerLab.svelte](../src/lib/components/WaterHammerLab.svelte) inside the **Redes** workspace (`Golpe de ariete` tab) with 1-tap `Cierre brusco (0,2 s)` vs `Cierre controlado (3,0 s)`, animated spatial travelling pressure wave $P(x, t)$, nozzle oscilloscope $P_{\text{pitón}}(t)$ with 3.0 s comparison ghost trace, time scrubber, and adjustable hose elasticity / steel pipe wave speed.
+
+#### Milestone II.4 — Integrated Aerial / PLT-11 Module (`src/aerial/`)
+- Plain TypeScript aerial engine coupled to `src/hydraulics/` (waterway friction + elevation + monitor nozzle reaction → overturning vs restoring moment).
+- Manufacturer load chart drawn as the authoritative envelope (explicitly labelled teaching model; calibrated once PLT-11 OEM manual/geometry/monitor specs are acquired).
+
+---
+
+### Act III — The Spatial Fireground & Academy Platform
+
+*Goal: Connect hydraulics to real physical buildings, spatial deployment, fire
+demand, and station-wide classroom instruction—still 100% static and offline.*
+
+#### Milestone III.1 — 2D Spatial Fireground & Reborn Fire-Flow / Heat-Balance Lab
+- Additive `(x, y, z)` spatial layer on `AppDocument` (`PLAN-fire-flow-training.md` §1, §8): street with hydrants/pool, building footprint with walls/doorways/stairwells, truck spotting.
+- **Finite-length obstacle-aware hose routing:** Separate route length, installed paños, slack, and shortage; geometric corners never fabricate fitting losses; crossing intact walls is an invalid deployment preview.
+- **Reborn NFA Fire-Flow & Heat-Balance Practice:** Bring back the hidden NFA practice *directly inside the spatial building* (no modal-on-load, rounded dimensions, visual involved region, live assigned-nozzle coverage), plus the optional explicit-η heat-balance view using the existing `src/extinguishment/absorption.ts` engine and sourced NIST HRR references (never a default η).
+
+#### Milestone III.2 — Synced 3D Inspection View
+- Lazy-loaded WebGL/3D presentation layer reading the exact same `(x, y, z)` spatial document and solved readings—focused on multi-story elevation, stairwells, standpipe risers, and PLT-11 aerial positioning (keeping 2D plan and side views first-class for editing).
+
+#### Milestone III.3 — Station & Academy Operating System (Zero-Backend)
+- **Projector + Phone QR Drill Mode:** Instructor builds a lay, live-event script, or fault on the station screen → generates a QR code carrying the compressed URL fragment in "blind drill" mode → crew solves it on their phones → instructor reveals HGL, pump curve, and root cause on the projector.
+- **Honest Station Pump-Chart & Maniobra Generator:** Export/print sourced station reference cards from any apparatus + maniobra set, comparing `physical` vs `cgbvp-2019` vs `us-training` side-by-side so crews see where manual rules diverge from physics.
+- **Portable Station Equipment Packs:** Single-file offline JSON bundles for any *compañía* or academy to distribute their trucks, nozzles, hoses, and drill curriculum.
+
+---
+
+## 4. Open Decisions & External Blockers (Stop-and-Ask Register)
+
+Items requiring explicit owner approval or external evidence before implementation:
+
+1. **Repo licence & preview hosting (`QUALITY.md` P0/P1):** Resolve the "all rights reserved" notice on the public repository; decide whether to publish a static preview URL.
+2. **New laws in `MODEL.md` before code:**
+   - Act I.3: `valve.partial` (adopt a sourced or explicitly labelled illustrative Cv curve?), `nozzle.automatic` (operating band & under-pumped curve), wye-on-pump-outlet rule.
+   - Act II: `pipe.hazen-williams`, `valve.prv`, `appliance.k`, `transient.moc`, `aerial` tipping model.
+3. **Document schema bumps:**
+   - Act I.4: optional `events` / `fault` blocks in `AppDocument` (version 5 + migration).
+   - Act II.1: node/link `Scenario` version 2 + migration from tree version 1.
+   - Act III.1: optional `spatial` block on `AppDocument` + migration.
+4. **Station field data (non-blocking for generic/approximate models, required for calibrated station twins):**
+   - M11-5 acceptance curve & confirmed speed/gear basis (`docs/reference/vehicles/m11-5/CALIBRATION.md`).
+   - M11-1 pump plate & port layout.
+   - Station hose C / coupling inventory (lona vs nitrilo, 3″ couplings).
+   - PLT-11 OEM aerial manual, section/outrigger geometry, waterway bore, and monitor model/tip.
+
+---
+
+## 5. Immediate Next Execution Queue
+
+If approved, start cleanly in this order:
+
+| Step | Scope | Primary Output |
+| --- | --- | --- |
+| **1** | **Track 0.1–0.2** | Root `README.md` + high-priority `UX-AUDIT.md` fixes (adapter mismatch recovery, saved lays in picker, clean parser error). |
+| **2** | **Act I.1** | New **Instrument UI Shell & Visual System** design spec in `UX.md` → implementation (new tokens/typography, uncluttered canvas HUD, scoped readings, clean desktop/390 px operator layout). |
+| **3** | **Act I.2** | **X-Ray Physics**: Live **Hydraulic Grade Line (HGL)** + **A/B Ghost Overlay** + operating-cliff markers on canvas & pump curve. |
+| **4** | **Act I.3** | `MODEL.md` specs for `valve.partial` & `nozzle.automatic` → **Interactive Pump Panel** (generic + M11-5) with gated discharges and unified supply changeover. |
+| **5** | **Act I.4** | `SimulationRun` generalization → **Live Crew Events + Replay Scrubbing + Fault-Diagnosis Drills**. |

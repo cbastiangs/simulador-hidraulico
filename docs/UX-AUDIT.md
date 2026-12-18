@@ -13,6 +13,14 @@ This is a snapshot of the **2026-11-25 working tree** at commit `6750fb7` with l
 > published test point. The task findings below — especially saved work still
 > living under Options — remain the evidence to test; this note only keeps the
 > navigation description from being read as current.
+>
+> **Postscript (2026-12-17, Track 0 fixes).** Three findings below were
+> addressed directly: **Accesorios automáticos** now points to tapping the
+> coupling or the adapter-warning button (which focuses the mismatched coupling
+> or pump discharge tab directly); **Cambiar escenario** now includes a
+> **Mis líneas** tab with autosave-vs-copy wording and a direct link to manage
+> saved lays; and **Prácticas guiadas** distinguishes editor exercises from
+> standalone `/hidrante` and `/piscina` routes (`Abre banco aparte ↗`).
 
 ## Where users go
 
