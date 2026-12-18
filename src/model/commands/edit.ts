@@ -197,6 +197,17 @@ export function setSectionHose<T extends LineData>(scenario: T, index: number, h
   );
 }
 
+/** Applies a custom or flow-test-measured friction coefficient C to one section (keeps diameter/couplings). */
+export function setSectionC<T extends LineData>(scenario: T, index: number, frictionCoefficient: number): T {
+  if (!Number.isFinite(frictionCoefficient) || frictionCoefficient <= 0) return scenario;
+  const clamped = Math.round(clamp(frictionCoefficient, 0.01, 200) * 100) / 100;
+  return withSection(scenario, index, (s) => ({
+    ...s,
+    hoseSizeId: null,
+    frictionCoefficient: clamped,
+  }));
+}
+
 /**
  * Inserts a hose at position `at` (0 = at the pump outlet, sections.length =
  * just before the nozzle), like its neighbour, level and taut, so nothing
@@ -285,10 +296,13 @@ export function setNozzleOpen<T extends LineData>(scenario: T, open: boolean): T
   return { ...scenario, nozzle: { ...scenario.nozzle, open } };
 }
 
-function nozzleFromSpec(spec: NozzleSpec): Scenario["nozzle"] {
+export function nozzleFromSpec(spec: NozzleSpec): Scenario["nozzle"] {
   return {
     kind: spec.kind, specId: spec.id, inletIn: spec.inletIn,
-    settingsGpm: [...spec.settingsGpm], ratedFlowGpm: spec.ratedFlowGpm, ratedPressurePsi: spec.ratedPressurePsi,
+    settingsGpm: [...spec.settingsGpm],
+    ...(spec.minFlowGpm !== undefined ? { minFlowGpm: spec.minFlowGpm } : {}),
+    ...(spec.maxFlowGpm !== undefined ? { maxFlowGpm: spec.maxFlowGpm } : {}),
+    ratedFlowGpm: spec.ratedFlowGpm, ratedPressurePsi: spec.ratedPressurePsi,
     pattern: 0, open: true, design: spec.design, aimDeg: DEFAULT_AIM_DEG,
     ...(spec.design === "smooth-bore" ? { tipIn: spec.tipIn } : {}),
   };

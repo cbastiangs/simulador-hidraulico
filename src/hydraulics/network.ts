@@ -1,5 +1,5 @@
 import { frictionLossPsi } from "./line.ts";
-import { ratingOf } from "./nozzle.ts";
+import { ratingOf, valvePartialResistance } from "./nozzle.ts";
 import type { PoolSupply } from "./pool.ts";
 import type { PumpConfig } from "./pump.ts";
 import { METHODS, type FittingKind, type Method, type MethodId } from "./references.ts";
@@ -30,8 +30,15 @@ export type NetworkSegment = {
   nozzleId: string;
   wyeId?: string;
   sections: { lengthM: number; frictionCoefficient: number; endElevationM: number }[];
-  /** The resolved fixed-orifice rating; on a segment with a wye, inactive. */
-  nozzle: { ratedFlowGpm: number; ratedPressurePsi: number; open: boolean };
+  /** The resolved nozzle law; on a segment with a wye, inactive. */
+  nozzle: {
+    kind: "fixed-orifice" | "automatic";
+    ratedFlowGpm: number;
+    ratedPressurePsi: number;
+    minFlowGpm?: number;
+    maxFlowGpm?: number;
+    open: boolean;
+  };
   wye?: { device: WyeDevice };
   /** Height of the segment's inlet and outlet above the source, metres. */
   start: number;
@@ -39,6 +46,10 @@ export type NetworkSegment = {
   highest: number;
   /** Σ friction at 1 gpm: the segment's hose loss is resistance · Q². */
   resistance: number;
+  /** Partial discharge/gate valve opening in [0, 1], bore (in), and quadratic resistance (psi/gpm²). */
+  valveOpening: number;
+  valveBoreIn: number;
+  valveResistance: number;
   fittings: Fitting[];
   /** The fixed allowances of its fittings and wye, psi, while water flows. */
   fixed: number;
@@ -84,18 +95,35 @@ export function compile(scenario: Scenario, methodId: MethodId = scenario.method
     // An empty wye outlet has no hose: it sits at the junction's height.
     const end = s.sections.at(-1)?.endElevationM ?? start;
     const missing = isRoot && scenario.discharges ? undefined : list.find((j) => j.missing);
+    const open = "open" in s ? s.open : true;
+    const valveOpening = !open ? 0 : ("opening" in s && s.opening !== undefined ? s.opening : 1);
+    const valveBoreIn = discharge?.outletSizeIn ?? 1.5;
+    const valveResistance = valveOpening > 0 && valveOpening < 1 ? valvePartialResistance(valveOpening, valveBoreIn) : 0;
+    const isAutoNozzle = s.nozzle.design === "fog" && s.nozzle.kind === "automatic" && s.nozzle.minFlowGpm !== undefined && s.nozzle.maxFlowGpm !== undefined;
     return {
       id,
       sectionIds: s.sections.map((x) => x.id!),
       nozzleId: s.nozzle.id!,
       ...(s.wye ? { wyeId: s.wye.id!, wye: { device: s.wye.device } } : {}),
       sections: s.sections.map(({ lengthM, frictionCoefficient, endElevationM }) => ({ lengthM, frictionCoefficient, endElevationM })),
-      nozzle: { ratedFlowGpm: rating.ratedFlowGpm, ratedPressurePsi: rating.ratedPressurePsi, open: s.nozzle.open },
+      nozzle: isAutoNozzle
+        ? {
+            kind: "automatic",
+            ratedFlowGpm: s.nozzle.maxFlowGpm!,
+            ratedPressurePsi: rating.ratedPressurePsi,
+            minFlowGpm: s.nozzle.minFlowGpm!,
+            maxFlowGpm: s.nozzle.maxFlowGpm!,
+            open: s.nozzle.open,
+          }
+        : { kind: "fixed-orifice", ratedFlowGpm: rating.ratedFlowGpm, ratedPressurePsi: rating.ratedPressurePsi, open: s.nozzle.open },
       start, end,
       highest: Math.max(start, ...s.sections.map((x) => x.endElevationM)),
       resistance: s.sections.reduce((sum, x) => sum + frictionLossPsi(x, 1), 0),
+      valveOpening,
+      valveBoreIn,
+      valveResistance,
       fittings, fixed, step,
-      shut: "open" in s && !s.open,
+      shut: valveOpening <= 0,
       missingAt: missing ? missing.index : null,
       children: branchesOf(s).map((child) => segment(child, end, child.id)),
     };

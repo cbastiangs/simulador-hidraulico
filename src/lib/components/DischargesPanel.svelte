@@ -20,10 +20,25 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
     {#each scenario.discharges as d (d.id)}
       {@const r = network?.root.branches.find(b => b.id === d.id)}
       {@const unavailable = r?.result.pump?.pressurePsi === null && r?.result.pump?.status !== "empty"}
+      {@const opening = d.open ? (d.opening ?? 1) : 0}
+      {@const pct = Math.round(opening * 100)}
       <div class="outlet">
         <div class="row"><strong>{d.name} · {d.outletSizeIn.toString().replace(".5", "½")}″</strong>
-          <button type="button" class:open={d.open} aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onIntent({ kind: "toggle-gate", path: [d.id] })}>{d.open ? "Abierta" : "Cerrada"}</button>
+          <button type="button" class:open={d.open} aria-label={`${d.open ? "Cerrar" : "Abrir"} ${d.name}`} aria-pressed={d.open} onclick={() => onIntent({ kind: "toggle-gate", path: [d.id] })}>{!d.open ? "Cerrada" : pct < 100 ? `Regulada ${pct} %` : "Abierta"}</button>
         </div>
+        <label class="gate-row">
+          <span>Compuerta <b>{pct} %</b></span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            step="5"
+            value={pct}
+            aria-label={`Apertura de compuerta ${d.name}`}
+            aria-valuetext={`${pct} por ciento`}
+            oninput={(e) => onIntent({ kind: "set-gate-opening", path: [d.id], opening: e.currentTarget.valueAsNumber / 100 })}
+          />
+        </label>
         <div class="readings"><b>{unavailable ? "—" : u.q(r?.flowGpm)} {u.flow}</b><span>{u.p(r?.inletPressurePsi ?? null)} {u.pressure} tras la compuerta</span></div>
         {#if d.sections.length}
           <button type="button" class="line" onclick={() => onLine([d.id])}>Ver línea de {d.name}</button>
@@ -39,6 +54,9 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
   h3, p { margin: 0; } h3 { font-size: 16px; } p { font-size: 13px; color: var(--muted); }
   .outlet { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .gate-row { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .gate-row b { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .gate-row input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; margin: 0; }
   button { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); cursor: pointer; font: inherit; }
   .row button { flex-shrink: 0; }.open { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
   .readings { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }

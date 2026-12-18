@@ -215,7 +215,22 @@ export function setDevice(scenario: Scenario, path: readonly string[], device: W
 
 export function toggleGate(scenario: Scenario, path: readonly string[]): Scenario {
   if (!path.length) return scenario;
-  return editSegment(scenario, path, (segment) => ({ ...segment, open: !(segment as ScenarioBranch).open }));
+  return editSegment(scenario, path, (segment) => {
+    const { opening: _, ...rest } = segment as ScenarioBranch;
+    return { ...rest, open: !rest.open };
+  });
+}
+
+/** Sets a branch/discharge gate valve opening in [0, 1] (MODEL.md §3.5b). */
+export function setGateOpening(scenario: Scenario, path: readonly string[], rawOpening: number): Scenario {
+  if (!path.length || !Number.isFinite(rawOpening)) return scenario;
+  const opening = Math.max(0, Math.min(1, Math.round(rawOpening * 100) / 100));
+  return editSegment(scenario, path, (segment) => {
+    const { opening: _, ...rest } = segment as ScenarioBranch;
+    if (opening <= 0) return { ...rest, open: false };
+    if (opening >= 1) return { ...rest, open: true };
+    return { ...rest, open: true, opening };
+  });
 }
 
 /**

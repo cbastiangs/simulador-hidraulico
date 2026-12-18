@@ -30,6 +30,8 @@
 
   function sources(term: Term) {
     if (term.lawId === "nozzle.fixed-orifice") return "Ley del orificio (física): Q ∝ √P";
+    if (term.lawId === "nozzle.automatic") return "Pitón automático de presión constante (modelo ideal por tramos; MODEL.md §3.5)";
+    if (term.lawId === "valve.partial") return "Válvula parcialmente abierta (modelo ilustrativo de enseñanza, no curva medida; MODEL.md §3.5b)";
     if (term.lawId === "appliance.fixed") {
       return term.inputs.lossPsi === null
         ? "Sin dato publicado para el modelo base (MODEL.md §3.10)"
@@ -73,6 +75,24 @@
           AL = {term.inputs.lossPsi === null ? "sin dato → " : ""}<strong>{f(term.valuePsi)} psi</strong>{term.inputs.lossPsi === null ? "" : " (fija mientras fluye)"}
         </span>
         {/if}
+      {:else if term.lawId === "valve.partial"}
+        {@const { opening, boreIn, flowGpm: q } = term.inputs}
+        <span class="name">Compuerta regulada ({Math.round(opening * 100)} % abierta · {boreIn.toString().replace(".5", "½")}″)</span>
+        <span class="formula">
+          ΔP = R(x, d) × Q<sup>2</sup> · x = {f(opening, 2)}, d = {boreIn}″, Q = {f(q)} gpm → <strong>{f(term.valuePsi)} psi</strong>
+        </span>
+      {:else if term.lawId === "nozzle.automatic"}
+        {@const { ratedPressurePsi: nps, minFlowGpm: qmin, maxFlowGpm: qmax, flowGpm: q, regime } = term.inputs}
+        <span class="name">Pitón automático · {regime === "regulating" ? "regulando presión constante" : regime === "below-min" ? "por debajo del mínimo" : "por encima del máximo"}</span>
+        <span class="formula">
+          {#if regime === "regulating"}
+            NP = NP<sub>set</sub> = <strong>{f(term.valuePsi)} psi</strong> (Q = {f(q)} gpm dentro de {f(qmin, 0)}–{f(qmax, 0)} gpm)
+          {:else if regime === "below-min"}
+            NP = {f(nps, 0)} × ({f(q)}/{f(qmin, 0)})<sup>2</sup> = <strong>{f(term.valuePsi)} psi</strong> (orificio mínimo, Q &lt; {f(qmin, 0)} gpm)
+          {:else}
+            NP = {f(nps, 0)} × ({f(q)}/{f(qmax, 0)})<sup>2</sup> = <strong>{f(term.valuePsi)} psi</strong> (orificio máximo, Q &gt; {f(qmax, 0)} gpm)
+          {/if}
+        </span>
       {:else}
         {@const { ratedPressurePsi: npr, ratedFlowGpm: qr, flowGpm: q } = term.inputs}
         <span class="name">Pitón</span>

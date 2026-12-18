@@ -7,7 +7,15 @@ import type { FittingKind, SourceId } from "./references.ts";
  * never recompute anything.
  */
 
-export type LawId = "hose.friction" | "elevation" | "nozzle.fixed-orifice" | "appliance.fixed" | "appliance.step" | "power.split";
+export type LawId =
+  | "hose.friction"
+  | "elevation"
+  | "nozzle.fixed-orifice"
+  | "nozzle.automatic"
+  | "valve.partial"
+  | "appliance.fixed"
+  | "appliance.step"
+  | "power.split";
 
 export type Law = {
   id: LawId;
@@ -33,6 +41,18 @@ export const LAWS: Record<LawId, Law> = {
     sources: [],
     model: "§3.3",
   },
+  "nozzle.automatic": {
+    id: "nozzle.automatic",
+    formula: "NP = NP_set en [Qmin, Qmax]; orificio fijo fuera del rango",
+    sources: [],
+    model: "§3.5",
+  },
+  "valve.partial": {
+    id: "valve.partial",
+    formula: "ΔP = R(x, d) · Q²",
+    sources: [],
+    model: "§3.5b",
+  },
   "appliance.fixed": { id: "appliance.fixed", formula: "AL = Σ pérdida fija", sources: [], model: "§3.10" },
   "appliance.step": {
     id: "appliance.step",
@@ -56,6 +76,23 @@ export type Term =
   | {
       lawId: "nozzle.fixed-orifice";
       inputs: { ratedPressurePsi: number; ratedFlowGpm: number; flowGpm: number };
+      valuePsi: number;
+    }
+  | {
+      lawId: "nozzle.automatic";
+      inputs: {
+        ratedPressurePsi: number;
+        minFlowGpm: number;
+        maxFlowGpm: number;
+        flowGpm: number;
+        regime: "below-min" | "regulating" | "above-max";
+      };
+      valuePsi: number;
+    }
+  | {
+      lawId: "valve.partial";
+      joint: number;
+      inputs: { opening: number; boreIn: number; flowGpm: number };
       valuePsi: number;
     }
   | {

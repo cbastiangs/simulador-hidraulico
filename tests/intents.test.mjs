@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { parseScenario } from "../src/hydraulics/scenario.ts";
 import { parseDocument } from "../src/model/document.ts";
-import { apparatusProblem, parseApparatus } from "../src/model/commands/apparatus.ts";
+import { ApparatusParseError, apparatusProblem, parseApparatus } from "../src/model/commands/apparatus.ts";
 import { runExerciseIntent } from "../src/model/commands/exercise.ts";
 import { lineTo } from "../src/model/line.ts";
 import { spotsFor } from "../src/model/commands/pieces.ts";
@@ -154,6 +154,10 @@ test("apparatus intent applies a profile and reports a blocked whole-outlet remo
   assert.equal(applied.scenario.apparatusName, "Test");
   assert.equal(applied.scenario.discharges.length, 1);
   assert.equal(applied.refit, true);
+  assert.throws(
+    () => parseApparatus({ ...profile, name: "   " }),
+    (error) => error instanceof ApparatusParseError && error.code === "invalid-apparatus",
+  );
 });
 
 test("exercise intents add, clamp, assign and remove, with closed failures", () => {

@@ -2,6 +2,7 @@ import { solvePump } from "./pump.ts";
 import { emptySupplyResult } from "./tank.ts";
 import type { FittingKind } from "./references.ts";
 import { frictionLossPsi } from "./line.ts";
+import { automaticNozzlePressurePsi, automaticNozzleRegime } from "./nozzle.ts";
 import type { SeriesResult } from "./series.ts";
 import type { Term } from "./laws.ts";
 import { metersToFeet } from "./units.ts";
@@ -105,8 +106,40 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
     return fixed != null ? fixed : q > threshold ? method.fittingStep?.lossPsi ?? 0 : 0;
   };
   const allowance = (node: Prepared, q: number) => q > 0 ? node.fixed + (q > threshold ? node.step : 0) : 0;
+  const nozzlePressure = (nozzle: Prepared["nozzle"], q: number) =>
+    nozzle.kind === "automatic"
+      ? automaticNozzlePressurePsi(q, nozzle.minFlowGpm!, nozzle.maxFlowGpm!, nozzle.ratedPressurePsi)
+      : nozzle.ratedPressurePsi * (q / nozzle.ratedFlowGpm) ** 2;
+  function solveLeaf(node: Prepared, availPsi: number): { q: number; derivative: number } {
+    if (availPsi <= 0) return { q: 0, derivative: 0 };
+    const rUp = node.resistance + node.valveResistance;
+    const n = node.nozzle;
+    if (n.kind === "automatic") {
+      const minQ = n.minFlowGpm!;
+      const maxQ = n.maxFlowGpm!;
+      const npSet = n.ratedPressurePsi;
+      const aMin = rUp * minQ * minQ + npSet;
+      const aMax = rUp * maxQ * maxQ + npSet;
+      if (availPsi < aMin) {
+        const r = rUp + npSet / (minQ * minQ);
+        const q = Math.sqrt(availPsi / r);
+        return { q, derivative: q > 0 ? 1 / (2 * r * q) : 0 };
+      }
+      if (availPsi <= aMax) {
+        if (rUp <= 0) return { q: maxQ, derivative: 0 };
+        const q = Math.sqrt(Math.max(0, availPsi - npSet) / rUp);
+        return { q, derivative: q > 0 ? 1 / (2 * rUp * q) : 0 };
+      }
+      const r = rUp + npSet / (maxQ * maxQ);
+      const q = Math.sqrt(availPsi / r);
+      return { q, derivative: q > 0 ? 1 / (2 * r * q) : 0 };
+    }
+    const r = rUp + n.ratedPressurePsi / n.ratedFlowGpm ** 2;
+    const q = Math.sqrt(availPsi / r);
+    return { q, derivative: q > 0 ? 1 / (2 * r * q) : 0 };
+  }
   function minimumPressure(node: Prepared, head: number, q: number): number {
-    let h = head;
+    let h = head - node.valveResistance * q * q;
     let minimum = h - k * node.start;
     for (let i = 0; i < node.sections.length; i++) {
       for (const f of node.fittings.filter((f) => f.joint === i)) h -= fittingLoss(f.kind, q);
@@ -131,28 +164,44 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
     if (head <= k * node.highest) return stopped(node, head, false, true);
     if (!node.children.length) {
       if (!node.nozzle.open) return stopped(node, head, false, false);
-      const nozzle = node.nozzle;
-      const resistance = node.resistance + nozzle.ratedPressurePsi / nozzle.ratedFlowGpm ** 2;
+      const rUp = node.resistance + node.valveResistance;
       const available = head - k * node.end;
-      let q = Math.sqrt(Math.max(0, available - node.fixed) / resistance);
+      let solved = solveLeaf(node, available - node.fixed);
       let issue: TreeIssue | undefined;
       if (available <= node.fixed) {
+        solved = { q: 0, derivative: 0 };
         issue = { code: "allowance-gap", segmentId: node.id, residualPsi: available };
-      } else if (node.step && q > threshold) {
-        const above = Math.sqrt(Math.max(0, available - node.fixed - node.step) / resistance);
-        if (above <= threshold) {
-          q = threshold;
-          issue = { code: "allowance-gap", segmentId: node.id, residualPsi: available - node.fixed - resistance * q * q,
-            step: { aboveGpm: threshold, lossPsi: node.step } };
-        } else q = above;
+      } else if (node.step && solved.q > threshold) {
+        const above = solveLeaf(node, available - node.fixed - node.step);
+        if (above.q <= threshold) {
+          const qStep = threshold;
+          const npStep = nozzlePressure(node.nozzle, qStep);
+          solved = { q: qStep, derivative: 0 };
+          issue = {
+            code: "allowance-gap",
+            segmentId: node.id,
+            residualPsi: available - node.fixed - rUp * qStep * qStep - npStep,
+            step: { aboveGpm: threshold, lossPsi: node.step },
+          };
+        } else solved = above;
       }
+      const q = solved.q;
       const minimum = minimumPressure(node, head, q);
       if (q > 0 && minimum < -PRESSURE_TOLERANCE_PSI) {
         return stopped(node, head, false, true, { code: "high-point", segmentId: node.id, residualPsi: minimum });
       }
-      return { q, derivative: q > 0 && !issue ? 1 / (2 * resistance * q) : 0,
-        head, childHead: head - node.resistance * q * q - allowance(node, q), isolated: false, dry: false, children: [], issue };
+      return {
+        q,
+        derivative: q > 0 && !issue ? solved.derivative : 0,
+        head,
+        childHead: head - rUp * q * q - allowance(node, q),
+        isolated: false,
+        dry: false,
+        children: [],
+        issue,
+      };
     }
+    const rUp = node.resistance + node.valveResistance;
     let low = k * node.end;
     let high = head;
     let lowQ = 0, highQ = 0;
@@ -164,13 +213,13 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
       const children = node.children.map((child) => evaluate(child, x));
       const q = children.reduce((sum, c) => sum + c.q, 0);
       const derivative = children.reduce((sum, c) => sum + c.derivative, 0);
-      const residual = x + node.resistance * q * q + allowance(node, q) - head;
+      const residual = x + rUp * q * q + allowance(node, q) - head;
       if (!best || Math.abs(residual) < Math.abs(best.residual)) best = { x, q, derivative, residual, children };
       if (pressureBalanced(residual)) break;
       if (residual > 0) { high = x; highQ = q; }
       else { low = x; lowQ = q; }
       if (high - low <= 1e-10) break;
-      const candidate = x - residual / (1 + 2 * node.resistance * q * derivative);
+      const candidate = x - residual / (1 + 2 * rUp * q * derivative);
       x = candidate > low && candidate < high ? candidate : (low + high) / 2;
     }
     const solved = best!;
@@ -179,7 +228,7 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
       return stopped(node, head, false, true, { code: "high-point", segmentId: node.id, residualPsi: minimum });
     }
     return {
-      q: solved.q, derivative: solved.derivative / (1 + 2 * node.resistance * solved.q * solved.derivative),
+      q: solved.q, derivative: solved.derivative / (1 + 2 * rUp * solved.q * solved.derivative),
       head, childHead: solved.x, children: solved.children, isolated: false, dry: false,
       ...(!pressureBalanced(solved.residual) ? { issue: {
         code: node.fixed || node.step ? "allowance-gap" as const : "pressure-balance" as const,
@@ -195,14 +244,23 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
   function report(node: Prepared, e: Evaluation): TreeSegmentResult {
     if (e.issue) issues.push(e.issue);
     const q = e.q;
+    const valveDrop = q > 0 ? node.valveResistance * q * q : 0;
     const localElevation = k * (node.end - node.start);
-    let head = e.head;
+    let head = e.head - valveDrop;
     const unavailable = e.isolated || e.dry || (q === 0 && !!e.issue);
     // Static readings up to a missing adapter, as long as the water reaches the line's highest point.
     const standing = e.staticTo !== undefined && e.head - k * node.highest > 0;
     const readable = (joint: number) => e.staticTo !== undefined ? standing && joint <= e.staticTo : !unavailable;
     const nodes = [{ elevationM: node.start, pressurePsi: e.isolated && e.staticTo === undefined ? null : head - k * node.start }];
     const terms: Term[] = [];
+    if (valveDrop > 0) {
+      terms.push({
+        lawId: "valve.partial",
+        joint: 0,
+        inputs: { opening: node.valveOpening, boreIn: node.valveBoreIn, flowGpm: q },
+        valuePsi: valveDrop,
+      });
+    }
     for (let i = 0; i < node.sections.length; i++) {
       for (const fitting of node.fittings.filter((f) => f.joint === i)) head -= fittingLoss(fitting.kind, q);
       const s = node.sections[i];
@@ -220,27 +278,43 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
         ? { lawId: "appliance.fixed", joint, kind, inputs: { lossPsi: fixed }, valuePsi: fittingLoss(kind, q) }
         : { lawId: "appliance.step", joint, kind, inputs: { aboveGpm: threshold, stepPsi: method.fittingStep?.lossPsi ?? 0, flowGpm: q }, valuePsi: fittingLoss(kind, q) });
     }
-    if (q > 0 && !node.children.length) terms.push({ lawId: "nozzle.fixed-orifice", inputs: {
-      ratedPressurePsi: node.nozzle.ratedPressurePsi, ratedFlowGpm: node.nozzle.ratedFlowGpm, flowGpm: q,
-    }, valuePsi: node.nozzle.ratedPressurePsi * (q / node.nozzle.ratedFlowGpm) ** 2 });
-    const outlet = unavailable ? null : e.head - node.resistance * q * q - allowance(node, q) - k * node.end;
+    if (q > 0 && !node.children.length) {
+      if (node.nozzle.kind === "automatic") {
+        const minFlowGpm = node.nozzle.minFlowGpm!;
+        const maxFlowGpm = node.nozzle.maxFlowGpm!;
+        const regime = automaticNozzleRegime(q, minFlowGpm, maxFlowGpm);
+        terms.push({
+          lawId: "nozzle.automatic",
+          inputs: { ratedPressurePsi: node.nozzle.ratedPressurePsi, minFlowGpm, maxFlowGpm, flowGpm: q, regime },
+          valuePsi: nozzlePressure(node.nozzle, q),
+        });
+      } else {
+        terms.push({
+          lawId: "nozzle.fixed-orifice",
+          inputs: { ratedPressurePsi: node.nozzle.ratedPressurePsi, ratedFlowGpm: node.nozzle.ratedFlowGpm, flowGpm: q },
+          valuePsi: node.nozzle.ratedPressurePsi * (q / node.nozzle.ratedFlowGpm) ** 2,
+        });
+      }
+    }
+    const outlet = unavailable ? null : e.head - valveDrop - node.resistance * q * q - allowance(node, q) - k * node.end;
     // The step allowance's gap on a single line (series.ts): no balanced flow, by how much.
     const gap = node.id === null && !node.children.length && q > 0 && e.issue?.code === "allowance-gap" && e.issue.step && e.issue.residualPsi > 0
       ? { stepGpm: e.issue.step.aboveGpm, sparePsi: e.issue.residualPsi, stepPsi: e.issue.step.lossPsi,
         lowPsi: e.head - e.issue.residualPsi, highPsi: e.head - e.issue.residualPsi + e.issue.step.lossPsi }
       : null;
+    const rUpReq = node.resistance + node.valveResistance;
     const result: SeriesResult = {
       state: e.isolated ? "isolated" : e.dry ? "no-pressure" : q > 0 ? "flowing" : e.issue ? "unbalanced" : "nozzle-closed",
       issues: e.issue ? [e.issue] : [], flowGpm: q, nodes,
       nozzlePressurePsi: outlet,
-      frictionLossPsi: node.resistance * q * q, fittingLossPsi: allowance(node, q), elevationPressurePsi: localElevation,
+      frictionLossPsi: node.resistance * q * q, fittingLossPsi: allowance(node, q) + valveDrop, elevationPressurePsi: localElevation,
       requiredPumpPressurePsi: node.children.length ? null : node.nozzle.ratedPressurePsi
-        + node.resistance * node.nozzle.ratedFlowGpm ** 2 + localElevation + allowance(node, node.nozzle.ratedFlowGpm),
+        + rUpReq * node.nozzle.ratedFlowGpm ** 2 + localElevation + allowance(node, node.nozzle.ratedFlowGpm),
       unsatisfied: gap, terms,
     };
     return { id: node.id, sectionIds: node.sectionIds, nozzleId: node.nozzleId, ...(node.wyeId ? { wyeId: node.wyeId } : {}),
       flowGpm: q, result, isolated: e.isolated,
-      inletPressurePsi: e.isolated && e.staticTo === undefined ? null : e.head - k * node.start,
+      inletPressurePsi: e.isolated && e.staticTo === undefined ? null : e.head - valveDrop - k * node.start,
       outletPressurePsi: outlet, wyeLossPsi: node.wye ? fittingLoss("wye", q) : 0,
       branches: node.children.map((child, i) => report(child, e.children[i])),
     };
@@ -280,7 +354,7 @@ export function pathResult(root: TreeSegmentResult, path: readonly string[]): Pa
         psiPerMeter = t.inputs.psiPerMeter;
         elevationPsi += t.valuePsi;
       } else if (t.lawId === "hose.friction") terms.push({ ...t, sectionIndex: t.sectionIndex + sections });
-      else if (t.lawId === "appliance.fixed" || t.lawId === "appliance.step") terms.push({ ...t, joint: t.joint + sections });
+      else if (t.lawId === "appliance.fixed" || t.lawId === "appliance.step" || t.lawId === "valve.partial") terms.push({ ...t, joint: t.joint + sections });
       else terms.push(t);
     }
     sections += r.nodes.length - 1;

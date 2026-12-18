@@ -27,9 +27,12 @@ export type NozzleSpec = {
   design: NozzleDesign;
   /** Smooth bore only: the tip, inches; the rating follows from it (§3.4). */
   tipIn?: number;
-  kind: "fixed-orifice" | "selectable";
+  kind: "fixed-orifice" | "selectable" | "automatic";
   /** Selectable only: the gallonage ring's settings; ratedFlowGpm is the default one. */
   settingsGpm: readonly number[];
+  /** Automatic only: constant-pressure regulating flow band (MODEL.md §3.5). */
+  minFlowGpm?: number;
+  maxFlowGpm?: number;
   ratedFlowGpm: number;
   ratedPressurePsi: number;
   /**
@@ -176,6 +179,54 @@ export const NOZZLE_SPECS: readonly NozzleSpec[] = [
     ratedPressurePsi: 100,
     inletIn: 2.5,
     provenance: { ratedFlowGpm: GENERIC_FLOW, ratedPressurePsi: FOG_PRESSURE, inletIn: GENERIC_INLET },
+  },
+  {
+    id: "fog-auto-100",
+    design: "fog",
+    kind: "automatic",
+    settingsGpm: [],
+    minFlowGpm: 60,
+    maxFlowGpm: 150,
+    ratedFlowGpm: 150,
+    ratedPressurePsi: 100,
+    inletIn: 1.5,
+    provenance: {
+      ratedFlowGpm: { sources: [], note: "generic automatic handline band 60–150 gpm (MODEL.md §3.5)" },
+      ratedPressurePsi: FOG_PRESSURE,
+      inletIn: GENERIC_INLET,
+    },
+  },
+  {
+    id: "fog-auto-75",
+    design: "fog",
+    kind: "automatic",
+    settingsGpm: [],
+    minFlowGpm: 60,
+    maxFlowGpm: 150,
+    ratedFlowGpm: 150,
+    ratedPressurePsi: 75,
+    inletIn: 1.5,
+    provenance: {
+      ratedFlowGpm: { sources: [], note: "generic low-pressure automatic band 60–150 gpm (MODEL.md §3.5)" },
+      ratedPressurePsi: { sources: [], note: "generic low-pressure automatic set point, 75 psi" },
+      inletIn: GENERIC_INLET,
+    },
+  },
+  {
+    id: "fog-auto-250",
+    design: "fog",
+    kind: "automatic",
+    settingsGpm: [],
+    minFlowGpm: 70,
+    maxFlowGpm: 250,
+    ratedFlowGpm: 250,
+    ratedPressurePsi: 100,
+    inletIn: 2.5,
+    provenance: {
+      ratedFlowGpm: { sources: [], note: "generic 2½″ automatic handline band 70–250 gpm (MODEL.md §3.5)" },
+      ratedPressurePsi: FOG_PRESSURE,
+      inletIn: GENERIC_INLET,
+    },
   },
   smoothBore({ id: "AKR-439-15-16", manufacturerSource: "akron439", tipIn: 15 / 16, inletIn: 1.5 }),
   smoothBore({ id: "AKR-2393-1-1-8", manufacturerSource: "akron2393", tipIn: 9 / 8, inletIn: 2.5 }),

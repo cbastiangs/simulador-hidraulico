@@ -244,7 +244,7 @@ export const ACTIONS: Action[] = [
     // Not in the toolbar: its "remove" removes a plain coupling by joining the hoses.
     on: ["joint"],
     menu: true,
-    blocked: (c) => blockedAt(c, (c, i) => (i === 0 ? "pump-outlet-joins-nothing" : acrossWye(c, i))),
+    blocked: (c) => blockedAt(c, (c, i) => (i === 0 ? "pump-outlet-joins-nothing" : i >= count(c) ? "last-section" : acrossWye(c, i))),
     run: (c) =>
       runAt(c, (i) => {
         const neighbor = c.scenario.sections[i - 1];
@@ -288,7 +288,7 @@ export const ACTIONS: Action[] = [
     id: "joint.hose-after",
     label: "view-section-after",
     on: ["joint"],
-    blocked: (c) => blockedAt(c),
+    blocked: (c) => blockedAt(c, (c, i) => (i >= count(c) ? "last-section" : null)),
     run: (c) =>
       runAt(c, (i) => {
         const neighbor = c.scenario.sections[i];

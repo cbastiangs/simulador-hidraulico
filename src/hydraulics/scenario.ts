@@ -94,13 +94,16 @@ export type ScenarioSection = {
 export type ScenarioNozzle = {
   /** Stable element id; see ScenarioSection.id. */
   id?: string;
-  kind: "fixed-orifice" | "selectable";
+  kind: "fixed-orifice" | "selectable" | "automatic";
   /** Catalog spec (catalog.ts NOZZLE_SPECS) the values came from; null when entered by hand. */
   specId: string | null;
   /** Stored equipment inlet; absent retains the legacy catalog lookup. */
   inletIn?: number;
-  /** The ring's settings, ascending; empty for a fixed orifice. */
+  /** The ring's settings, ascending; empty for a fixed orifice or automatic nozzle. */
   settingsGpm: number[];
+  /** Automatic nozzles only: constant-pressure regulating flow band (MODEL.md §3.5). */
+  minFlowGpm?: number;
+  maxFlowGpm?: number;
   ratedFlowGpm: number;
   ratedPressurePsi: number;
   /** 0 straight stream … 1 wide fog. Drawing only: the flow does not depend on it (MODEL.md §3.5). */
@@ -135,6 +138,8 @@ export type ScenarioBranch = {
   id: string;
   name: string;
   open: boolean;
+  /** Optional partial valve opening in [0, 1] (MODEL.md §3.5b). Absent means 1 when open, 0 when shut. */
+  opening?: number;
   sections: ScenarioSection[];
   nozzle: ScenarioNozzle;
   /** Replaces this segment's nozzle while present. */
@@ -349,7 +354,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
     throw new ScenarioError("sections", `must be a list of 1 to ${MAX_SECTIONS} sections`);
   }
   if (typeof nozzle.open !== "boolean") throw new ScenarioError("nozzle.open", "must be true or false");
-  const nozzleKind = oneOf(nozzle.kind, "nozzle.kind", ["fixed-orifice", "selectable"] as const);
+  const nozzleKind = oneOf(nozzle.kind, "nozzle.kind", ["fixed-orifice", "selectable", "automatic"] as const);
   const ratedFlowGpm = number(nozzle.ratedFlowGpm, "nozzle.ratedFlowGpm", "greater than zero");
   if (!Array.isArray(nozzle.settingsGpm) || nozzle.settingsGpm.length > 12) {
     throw new ScenarioError("nozzle.settingsGpm", "must be a list of at most 12 flows");
@@ -357,11 +362,18 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
   const settingsGpm = nozzle.settingsGpm.map((q: unknown, i) =>
     number(q, `nozzle.settingsGpm[${i}]`, "greater than zero"),
   );
-  if (nozzleKind === "fixed-orifice" && settingsGpm.length > 0) {
-    throw new ScenarioError("nozzle.settingsGpm", "must be empty for a fixed-orifice nozzle");
+  if ((nozzleKind === "fixed-orifice" || nozzleKind === "automatic") && settingsGpm.length > 0) {
+    throw new ScenarioError("nozzle.settingsGpm", "must be empty for a fixed-orifice or automatic nozzle");
   }
   if (nozzleKind === "selectable" && (settingsGpm.length < 2 || !settingsGpm.includes(ratedFlowGpm))) {
     throw new ScenarioError("nozzle.settingsGpm", "must list 2 or more settings, including ratedFlowGpm");
+  }
+  let minFlowGpm: number | undefined;
+  let maxFlowGpm: number | undefined;
+  if (nozzleKind === "automatic") {
+    minFlowGpm = nozzle.minFlowGpm === undefined ? Math.max(10, ratedFlowGpm * 0.4) : number(nozzle.minFlowGpm, "nozzle.minFlowGpm", "greater than zero");
+    maxFlowGpm = nozzle.maxFlowGpm === undefined ? ratedFlowGpm : number(nozzle.maxFlowGpm, "nozzle.maxFlowGpm", "greater than zero");
+    if (minFlowGpm >= maxFlowGpm) throw new ScenarioError("nozzle.minFlowGpm", "must be less than nozzle.maxFlowGpm");
   }
   const aimDeg = nozzle.aimDeg === undefined ? DEFAULT_AIM_DEG : number(nozzle.aimDeg, "nozzle.aimDeg", "zero or more");
   if (aimDeg > 90) throw new ScenarioError("nozzle.aimDeg", "must be between 0 and 90");
@@ -416,6 +428,8 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       specId: idOrNull(nozzle.specId, "nozzle.specId"),
       ...(nozzle.inletIn === undefined ? {} : { inletIn: number(nozzle.inletIn, "nozzle.inletIn", "greater than zero") }),
       settingsGpm: [...settingsGpm].sort((a, b) => a - b),
+      ...(minFlowGpm === undefined ? {} : { minFlowGpm }),
+      ...(maxFlowGpm === undefined ? {} : { maxFlowGpm }),
       ratedFlowGpm,
       ratedPressurePsi: number(nozzle.ratedPressurePsi, "nozzle.ratedPressurePsi", "greater than zero"),
       pattern,
@@ -479,8 +493,15 @@ function parseTree(doc: Record<string, unknown>): Scenario {
     if (empty && parsed.nozzle.design !== "open-end") throw new ScenarioError(`${path}.nozzle.design`, "empty outlets must have an open end");
     sectionCount += parsed.sections.length;
     if (sectionCount > MAX_SECTIONS) throw new ScenarioError(path, "must have at most 100 hose sections");
+    const open = boolFlag(branch.open, `${path}.open`);
+    let opening: number | undefined;
+    if (branch.opening !== undefined) {
+      opening = number(branch.opening, `${path}.opening`, "zero or more");
+      if (opening > 1) throw new ScenarioError(`${path}.opening`, "must be between 0 and 1");
+    }
     return {
-      id: branch.id, name: parsed.name, open: boolFlag(branch.open, `${path}.open`),
+      id: branch.id, name: parsed.name, open: opening !== undefined ? opening > 0 && open : open,
+      ...(opening !== undefined && opening > 0 && opening < 1 && open ? { opening } : {}),
       sections: parsed.sections, nozzle: parsed.nozzle,
       ...(discharge ? { outletSizeIn: number(branch.outletSizeIn, `${path}.outletSizeIn`, "greater than zero"),
         ...(branch.fittings === undefined ? {} : { fittings: fittingList(branch.fittings, `${path}.fittings`) }) } : {}),

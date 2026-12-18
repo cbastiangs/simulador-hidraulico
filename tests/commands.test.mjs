@@ -139,3 +139,13 @@ test("palette wye insertion and removal keep the branch gate and the spare outle
   assert.equal(lineAfter.nozzle.id, "n2");
   assert.deepEqual(sectionIds(rejoined, ["line-2"]), ["h3"], "the other branch is untouched");
 });
+
+test("joint.join and joint.hose-after are blocked at the nozzle coupling", () => {
+  const scenario = preset("linea-basica.json");
+  const view = lineTo(scenario, []);
+  const lastId = view.line.sections.at(-1).id;
+  const c = context(scenario, view, { kind: "joint", id: lastId });
+  assert.equal(actionIndex(c), view.line.sections.length);
+  assert.equal(action("joint.join").blocked(c), "last-section");
+  assert.equal(action("joint.hose-after").blocked(c), "last-section");
+});

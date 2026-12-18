@@ -1,5 +1,5 @@
 import type { IntentReason } from "../../model/commands/intents.ts";
-import type { ApparatusReason } from "../../model/commands/apparatus.ts";
+import { ApparatusParseError, type ApparatusReason } from "../../model/commands/apparatus.ts";
 import type { ExerciseReason } from "../../model/commands/exercise.ts";
 import { actionReasonText, type ActionUnits } from "./actions.ts";
 import { pieceReasonText } from "./pieces.ts";
@@ -8,6 +8,13 @@ export function apparatusProblemText(reason: ApparatusReason): string {
   switch (reason) {
     case "disconnect-removed-outlets-first": return "Desconecta primero las líneas de las descargas que vas a quitar.";
   }
+}
+
+export function apparatusErrorText(error: unknown, fallback: string): string {
+  if (error instanceof ApparatusParseError) {
+    return "Revisa el nombre, las descargas y la capacidad: los valores deben ser positivos.";
+  }
+  return fallback;
 }
 
 /** Why an intent did nothing, in Spanish for the crew (ARCHITECTURE.md §5.7: a blocked action says why). */

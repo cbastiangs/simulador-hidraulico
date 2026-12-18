@@ -37,12 +37,22 @@
 
   function splitOf(r: SeriesResult) {
     const sum = (id: string) => r.terms.filter((t) => t.lawId === id).reduce((a, t) => a + t.valuePsi, 0);
-    const p = { nozzle: sum("nozzle.fixed-orifice"), friction: sum("hose.friction"), elevation: sum("elevation"), fittings: sum("appliance.fixed") + sum("appliance.step") };
+    const p = {
+      nozzle: sum("nozzle.fixed-orifice") + sum("nozzle.automatic"),
+      friction: sum("hose.friction"),
+      elevation: sum("elevation"),
+      fittings: sum("appliance.fixed") + sum("appliance.step") + sum("valve.partial"),
+    };
     const whole = p.nozzle + p.friction + p.fittings + Math.max(0, p.elevation);
     return { ...p, pct: (v: number) => `${whole > 0 ? (Math.max(0, v) / whole) * 100 : 0}%` };
   }
   const parts = $derived(splitOf(result));
-  const fittingCount = $derived(result.terms.filter((t) => t.lawId === "appliance.fixed" || t.lawId === "appliance.step").length);
+  const fittingCount = $derived(
+    result.terms.filter((t) => t.lawId === "appliance.fixed" || t.lawId === "appliance.step" || t.lawId === "valve.partial").length,
+  );
+  const partialValvePsi = $derived(
+    result.terms.filter((t) => t.lawId === "valve.partial").reduce((a, t) => a + t.valuePsi, 0),
+  );
   /** The method's stepped allowance, when it uses one: "0 up to 350 gpm, 10 psi above". */
   const step = $derived.by(() => {
     const t = result.terms.find((t) => t.lawId === "appliance.step");
@@ -133,7 +143,7 @@
           <span class="swatch fittings"></span>
           <span>
             <b>Accesorios {noData ? "sin dato" : `${u.p(parts.fittings)} ${u.pressure}`}</b> ·
-            {fittingCount} {fittingCount === 1 ? "accesorio" : "accesorios"} (reducciones, válvulas){noData ? ": el método no tiene un valor publicado, cuenta 0" : ""}{#if step}: {u.p(step.stepPsi)} {u.pressure} cada uno solo por encima de {u.q(step.aboveGpm)} {u.flow} (regla de 350 gpm, Colorado), según el caudal local de cada accesorio{/if}
+            {fittingCount} {fittingCount === 1 ? "accesorio" : "accesorios"} (reducciones, válvulas){partialValvePsi > 0 ? ` · incluye ${u.p(partialValvePsi)} ${u.pressure} por compuerta regulada` : ""}{noData ? ": el método no tiene un valor publicado, cuenta 0" : ""}{#if step}: {u.p(step.stepPsi)} {u.pressure} cada uno solo por encima de {u.q(step.aboveGpm)} {u.flow} (regla de 350 gpm, Colorado), según el caudal local de cada accesorio{/if}
             {#if reference}· {referenceLabel}: {f(reference.fittingLossPsi)}{/if}
           </span>
         </li>
@@ -161,24 +171,25 @@
 </section>
 
 <style>
-  .budget { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; display: grid; gap: 8px; }
-  .budget.compact { padding: 6px 12px; gap: 4px; }
+  .budget { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; display: grid; gap: 8px; }
+  .budget.compact { padding: 7px 12px; gap: 5px; }
   .budget.compact .bar { height: 24px; }
-  .row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 14px; }
-  .row b { color: var(--ink); white-space: nowrap; flex-shrink: 0; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--muted); font-size: 13px; font-weight: 600; }
+  .row b { font-family: var(--font-mono); font-size: 14px; color: var(--ink); white-space: nowrap; flex-shrink: 0; }
   .budget.compact { container-type: inline-size; }
   @container (max-width: 350px) { .compact .which { display: block; margin-left: 0; } }
-  .which { white-space: nowrap; color: var(--ink); font-weight: 600; margin-left: 4px; }
+  .which { white-space: nowrap; color: var(--ink); font-weight: 650; margin-left: 4px; }
   .lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-  .lines button { width: 100%; display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 8px; align-items: center; padding: 4px 6px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: left; cursor: pointer; font-size: 13px; }
+  .lines button { width: 100%; display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; text-align: left; cursor: pointer; font-size: 13px; }
+  .lines button:hover { background: var(--surface-2); border-color: var(--line); }
   .lines button.edited { border-color: var(--accent); background: var(--accent-soft); }
   .who { display: flex; align-items: center; gap: 2px; font-weight: 600; }
-  .q { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .q { margin-left: 6px; font-family: var(--font-mono); font-size: 12px; font-weight: 500; color: var(--muted); }
   .bar.mini { height: 12px; border-radius: 4px; }
   .bar.mini span { display: block; height: 100%; transition: width 250ms; }
   .small { font-size: 13px; color: var(--muted); margin: 0; }
   .gap { margin: 0; font-size: 13px; font-weight: 600; color: var(--warn); }
-  .bar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; font-size: 12px; font-weight: 700; color: #fff; background: var(--band); }
+  .bar { display: flex; height: 28px; border-radius: var(--radius-sm); overflow: hidden; font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: #fff; background: var(--band); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
   .bar div { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; overflow: hidden; transition: width 250ms; }
   /* Labels at 4.5:1 or better on their slice, in both themes. */
   .bar .nozzle { background: var(--water-bar); color: var(--on-water); }
@@ -186,7 +197,7 @@
   @media (prefers-reduced-motion: reduce) { .bar div, .bar.mini span { transition: none; } }
   .compact-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12px; color: var(--muted); }
   .compact-legend li { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-  .compact-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .compact-legend b { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
   .compact-legend .swatch { width: 8px; height: 8px; border-radius: 2px; }
   .compact-legend .nozzle { background: var(--water-bar); }
   .legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }

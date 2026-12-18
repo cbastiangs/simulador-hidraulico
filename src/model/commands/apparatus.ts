@@ -18,6 +18,15 @@ export type ApparatusOutcome =
   | { ok: true; scenario: Scenario }
   | { ok: false; reason: ApparatusReason };
 
+export class ApparatusParseError extends Error {
+  readonly code = "invalid-apparatus" as const;
+
+  constructor(message = "Invalid apparatus profile") {
+    super(message);
+    this.name = "ApparatusParseError";
+  }
+}
+
 const label = (value: unknown): value is string => typeof value === "string" && !!value.trim() && value.length <= 80;
 
 /** A malformed profile is still a parse error at the boundary. */
@@ -27,7 +36,7 @@ export function parseApparatus(value: unknown): Apparatus {
       !Array.isArray(p.outlets) || p.outlets.length < 1 || p.outlets.length > 8 ||
       p.outlets.some(o => !o || !label(o.name) || !Number.isFinite(o.sizeIn) || o.sizeIn <= 0) ||
       (p.tankCapacityGal !== undefined && (!Number.isFinite(p.tankCapacityGal) || p.tankCapacityGal <= 0))) {
-    throw new Error("Revisa el nombre, las descargas y la capacidad: los valores deben ser positivos.");
+    throw new ApparatusParseError();
   }
   return {
     schema: p.schema,

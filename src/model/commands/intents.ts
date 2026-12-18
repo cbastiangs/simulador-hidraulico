@@ -37,6 +37,7 @@ export type Intent =
   | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number }
   | { kind: "toggle-length-lock"; line: BranchPath; sectionId: string }
   | { kind: "set-section-hose"; line: BranchPath; sectionId: string; hoseSizeId: string }
+  | { kind: "set-section-c"; line: BranchPath; sectionId: string; frictionCoefficient: number }
   | { kind: "set-section-length"; line: BranchPath; sectionId: string; lengthM: number }
   | { kind: "set-end-elevation"; line: BranchPath; sectionId: string; endElevationM: number }
   | { kind: "set-outlet-size"; line: BranchPath; outletSizeIn?: number }
@@ -64,6 +65,7 @@ export type Intent =
   | { kind: "set-source-pressure"; pressurePsi: number }
   | { kind: "set-pump-speed"; speedRpm: number }
   | { kind: "toggle-gate"; path: BranchPath }
+  | { kind: "set-gate-opening"; path: BranchPath; opening: number }
   | { kind: "set-device"; path: BranchPath; device: WyeDevice }
   | { kind: "connect-outlet"; path: BranchPath; hoseSizeId?: string }
   | { kind: "disconnect-outlet"; path: BranchPath };
@@ -218,6 +220,12 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       return lineEdit(scenario, intent.line, (view) => {
         const i = sectionOf(view, intent.sectionId);
         return i === null ? view.line : edit.setSectionHose(view.line, i, intent.hoseSizeId);
+      });
+
+    case "set-section-c":
+      return lineEdit(scenario, intent.line, (view) => {
+        const i = sectionOf(view, intent.sectionId);
+        return i === null ? view.line : edit.setSectionC(view.line, i, intent.frictionCoefficient);
       });
 
     case "set-section-length":
@@ -386,6 +394,12 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       return next === scenario ? failed("unknown-outlet") : changed(next);
     }
 
+    case "set-gate-opening": {
+      if (!intent.path.length) return failed("unknown-outlet");
+      const next = branch.setGateOpening(scenario, intent.path, intent.opening);
+      return next === scenario ? failed("unknown-outlet") : changed(next);
+    }
+
     case "set-device": {
       const reason = branch.deviceLimit(scenario, intent.path, intent.device);
       if (reason) return failed(reason);
@@ -439,11 +453,14 @@ export function intentKey(intent: Intent): string {
     case "move-coupling":
     case "set-section-length":
     case "set-end-elevation":
+    case "set-section-c":
       return `${intent.kind}:${intent.sectionId}`;
     case "set-nozzle-pattern":
     case "set-nozzle-aim":
     case "set-nozzle-rating":
       return `${intent.kind}:${JSON.stringify(intent.line)}`;
+    case "set-gate-opening":
+      return `set-gate-opening:${JSON.stringify(intent.path)}`;
     case "set-name":
     case "set-floor":
     case "set-source-pressure":

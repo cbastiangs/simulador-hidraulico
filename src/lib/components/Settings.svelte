@@ -64,7 +64,7 @@
         <input type="checkbox" checked={auto} onchange={() => onIntent({ kind: "set-auto-fittings", on: !auto })} />
         <span>
           <strong>Accesorios automáticos</strong>
-          <small>Pone un adaptador donde cambia el tamaño del acople. Sin esto, lo pones tú con «Piezas» y, si falta, no pasa agua.</small>
+          <small>Pone un adaptador donde cambia el tamaño del acople. Sin esto, toca el acople o el aviso de adaptador para colocarlo a mano; si falta, no pasa agua.</small>
         </span>
       </label>
     </section>

@@ -4,7 +4,7 @@
   import { WATEROUS_CX, parsePump } from "$hydraulics/pump.ts";
   import { BUILTIN_APPARATUS, M11_5_APPARATUS, readApparatus, writeApparatus } from "$lib/apparatus.ts";
   import { apparatusProblem, parseApparatus, type Apparatus } from "../../model/commands/apparatus.ts";
-  import { apparatusProblemText } from "$lib/format/intents.ts";
+  import { apparatusErrorText, apparatusProblemText } from "$lib/format/intents.ts";
   import type { Intent } from "../../model/commands/intents.ts";
   let { scenario, onIntent }: { scenario: Scenario; onIntent: (intent: Intent) => void } = $props();
   let saved = $state<Apparatus[]>([]);
@@ -19,7 +19,7 @@
     try {
       const problem = apparatusProblem(scenario, draft);
       return problem === null ? "" : apparatusProblemText(problem);
-    } catch (e) { return e instanceof Error ? e.message : "No se puede aplicar este camión."; }
+    } catch (e) { return apparatusErrorText(e, "No se puede aplicar este camión."); }
   });
   onMount(() => {
     try {
@@ -47,7 +47,7 @@
       const rows = [...saved.filter(row => row.id !== p.id), p];
       writeApparatus(rows); saved = rows; draft = structuredClone(p); dirty = false;
       message = "Perfil guardado en este navegador. La tendida aún no ha cambiado.";
-    } catch (e) { message = `No se guardó el perfil. ${e instanceof Error ? e.message : "Almacenamiento no disponible."}`; }
+    } catch (e) { message = `No se guardó el perfil. ${apparatusErrorText(e, "Almacenamiento no disponible.")}`; }
   }
   function apply() {
     onIntent({ kind: "apply-apparatus", apparatus: draft });

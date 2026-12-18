@@ -33,6 +33,39 @@ export function openEndFlowGpm(boreIn: number, pressurePsi: number, coefficient 
   return OUTLET_GPM * coefficient * boreIn ** 2 * Math.sqrt(pressurePsi);
 }
 
+/**
+ * Partial discharge / gate valve throttling resistance R_valve (psi / gpm²),
+ * MODEL.md §3.5b: ΔP_valve = R_valve · Q², with R_valve = (1 − x²) / (30 · d² · x²)².
+ * Smoothly vanishes at x = 1 (fully open) and diverges as x → 0⁺. Illustrative.
+ */
+export function valvePartialResistance(opening: number, boreIn: number): number {
+  if (opening >= 1) return 0;
+  if (opening <= 0 || boreIn <= 0) return Infinity;
+  const cv = 30 * boreIn * boreIn * opening * opening;
+  return (1 - opening * opening) / (cv * cv);
+}
+
+export type AutomaticRegime = "below-min" | "regulating" | "above-max";
+
+/** Idealised constant-pressure automatic nozzle law (MODEL.md §3.5). */
+export function automaticNozzleRegime(flowGpm: number, minFlowGpm: number, maxFlowGpm: number): AutomaticRegime {
+  if (flowGpm < minFlowGpm - 1e-6) return "below-min";
+  if (flowGpm > maxFlowGpm + 1e-6) return "above-max";
+  return "regulating";
+}
+
+export function automaticNozzlePressurePsi(
+  flowGpm: number,
+  minFlowGpm: number,
+  maxFlowGpm: number,
+  ratedPressurePsi: number,
+): number {
+  if (flowGpm <= 0) return 0;
+  if (flowGpm < minFlowGpm) return ratedPressurePsi * (flowGpm / minFlowGpm) ** 2;
+  if (flowGpm > maxFlowGpm) return ratedPressurePsi * (flowGpm / maxFlowGpm) ** 2;
+  return ratedPressurePsi;
+}
+
 /** The nozzle data a design needs; `tipIn` is a smooth bore's tip. */
 export type NozzleShape = { design?: NozzleDesign; tipIn?: number; ratedFlowGpm: number; ratedPressurePsi: number };
 

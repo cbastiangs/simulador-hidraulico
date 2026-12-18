@@ -6,6 +6,7 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   import type { Intent } from "../../model/commands/intents.ts";
   import Gauge from "./Gauge.svelte";
   import NumberField from "./NumberField.svelte";
+  import Tape from "./Tape.svelte";
   import { balanceMessage, deliveredFlow, pumpLimitMessage } from "$lib/readings.ts";
 
   // The panel's pump header (UX.md §4): discharge gauge, pressure typed or
@@ -108,13 +109,49 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
   /** The dial's tick at the ideal pressure: a single line with a nozzle only. */
   const mark = $derived(!branched && rated ? required ?? undefined : undefined);
   const applyRequired = () => { if (required !== null) onIntent({ kind: "set-source-pressure", pressurePsi: required }); };
-  // Stop the active control: zero pressure request or zero shaft speed.
-  const idle = () => setControl(0);
+  // Stop the active control: zero pressure request or zero shaft speed. Pressed,
+  // «Detener» offers «Volver a» the value it stopped from (UX.md "Pump control").
+  let resume = $state<number | null>(null);
   const idling = $derived(controlValue === 0);
+  const idle = () => {
+    if (idling && resume !== null) { const back = resume; resume = null; setControl(back); return; }
+    resume = controlValue;
+    setControl(0);
+  };
+  $effect(() => { if (controlValue !== 0) resume = null; });
+  const resumeText = $derived(resume === null ? "" : rpmMode ? `${resume} rpm` : `${u.p(resume, 0)} ${u.pressure}`);
+  // The tape and presets work in the shown unit: psi, bar, or shaft rpm.
+  const bar = $derived(!rpmMode && u.pressure === "bar");
+  const tape = $derived(rpmMode && scenario.source.pump
+    ? { min: scenario.source.pump.curve.minRpm, max: scenario.source.pump.curve.maxRpm, step: 50, major: 500, px: 10, unit: "rpm",
+        presets: [3000, 3500, 4000, 4500, 5000].filter(v => v <= scenario.source.pump!.curve.maxRpm) }
+    : bar
+      ? { min: 0, max: Math.floor(u.to(400, "psi") * 10) / 10, step: 0.1, major: 1, px: 8, unit: "bar", presets: [4, 7, 10, 14, 17] }
+      : { min: 0, max: 400, step: 1, major: 10, px: 8, unit: "psi", presets: [50, 100, 150, 200, 250] });
+  const shown = $derived(rpmMode ? controlValue : u.to(controlValue, "psi"));
+  const fromShown = (v: number) => (rpmMode ? v : u.from(v, "psi"));
+  const tapeText = (v: number) => (bar ? v.toLocaleString("es-PE", { maximumFractionDigits: 1 }) : String(v));
 </script>
 
 {#snippet idleButton()}
-  <button class="chip kill" type="button" disabled={idling} title="Detener la bomba (se puede deshacer)" onclick={idle}>{operation ? "Detener" : "Ralentí"}</button>
+  {#if idling && resume !== null}
+    <button class="chip kill back" type="button" title="Volver a poner la bomba como estaba" onclick={idle}>Volver a {resumeText}</button>
+  {:else}
+    <button class="chip kill" type="button" disabled={idling} title="Detener la bomba (se puede deshacer)" onclick={idle}>{operation ? "Detener" : "Ralentí"}</button>
+  {/if}
+{/snippet}
+
+{#snippet slide()}
+  <Tape label={rpmMode ? "Giro del eje de bomba, deslizar" : "Presión solicitada, deslizar"} value={shown} min={tape.min} max={tape.max} step={tape.step} major={tape.major} px={tape.px} dark format={tapeText} onchange={(v) => setControl(fromShown(v))} />
+  <div class="presets" role="group" aria-label={rpmMode ? "Giros de bomba" : "Presiones de bomba"}>
+    {#if !rpmMode && !branched && rated && required !== null}<button class="chip preset ideal" class:at={atIdeal} type="button" title={requiredTip} aria-label={idealLabel} onclick={applyRequired}>
+      <span class="req-label">{atIdeal ? "✓ Ideal" : "Ideal"}</span>
+      <span class="req-value">{u.p(required, 0)}</span>
+    </button>{/if}
+    {#each tape.presets as v (v)}
+      <button class="chip preset" type="button" aria-pressed={Math.abs(shown - v) < tape.step / 2} aria-label={`${tapeText(v)} ${tape.unit}`} onclick={() => setControl(fromShown(v))}>{tapeText(v)}</button>
+    {/each}
+  </div>
 {/snippet}
 
 {#snippet stateLine()}
@@ -150,26 +187,25 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
       <Gauge psi={actualPsi} r={29} dark label={false} {mark} markTitle="Presión ideal" />
     </svg>
     <div class="flow" aria-live="polite">
-      <span class="kicker">Bomba · descarga</span>
+      <span class="kicker">{branched ? "Bomba · total salidas" : "Bomba · descarga"}</span>
       <div class="big">{u.q(deliveredFlow(result))} <small>{u.flow}</small></div>
       {@render stateLine()}
     </div>
-    <div class="controls" class:branched>
-      <NumberField
-        label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
-        hideLabel
-        dark
-        value={controlValue}
-        unit={rpmMode ? "rpm" : "psi"}
-        step={rpmMode ? 100 : 1}
-        bigStep={{ size: rpmMode ? 500 : 10, label: rpmMode ? "500" : "10" }}
-        onchange={setControl}
-      />
-      {#if !rpmMode && !branched && rated && required !== null}<button class="chip small ideal" class:at={atIdeal} type="button" title={requiredTip} aria-label={idealLabel} onclick={applyRequired}>
-        <span class="req-label">{atIdeal ? "✓ Ideal" : "Ideal"}</span>
-        <span class="req-value">{u.p(required, 0)}</span>
-      </button>{/if}
-      {@render idleButton()}
+    <div class="controls">
+      {@render slide()}
+      <div class="row">
+        <NumberField
+          label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
+          hideLabel
+          dark
+          compact
+          value={controlValue}
+          unit={rpmMode ? "rpm" : "psi"}
+          step={rpmMode ? 50 : 1}
+          onchange={setControl}
+        />
+        {@render idleButton()}
+      </div>
     </div>
   </section>
 {:else if full}
@@ -178,25 +214,25 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
       <Gauge psi={actualPsi} r={41} dark label={false} {mark} markTitle="Presión ideal" />
     </svg>
     <div class="flow" aria-live="polite">
-      <span class="kicker">Bomba · descarga</span>
+      <span class="kicker">{branched ? "Bomba · total salidas" : "Bomba · descarga"}</span>
       <div class="big">{u.q(deliveredFlow(result))} <small>{u.flow}</small></div>
       {@render stateLine()}
     </div>
-    <div class="span">
-      <NumberField
-        label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
-        hideLabel
-        dark
-        value={controlValue}
-        unit={rpmMode ? "rpm" : "psi"}
-      step={rpmMode ? 100 : 1}
-        bigStep={{ size: rpmMode ? 500 : 10, label: rpmMode ? "500" : "10" }}
-        onchange={setControl}
-      />
-    </div>
-    <div class="span row">
-      {#if !rpmMode && !branched && rated && required !== null}<button class="chip grow ideal" class:at={atIdeal} type="button" title={requiredTip} aria-label={idealLabel} onclick={applyRequired}>{atIdeal ? "✓ " : ""}Presión ideal: {u.p(required, 0)} {u.pressure}</button>{/if}
-      {@render idleButton()}
+    <div class="span controls">
+      {@render slide()}
+      <div class="row">
+        <NumberField
+          label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
+          hideLabel
+          dark
+          compact
+          value={controlValue}
+          unit={rpmMode ? "rpm" : "psi"}
+          step={rpmMode ? 50 : 1}
+          onchange={setControl}
+        />
+        {@render idleButton()}
+      </div>
     </div>
     <p class="span hint">{operation ? "La descarga real depende de la curva y de la tendida. Consulta el modelo y su punto de operación abajo." : branched ? "Ajusta la descarga y consulta la presión y el caudal de cada línea. La bomba mantiene la presión indicada; su capacidad aún no se modela." : rated ? `Presión ideal: la que da al pitón sus ${u.p(scenario.nozzle.ratedPressurePsi)} ${u.pressure} nominales; tócala para ponerla. La marca en el manómetro la señala.` : "Sin pitón no hay presión nominal que alcanzar: el caudal lo fijan la bomba y la manguera."}</p>
     {#if gap}<p class="span hint gap">{gapTip}</p>{/if}
@@ -229,33 +265,34 @@ import { type ScenarioTreeResult, type TreeSegmentResult } from "$hydraulics/sol
 {/if}
 
 <style>
-  .pump, .strip, .head, .full { background: var(--panel); color: var(--panel-ink); border-radius: var(--radius); }
+  .pump, .strip, .head, .full { background: var(--panel); color: var(--panel-ink); border-radius: var(--radius); border: 1px solid var(--panel-line); box-shadow: var(--shadow-panel); }
   .pump { padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
   .title { display: grid; }
   .title span { font-size: 12px; color: var(--panel-muted); }
   .chip { border-radius: 999px; padding: 8px 14px; min-height: 44px; font-size: 14px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--panel-line); color: var(--panel-ink); cursor: pointer; }
   .flow { margin-left: auto; text-align: right; display: grid; justify-items: end; gap: 4px; }
-  .big { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-  .big small { font-size: 15px; color: var(--panel-muted); font-weight: 600; }
-  .state { border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; background: var(--ok-bg); color: var(--ok-ink); }
+  .big { font-family: var(--font-mono); font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .big small { font-family: var(--font-ui); font-size: 14px; color: var(--panel-muted); font-weight: 600; }
+  .state { border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 650; background: var(--ok-bg); color: var(--ok-ink); }
   .state.warn { background: #5c1d1d; color: #ffc9c9; }
 
-  .head { padding: 10px 12px; display: grid; grid-template-columns: 64px 1fr; gap: 10px 12px; align-items: center; }
+  .head { padding: 12px; display: grid; grid-template-columns: 64px 1fr; gap: 10px 12px; align-items: center; }
   .head .flow { margin: 0; }
-  .kicker { font-size: 12px; font-weight: 600; color: var(--panel-muted); }
-  /* The pressure field takes its own row (±1 and ±10); «Ideal» and «Detener» share the next. */
-  .head .controls { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .head .controls > :global(.field) { flex: 1 0 100%; }
-  .head .controls .kill { margin-left: auto; }
+  .kicker { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--panel-muted); }
+  /* Tape, then presets (with «Ideal»), then the typed field with ±1 and «Detener». */
+  .controls { display: grid; gap: 8px; min-width: 0; }
+  .head .controls { grid-column: 1 / -1; }
+  .controls .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  .presets { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+  .chip.preset { padding: 4px 2px; font-size: 14px; font-variant-numeric: tabular-nums; display: grid; justify-items: center; align-content: center; gap: 1px; line-height: 1; }
+  .chip.preset[aria-pressed=true] { background: var(--panel-ink); color: var(--panel); border-color: var(--panel-ink); }
+  .chip.back { white-space: nowrap; }
   .head .controls .chip { white-space: nowrap; }
-  .head .controls .chip.small { width: 56px; min-width: 56px; }
   .chip.kill { border-color: #a33a3a; color: #ffc9c9; background: #3a1616; }
   .chip.kill:disabled { opacity: 0.45; cursor: default; }
 
   .full { padding: 10px 12px 12px; display: grid; grid-template-columns: 88px 1fr; gap: 10px 12px; align-items: center; }
   .full .span { grid-column: 1 / -1; }
-  .full .row { display: flex; gap: 8px; }
-  .full .grow { flex: 1; }
   .full .hint { margin: -4px 0 0; font-size: 12px; color: var(--panel-muted); }
   .full .hint.gap { color: #ffc9c9; }
   .full .flow { margin: 0; }
