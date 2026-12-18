@@ -120,6 +120,14 @@ const catalog = [
   {
     kind: 'scenario',
     group: 'examples',
+    id: 'columna-humeda',
+    title: 'Columna húmeda · salida a 100 psi (15/16″ vs neblina)',
+    description: 'Paquete de altura de 45 m de 1¾″ desde una válvula de piso a 100 psi: compara chorro sólido y neblina.',
+    path: '/data/presets/columna-humeda.json',
+  },
+  {
+    kind: 'scenario',
+    group: 'examples',
     id: 'pitones-gforce-75-100',
     title: 'G-Force: 75 y 100 psi · misma tendida',
     path: '/data/presets/pitones-gforce-75-100.json',

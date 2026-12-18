@@ -1,6 +1,7 @@
 import { withElementIds } from "../hydraulics/scenario.ts";
+import { solveScenarioTreeWithTank, type ScenarioTreeResult } from "../hydraulics/solve.ts";
 import type { Tank } from "../hydraulics/tank.ts";
-import { withScenario, type AppDocument } from "../model/document.ts";
+import { withScenario, wrapScenario, type AppDocument } from "../model/document.ts";
 import {
   advanceRun,
   pauseRun,
@@ -8,6 +9,18 @@ import {
   startRun,
   type TankRun,
 } from "../model/run.ts";
+import {
+  appendFrame,
+  dueEvents,
+  emptyTimeline,
+  frameFromSolve,
+  startTimeline,
+  type BlackBoxFrame,
+  type FiregroundEvent,
+  type LiveTimeline,
+  type QuickEvent,
+} from "../model/timeline.ts";
+import { drillById, type DrillDefinition } from "../model/drills.ts";
 import { intentKey, runIntent, type Intent, type IntentOutcome } from "../model/commands/intents.ts";
 import { exerciseIntentKey, runExerciseIntent, type ExerciseIntent, type ExerciseOutcome } from "../model/commands/exercise.ts";
 import { readWorking, saveWorking } from "./storage.ts";
@@ -74,6 +87,10 @@ export class Workspace {
   private past = $state.raw<HistoryEntry[]>([]);
   private future = $state.raw<HistoryEntry[]>([]);
   private runState = $state.raw<TankRun>({ remainingGal: null, running: false, lastTickMs: null });
+  private liveTimeline = $state.raw<LiveTimeline>(emptyTimeline());
+  private activeDrillId = $state<string | null>(null);
+  private preDrillDoc: AppDocument | null = null;
+  private preDrillPreset: string | null = null;
   private epoch = $state(0);
   private revealed = $state<string | null>(null);
   private baselineDischarge = $state.raw<DischargeBaseline | null>(null);
@@ -152,6 +169,23 @@ export class Workspace {
     return this.runState;
   }
 
+  get timeline(): LiveTimeline {
+    return this.liveTimeline;
+  }
+
+  get activeDrill(): DrillDefinition | null {
+    return drillById(this.activeDrillId);
+  }
+
+  get isScrubbing(): boolean {
+    return this.liveTimeline.scrubIndex !== null;
+  }
+
+  get scrubbedFrame(): BlackBoxFrame | null {
+    const idx = this.liveTimeline.scrubIndex;
+    return idx === null ? null : (this.liveTimeline.frames[idx] ?? null);
+  }
+
   restore(useSaved = true): boolean {
     if (this.bootReady) return false;
     try {
@@ -209,6 +243,10 @@ export class Workspace {
 
   /** Runs one typed edit; the only path from the screen into the document. */
   dispatch(intent: Intent): DispatchResult {
+    // Editing always leaves read-only black-box scrubbing behind.
+    if (this.liveTimeline.scrubIndex !== null) {
+      this.liveTimeline = { ...this.liveTimeline, scrubIndex: null };
+    }
     const outcome = runIntent(this.active.scenario, intent);
     if (!outcome.ok || outcome.scenario === undefined) {
       return { outcome, removed: 0, changed: false };
@@ -217,6 +255,19 @@ export class Workspace {
     const before = this.active.exercise?.assignments.length ?? 0;
     const after = next.exercise?.assignments.length ?? 0;
     this.replace(next, intentKey(intent));
+    if (this.liveTimeline.active) {
+      const sol = this.solveCurrent();
+      const frame = frameFromSolve(
+        this.liveTimeline.elapsedSec,
+        this.active.scenario,
+        sol,
+        this.runState.remainingGal,
+      );
+      this.liveTimeline = {
+        ...this.liveTimeline,
+        frames: appendFrame(this.liveTimeline.frames, frame),
+      };
+    }
     return { outcome, removed: Math.max(0, before - after), changed: true };
   }
 
@@ -237,8 +288,12 @@ export class Workspace {
     this.active = next;
     this.baseline = next;
     this.preset = presetId;
+    this.activeDrillId = null;
+    this.preDrillDoc = null;
+    this.preDrillPreset = null;
     this.clearPractice(true);
     this.runState = startRun(next.scenario.source.tank);
+    this.liveTimeline = emptyTimeline();
     this.scheduleSave();
   }
 
@@ -266,6 +321,213 @@ export class Workspace {
 
   resetRun(): void {
     this.runState = startRun(this.active.scenario.source.tank);
+  }
+
+  private solveCurrent(): ScenarioTreeResult {
+    const tankEmpty = this.runState.remainingGal === 0;
+    return solveScenarioTreeWithTank(this.active.scenario, tankEmpty ? 0 : null);
+  }
+
+  private currentTankFlow(solution: ScenarioTreeResult): number | null {
+    const source = this.active.scenario.source;
+    if (!source.tank || source.hydrant || source.pool) return null;
+    const root = solution.root.result;
+    if (root.pump?.status === "empty") return 0;
+    if (root.pump?.pressurePsi === null || !solution.balanced) return null;
+    return solution.totalFlowGpm;
+  }
+
+  startLive(scripted: FiregroundEvent[] = [], autoPlay = true, nowMs = performance.now()): void {
+    const sol = this.solveCurrent();
+    const frame0 = frameFromSolve(0, this.active.scenario, sol, this.runState.remainingGal);
+    this.liveTimeline = startTimeline(frame0, scripted, autoPlay ? nowMs : undefined);
+    if (autoPlay) {
+      const q = this.currentTankFlow(sol);
+      if (q !== null && q > 0) this.runState = resumeRun(this.runState, nowMs);
+    }
+  }
+
+  toggleLive(nowMs = performance.now()): void {
+    if (!this.liveTimeline.active) {
+      const drill = this.activeDrill;
+      const scripted = drill ? drill.buildEvents(this.active.scenario) : [];
+      this.startLive(scripted, true, nowMs);
+      return;
+    }
+    if (this.liveTimeline.running) {
+      this.pauseLive(nowMs);
+      return;
+    }
+    const sol = this.solveCurrent();
+    this.liveTimeline = {
+      ...this.liveTimeline,
+      running: true,
+      scrubIndex: null,
+      lastTickMs: nowMs,
+    };
+    const q = this.currentTankFlow(sol);
+    if (q !== null && q > 0) this.runState = resumeRun(this.runState, nowMs);
+  }
+
+  pauseLive(nowMs = performance.now()): void {
+    if (this.liveTimeline.running) {
+      this.tickLive(nowMs);
+    }
+    this.liveTimeline = { ...this.liveTimeline, running: false, lastTickMs: null };
+    this.runState = pauseRun(this.runState);
+  }
+
+  stopLive(): void {
+    this.liveTimeline = emptyTimeline();
+    this.runState = pauseRun(this.runState);
+  }
+
+  scrubTo(index: number | null): void {
+    if (index === null) {
+      this.liveTimeline = { ...this.liveTimeline, scrubIndex: null };
+      return;
+    }
+    const max = this.liveTimeline.frames.length - 1;
+    if (max < 0) return;
+    const clamped = Math.max(0, Math.min(max, Math.round(index)));
+    this.runState = pauseRun(this.runState);
+    this.liveTimeline = {
+      ...this.liveTimeline,
+      running: false,
+      lastTickMs: null,
+      scrubIndex: clamped,
+    };
+  }
+
+  triggerQuickEvent(ev: QuickEvent, nowMs = performance.now()): boolean {
+    if (!this.liveTimeline.active) {
+      const sol0 = this.solveCurrent();
+      const frame0 = frameFromSolve(0, this.active.scenario, sol0, this.runState.remainingGal);
+      this.liveTimeline = startTimeline(frame0, [], undefined);
+    }
+    if (this.liveTimeline.scrubIndex !== null) {
+      this.liveTimeline = { ...this.liveTimeline, scrubIndex: null };
+    }
+    const outcome = runIntent(this.active.scenario, ev.intent);
+    if (!outcome.ok || outcome.scenario === undefined) return false;
+    const next = withScenario(this.active, withElementIds(outcome.scenario));
+    this.replace(next, "");
+    const sol = this.solveCurrent();
+    const nextT = Math.round((this.liveTimeline.elapsedSec + 0.5) * 10) / 10;
+    const frame = frameFromSolve(nextT, this.active.scenario, sol, this.runState.remainingGal, ev.label);
+    this.liveTimeline = {
+      ...this.liveTimeline,
+      elapsedSec: nextT,
+      lastTickMs: this.liveTimeline.running ? nowMs : null,
+      frames: appendFrame(this.liveTimeline.frames, frame),
+      lastEvent: { tSec: nextT, title: ev.label, detail: ev.detail },
+    };
+    return true;
+  }
+
+  tickLive(nowMs = performance.now()): FiregroundEvent[] {
+    const fired: FiregroundEvent[] = [];
+    let sol = this.solveCurrent();
+    if (this.runState.running) {
+      const q = this.currentTankFlow(sol);
+      this.runState = advanceRun(this.runState, this.active.scenario.source.tank, q, nowMs);
+      sol = this.solveCurrent();
+    }
+    const tl = this.liveTimeline;
+    if (!tl.active || !tl.running || tl.lastTickMs === null) return fired;
+    const dtSec = Math.max(0, (nowMs - tl.lastTickMs) / 1000);
+    if (dtSec === 0) return fired;
+
+    const nextElapsed = Math.round((tl.elapsedSec + dtSec) * 10) / 10;
+    const due = dueEvents(tl, nextElapsed);
+    let nextFrames = tl.frames;
+    let nextFiredIds = tl.firedIds;
+    let lastEvent = tl.lastEvent;
+
+    for (const ev of due) {
+      const outcome = runIntent(this.active.scenario, ev.intent);
+      if (outcome.ok && outcome.scenario !== undefined) {
+        this.active = withScenario(this.active, withElementIds(outcome.scenario));
+        sol = this.solveCurrent();
+      }
+      nextFiredIds = [...nextFiredIds, ev.id];
+      lastEvent = { tSec: nextElapsed, title: ev.title, detail: ev.detail };
+      fired.push(ev);
+      nextFrames = appendFrame(
+        nextFrames,
+        frameFromSolve(nextElapsed, this.active.scenario, sol, this.runState.remainingGal, ev.title),
+      );
+    }
+
+    if (due.length === 0) {
+      const lastRecorded = nextFrames.at(-1)?.tSec ?? -1;
+      if (nextElapsed - lastRecorded >= 0.45) {
+        nextFrames = appendFrame(
+          nextFrames,
+          frameFromSolve(nextElapsed, this.active.scenario, sol, this.runState.remainingGal),
+        );
+      }
+    }
+
+    // Keep tank clock coupled to live play when tank has water & flow.
+    const tankFlow = this.currentTankFlow(sol);
+    if (tankFlow !== null && tankFlow > 0 && !this.runState.running && (this.runState.remainingGal ?? 0) > 0) {
+      this.runState = resumeRun(this.runState, nowMs);
+    }
+
+    this.liveTimeline = {
+      ...tl,
+      elapsedSec: nextElapsed,
+      lastTickMs: nowMs,
+      frames: nextFrames,
+      firedIds: nextFiredIds,
+      lastEvent,
+    };
+    return fired;
+  }
+
+  startDrill(id: string, nowMs = performance.now()): DrillDefinition | null {
+    const drill = drillById(id);
+    if (!drill) return null;
+    if (this.activeDrillId === null) {
+      this.preDrillDoc = this.active;
+      this.preDrillPreset = this.preset;
+    }
+    const scenario = drill.buildScenario();
+    const doc = wrapScenario(scenario);
+    this.past = [];
+    this.future = [];
+    this.burstKey = "";
+    this.burstAt = 0;
+    this.active = doc;
+    this.baseline = doc;
+    this.preset = null;
+    this.activeDrillId = drill.id;
+    this.clearPractice(true);
+    this.runState = startRun(scenario.source.tank);
+    const scripted = drill.buildEvents(scenario);
+    this.startLive(scripted, drill.kind === "live", nowMs);
+    return drill;
+  }
+
+  restartDrill(nowMs = performance.now()): DrillDefinition | null {
+    return this.activeDrillId ? this.startDrill(this.activeDrillId, nowMs) : null;
+  }
+
+  exitDrill(): boolean {
+    if (this.activeDrillId === null) return false;
+    this.activeDrillId = null;
+    this.liveTimeline = emptyTimeline();
+    this.runState = pauseRun(this.runState);
+    if (this.preDrillDoc) {
+      this.active = this.preDrillDoc;
+      this.baseline = this.preDrillDoc;
+      this.preset = this.preDrillPreset;
+      this.runState = startRun(this.preDrillDoc.scenario.source.tank);
+      this.preDrillDoc = null;
+      this.preDrillPreset = null;
+    }
+    return true;
   }
 
   restartPractice(): void {

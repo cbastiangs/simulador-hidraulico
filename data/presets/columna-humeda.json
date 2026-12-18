@@ -1,0 +1,46 @@
+{
+  "schema": "simulador-hidraulico/document",
+  "version": 4,
+  "scenario": {
+    "schema": "simulador-hidraulico/scenario",
+    "version": 1,
+    "name": "Columna húmeda · salida a 100 psi (15/16″ vs neblina)",
+    "methodId": "physical",
+    "source": {
+      "kind": "fixed-pressure",
+      "pressurePsi": 100,
+      "outletSizeIn": 2.5
+    },
+    "sections": [
+      {
+        "hoseSizeId": "1-3/4",
+        "diameterIn": 1.75,
+        "frictionCoefficient": 15.5,
+        "lengthM": 45,
+        "endElevationM": 0,
+        "runM": 30
+      }
+    ],
+    "nozzle": {
+      "kind": "fixed-orifice",
+      "design": "smooth-bore",
+      "specId": "AKR-439-15-16",
+      "tipIn": 0.9375,
+      "inletIn": 1.5,
+      "settingsGpm": [],
+      "ratedFlowGpm": 185,
+      "ratedPressurePsi": 50,
+      "pattern": 0,
+      "open": true
+    }
+  },
+  "guide": {
+    "purpose": "Paquete de altura conectado a una salida de columna húmeda (gabinete) a {p:100}: {l:45} de 1¾″ con boquilla de chorro sólido 15/16″ ({p:50}).",
+    "steps": [
+      "Activa «Rayos X» y pulsa «Fijar A» para guardar el caudal y la línea piezométrica del chorro sólido a {p:50}.",
+      "Toca el pitón y cámbialo por un combinado de {p:75} (G-Force 75) o de {p:100} (Turbojet 1720) manteniendo {p:100} en la salida.",
+      "Compara los deltas en la barra A → B: con la misma salida de {p:100}, una boquilla de baja presión deja margen para la fricción de la manguera."
+    ],
+    "expect": "Con 15/16″ ({p:50}) la línea entrega cerca de {q:150} sin exceder los {p:100} de la válvula; un pitón de {p:100} queda subalimentado porque no queda margen para la fricción."
+  }
+}
