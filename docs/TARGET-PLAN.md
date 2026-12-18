@@ -1,6 +1,7 @@
 # Target Plan & Open Backlog Reconciliation
 
-> **Date:** 2026-12-17 (grounded in `HEAD` `e69f578`).
+> **Date:** 2026-12-17 → **Completed 2026-12-18** (`v2026.12.18` + post-release Vercel PWA & 2D polish at `4d41b36`).
+> **Status:** ✅ All milestones (Track 0, Act I.1–I.5, Act II.1–II.4, Act III.1a–III.3) implemented, tested (198/198), released, and deployed to Vercel. Remaining items live in §4–§5 as the Phase 2 backlog.
 > **Purpose:** Reconcile every open backlog item across the repository with an
 > ambitious product target so work proceeds in a deliberate, organized sequence.
 >
@@ -235,32 +236,34 @@ demand, and station-wide classroom instruction—still 100% static and offline.*
 
 ## 4. Open Decisions & External Blockers (Stop-and-Ask Register)
 
-Items requiring explicit owner approval or external evidence before implementation:
+Items resolved during Phase 1 (`v2026.12.18`):
+- Static hosting is live on **Vercel** with custom URLs, `vercel.json` PWA cache headers (`2991683`), and code-split lazy views (−30% initial client JS).
+- All Phase 1 laws (`valve.partial`, `nozzle.automatic`, `pipe.hazen-williams`, `valve.prv`, `appliance.k`, `transient.moc`, `aerial.plt11` evidence-only, and `fire.two-zone` / `t2-growth` / `ventilation-limit` / `mqh-flashover`) are documented in `MODEL.md` and covered by 198 unit/boundary tests.
 
-1. **Repo licence & preview hosting (`QUALITY.md` P0/P1):** Resolve the "all rights reserved" notice on the public repository; decide whether to publish a static preview URL.
-2. **New laws in `MODEL.md` before code:**
-   - Act I.3: `valve.partial` (adopt a sourced or explicitly labelled illustrative Cv curve?), `nozzle.automatic` (operating band & under-pumped curve), wye-on-pump-outlet rule.
-   - Act II: `pipe.hazen-williams`, `valve.prv`, `appliance.k`, `transient.moc`, `aerial` tipping model.
-3. **Document schema bumps:**
-   - Act I.4: optional `events` / `fault` blocks in `AppDocument` (version 5 + migration).
-   - Act II.1: node/link `Scenario` version 2 + migration from tree version 1.
-   - Act III.1: optional `spatial` block on `AppDocument` + migration.
-4. **Station field data (non-blocking for generic/approximate models, required for calibrated station twins):**
+Items still open for Phase 2 (require owner approval or external evidence):
+
+1. **Repo licence (`QUALITY.md` P0):** Resolve the `"all rights reserved"` notice if sharing the public repo broadly.
+2. **Document schema v5 (`AppDocument`):** Additive optional `spatial` block (custom `Planta 2D`/`Corte 3D` waypoints, door/window open states, NFA involvement %) + optional saved `events`/`fault` or multi-truck `networks` setups, with clean `4 → 5` migration.
+3. **Deferred Act I.3 items:** Allow placing a wye directly on a pump outlet and an all-empty wye (`ROADMAP.md` §10e.0b); optional OEM artwork for automatic nozzle models.
+4. **New candidate Phase 2 laws (`MODEL.md` first):** Illustrative hose kink constriction (`hose.kink`) coupled to sharp `Planta 2D`/`Corte 3D` bends and `Simulacros` faults; optional `us-training` (Colorado DFPC) runtime profile; PLT-11 overturning stability & waterway ΔP–Q once OEM data arrives.
+5. **Station field data (non-blocking for generic/approximate models, required for calibrated station twins):**
    - M11-5 acceptance curve & confirmed speed/gear basis (`docs/reference/vehicles/m11-5/CALIBRATION.md`).
    - M11-1 pump plate & port layout.
-   - Station hose C / coupling inventory (lona vs nitrilo, 3″ couplings).
+   - Station hose `C` / coupling inventory (lona vs nitrilo, 3″ couplings).
    - PLT-11 OEM aerial manual, section/outrigger geometry, waterway bore, and monitor model/tip.
 
 ---
 
-## 5. Immediate Next Execution Queue
+## 5. Phase 1 Completion & Phase 2 Starting Queue
 
-If approved, start cleanly in this order:
+Phase 1 (`TARGET-PLAN.md`) is closed out as of `v2026.12.18` + `2991683` (Vercel PWA cache headers + −30% code-splitting) + `4d41b36` (2D `Perfil` visual/toolbar/X-Ray polish).
 
-| Step | Scope | Primary Output |
+Recommended starting order for **Phase 2** (after live Vercel field testing on phones/tablets):
+
+| Priority | Scope | Trigger / Output |
 | --- | --- | --- |
-| **1** | **Track 0.1–0.2** | Root `README.md` + high-priority `UX-AUDIT.md` fixes (adapter mismatch recovery, saved lays in picker, clean parser error). |
-| **2** | **Act I.1** | New **Instrument UI Shell & Visual System** design spec in `UX.md` → implementation (new tokens/typography, uncluttered canvas HUD, scoped readings, clean desktop/390 px operator layout). |
-| **3** | **Act I.2** | **X-Ray Physics**: Live **Hydraulic Grade Line (HGL)** + **A/B Ghost Overlay** + operating-cliff markers on canvas & pump curve. |
-| **4** | **Act I.3** | `MODEL.md` specs for `valve.partial` & `nozzle.automatic` → **Interactive Pump Panel** (generic + M11-5) with gated discharges and unified supply changeover. |
+| **1** | **Field-Test Polish Pass** | Collect real phone/tablet notes from live Vercel deploy (daylight readability, touch comfort, offline PWA update flow, classroom QR drills). |
+| **2** | **Deeper 2D Visual Overhaul (if needed)** | Decide after field test whether the main 2D `Perfil` illustration needs a larger artistic redesign beyond `4d41b36`. |
+| **3** | **`AppDocument` v5 + Wye-on-Outlet** | Schema v5 migration (`spatial` persistence across Undo, `Mis líneas`, share links, `.pack.json`) + `ROADMAP.md` §10e.0b. |
+| **4** | **Phase 2 Physics & Station Twins** | Calibrate M11-5 / M11-1 / PLT-11 from real station photos/tests; optionally add `hose.kink` in `MODEL.md` + `Planta 2D`/`Simulacros`. |
 | **5** | **Act I.4** | `SimulationRun` generalization → **Live Crew Events + Replay Scrubbing + Fault-Diagnosis Drills**. |
