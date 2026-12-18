@@ -60,7 +60,7 @@ Every currently open, deferred, or hidden item found across `QUALITY.md`,
 | Component tests for highest-risk UI (pump controls, wye, nozzle) | `QUALITY.md` P2 | Open | **Act I** (after UI shell stabilizes; stay within `AGENTS.md` test budget) |
 | Cloud saves / accounts (planned paid tier) & `fd-app` integration | `ROADMAP.md` §11.9–11 · `PLAN-simulador.md` §5 | Deferred | **Parked** (outside static offline simulator scope) |
 | Real-phone station walkthrough checklist | `docs/PHONE-WALKTHROUGH.md` · `ROADMAP.md` §10i | Deferred | **Run at Act I milestone** (non-blocking until then) |
-| Service Worker one-tap update banner ("Hay una versión nueva · Actualizar" via `postMessage` + `skipWaiting`) | Owner (2026-12-18) · `src/service-worker.ts` | Backlog | **Opportunistic / Pre-release** (avoids stale phone cache between preview/deploy updates) |
+| Service Worker one-tap update banner ("Hay una versión nueva · Actualizar" via `postMessage` + `skipWaiting`) | Owner (2026-12-18) · `src/service-worker.ts` | Done (2026-12-18) | **Act III.3 ✅** (`UpdateBanner.svelte` + `SKIP_WAITING` handler) |
 
 ### 2.2 Open UX, Navigation & Visual Craft (`UX-AUDIT.md`, `UX.md`, `ROADMAP.md` §10e)
 
@@ -224,10 +224,11 @@ demand, and station-wide classroom instruction—still 100% static and offline.*
 - [x] Built zero-dependency 3D perspective orbit engine ([camera3d.ts](../src/lib/geometry/camera3d.ts)) and interactive architectural cutaway canvas ([Spatial3DView.svelte](../src/lib/components/Spatial3DView.svelte)), mounted directly alongside **`Perfil` | `Planta 2D` | `Corte 3D`** with zero added npm dependencies and instant offline rendering.
 - [x] Reads the exact same `(x, y, z)` rooms, translucent cutaway walls with real door/window cutouts, ascending 3D stairwell steps (`0 → +3 m`), spotted 3D fire truck & hydrant, live 3D elevated hose + red shortage gap, 3D parabolic water stream arc, and volumetric two-zone smoke layer prism at exact height $z_i(t)$ and temperature $T_u(t)$.
 
-#### Milestone III.3 — Station & Academy Operating System (Zero-Backend)
-- **Projector + Phone QR Drill Mode:** Instructor builds a lay, live-event script, or fault on the station screen → generates a QR code carrying the compressed URL fragment in "blind drill" mode → crew solves it on their phones → instructor reveals HGL, pump curve, and root cause on the projector.
-- **Honest Station Pump-Chart & Maniobra Generator:** Export/print sourced station reference cards from any apparatus + maniobra set, comparing `physical` vs `cgbvp-2019` vs `us-training` side-by-side so crews see where manual rules diverge from physics.
-- **Portable Station Equipment Packs:** Single-file offline JSON bundles for any *compañía* or academy to distribute their trucks, nozzles, hoses, and drill curriculum.
+#### Milestone III.3 — Station & Academy Operating System (Zero-Backend) ✅ (2026-12-18)
+- [x] **Projector + Phone QR Drill Mode (`src/lib/qr.ts`, `AcademyDialog.svelte`):** Zero-dependency ISO/IEC 18004 QR code encoder (Versions 1–10, Level L) projecting scannable classroom QR codes for any of the 5 blind fault-diagnosis drills (`#simulacro=<id>` deep-link launch on student phones) or the active lay.
+- [x] **Honest Station Pump-Chart Generator (`src/model/pump-chart.ts`):** Side-by-side `physical` (Modelo base) vs. `cgbvp-2019` (Manual CGBVP 2019) station reference table across elevations (`0–15 m`) including the user's active lay, showing exact signed divergence (`Δ Manual`), Waterous CX limits, printable card, and CSV export.
+- [x] **Portable Station Equipment Packs (`src/model/station-pack.ts`):** Single-file offline `.pack.json` bundle codec validated strictly through `parseDocument` at the boundary for company-wide lay distribution into `Mis líneas` (zero new browser keys).
+- [x] **One-Tap Service Worker Update Banner (`UpdateBanner.svelte`, `src/service-worker.ts`):** Detects newly cached builds and lets mobile/desktop users activate and reload in one tap without clearing site data.
 
 ---
 

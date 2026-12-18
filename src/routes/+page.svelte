@@ -54,8 +54,10 @@
   import NetworksLab from "$lib/components/NetworksLab.svelte";
   import FireLab from "$lib/components/FireLab.svelte";
   import SpatialPlanLab from "$lib/components/SpatialPlanLab.svelte";
+  import AcademyDialog from "$lib/components/AcademyDialog.svelte";
+  import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
-  import type { DrillDefinition } from "../model/drills.ts";
+  import { drillById, type DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
   import {
     captureSnapshot,
@@ -113,6 +115,7 @@
   const activeDrill = $derived(workspace.activeDrill);
   const timeline = $derived(workspace.timeline);
   let drillsOpen = $state(false);
+  let academyOpen = $state(false);
   let liveBarHeight = $state(0);
   // The NFA practice (area → reference flow dialog and its summary strip) is
   // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
@@ -524,6 +527,15 @@
   async function openLink(undoable: boolean) {
     const fragment = location.hash;
     if (!fragment) return false;
+    const drillMatch = fragment.match(/^#simulacro=([a-z0-9-]+)$/i);
+    if (drillMatch) {
+      const drill = drillById(drillMatch[1]);
+      if (drill) {
+        startDrill(drill);
+        history.replaceState(history.state, "", location.pathname + location.search);
+        return true;
+      }
+    }
     let opened = false;
     try {
       const next = await share.fromFragment(fragment);
@@ -900,6 +912,7 @@
         <button type="button" onclick={newLine}>Línea en blanco</button>
         <hr />
         <button type="button" onclick={() => { closeMenu(scenarioMenu); libraryOpen = true; }}>Mis líneas…</button>
+        <button type="button" onclick={() => { closeMenu(scenarioMenu); academyOpen = true; }}>Academia · QR, tabla y paquetes…</button>
         <button type="button" onclick={() => copy("link")}>Copiar enlace</button>
         <details class="more-file">
           <summary>Archivos, texto y reinicio</summary>
@@ -1164,6 +1177,17 @@
   onStartLiveCurrent={startLiveCurrent}
   onClose={() => (drillsOpen = false)}
 />
+
+<AcademyDialog
+  open={academyOpen}
+  {activeDocument}
+  activeLine={!network && lineScenario.sections.length ? lineScenario : null}
+  pump={scenario.source.pump}
+  onLoadDocument={(doc) => loadShared(doc, true)}
+  onClose={() => (academyOpen = false)}
+/>
+
+<UpdateBanner />
 
 <Settings
   open={settingsOpen}

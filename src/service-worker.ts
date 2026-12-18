@@ -9,8 +9,13 @@ const assetPaths = new Set(assets.map(path => new URL(path, worker.location.orig
 
 worker.addEventListener("install", event => {
   // Activation only follows a complete cache. Keep the old worker until its
-  // open pages close, so an update cannot mix two versions of the app.
+  // open pages close (or the user taps "Actualizar"), so an update cannot mix two versions.
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+});
+worker.addEventListener("message", event => {
+  if ((event.data as { type?: string } | null)?.type === "SKIP_WAITING") {
+    void worker.skipWaiting();
+  }
 });
 worker.addEventListener("activate", event => {
   event.waitUntil((async () => {
