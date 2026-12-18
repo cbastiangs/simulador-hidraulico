@@ -52,6 +52,7 @@
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
   import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
   import NetworksLab from "$lib/components/NetworksLab.svelte";
+  import FireLab from "$lib/components/FireLab.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import type { DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
@@ -128,8 +129,8 @@
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
-  /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, or general GGA networks lab. */
-  let workspaceView = $state<"lay" | "pump-panel" | "networks">("lay");
+  /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, GGA networks lab, or two-zone fire lab. */
+  let workspaceView = $state<"lay" | "pump-panel" | "networks" | "fire">("lay");
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
 
@@ -872,6 +873,7 @@
         <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
         <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>{compactHeader ? "Bomba" : "Panel de bomba"}</button>
         <button type="button" role="tab" aria-selected={workspaceView === "networks"} class:on={workspaceView === "networks"} onclick={() => (workspaceView = "networks")}>Redes</button>
+        <button type="button" role="tab" aria-selected={workspaceView === "fire"} class:on={workspaceView === "fire"} onclick={() => (workspaceView = "fire")}>Fuego</button>
       </div>
       <button
         type="button"
@@ -920,7 +922,20 @@
     <button type="button" class="gear" aria-label="Ajustes" title="Ajustes: método, altura de piso, accesorios, vista" onclick={() => (settingsOpen = true)}>⚙</button>
   </header>
 
-  {#if workspaceView === "networks"}
+  {#if workspaceView === "fire"}
+    <main class="deck-stage">
+      <FireLab
+        layFlowGpm={deliveredFlow(result) ?? 0}
+        totalPumpFlowGpm={totalFlow ?? deliveredFlow(result) ?? 0}
+        nozzlePressurePsi={result.nozzlePressurePsi}
+        nozzlePattern={lineScenario.nozzle.pattern}
+        nozzleDesign={lineScenario.nozzle.design}
+        tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
+        scenarioName={scenarioTitle}
+        onReturnToLay={() => (workspaceView = "lay")}
+      />
+    </main>
+  {:else if workspaceView === "networks"}
     <main class="deck-stage">
       <NetworksLab methodId={scenario.methodId} />
     </main>
@@ -1327,8 +1342,8 @@
     min-width: 0;
   }
   .app.phone:not(.landscape) .view-switch { flex: 1 1 0; min-width: 0; }
-  .app.phone:not(.landscape) .view-switch button { flex: 1 1 0; min-height: 44px; padding: 0 6px; font-size: 12.5px; }
-  .app.phone:not(.landscape) .drills-btn { flex: none; padding: 0 9px; font-size: 12.5px; }
+  .app.phone:not(.landscape) .view-switch button { flex: 1 1 auto; min-height: 44px; padding: 0 5px; font-size: 12px; }
+  .app.phone:not(.landscape) .drills-btn { flex: none; padding: 0 7px; font-size: 12px; }
   .app.phone:not(.landscape) .scenario > summary { padding: 0 9px; font-size: 12.5px; }
   @media (max-width: 1023.98px) {
     .pump-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1342,11 +1357,14 @@
   .app.phone .scenario > .scenario-menu { right: -96px; }
   /* Svelte trims a leading space inside the span, so the gap after the arrow is a margin. */
   .word { margin-left: 0.35em; }
-  @media (min-width: 768px) and (max-width: 1149px) {
+  @media (min-width: 768px) and (max-width: 1180px) {
     .top .word { display: none; }
-    .history button { min-width: 44px; }
-    .view-switch button { padding: 0 8px; font-size: 12.5px; }
-    .drills-btn { padding: 0 9px; font-size: 12.5px; }
+    .history button { min-width: 44px; padding: 0 8px; }
+    .scenario-heading { flex: 1 1 200px; }
+    .switch-scenario { padding: 0 9px; font-size: 12px; }
+    .view-switch button { padding: 0 7px; font-size: 12px; }
+    .drills-btn { padding: 0 8px; font-size: 12px; }
+    .scenario > summary { padding: 0 8px; font-size: 12px; }
   }
   .app.phone .word { display: none; }
   .app.phone .history button { min-width: 44px; padding: 0; font-size: 20px; }

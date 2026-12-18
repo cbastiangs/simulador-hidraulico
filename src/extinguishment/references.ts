@@ -47,6 +47,40 @@ export const SOURCES = {
     published: "n.d.",
     url: "https://webbook.nist.gov/cgi/fluid.cgi?Action=Data&Wide=on&ID=C7732185&Type=IsoBar&Digits=7&P=0.101325&THigh=100&TLow=20&TInc=80&RefState=DEF&TUnit=C&PUnit=MPa&DUnit=kg%2Fm3&HUnit=kJ%2Fkg&WUnit=m%2Fs&VisUnit=uPa*s&STUnit=N%2Fm",
   },
+  /**
+   * Standard t-squared fire growth curves (Slow, Medium, Fast, Ultrafast).
+   */
+  nfpa92: {
+    title: "NFPA 92: Standard for Smoke Control Systems (Annex B, t-squared fires)",
+    publisher: "National Fire Protection Association",
+    published: "2021",
+  },
+  /**
+   * MQH upper-layer temperature correlation and flashover criteria.
+   */
+  mqh1981: {
+    title: "Estimating Room Temperatures and the Likelihood of Flashover Using Fire Test Data Correlations",
+    publisher: "Fire Technology 17(2):98–119 (McCaffrey, Quintiere & Harkleroad)",
+    published: "1981",
+  },
+  /**
+   * Two-zone compartment fire model formulation and vent flow equations.
+   */
+  nistCfast: {
+    title: "CFAST – Consolidated Fire and Smoke Transport (Version 7), Vol. 1: Technical Reference Guide (NIST TN 1889v1)",
+    publisher: "National Institute of Standards and Technology",
+    published: "2021",
+    url: "https://pages.nist.gov/cfast/",
+  },
+  /**
+   * Measured specimen/assembly peak HRRs from open-calorimeter tests.
+   */
+  nistDesignFires: {
+    title: "Design Fires – Residential and Office Items (Tests 016, 017, 027, 029, 034, 038)",
+    publisher: "National Institute of Standards and Technology",
+    published: "n.d.",
+    url: "https://www.nist.gov/el/fcd/design-fires-residential-and-office-items",
+  },
 } satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;

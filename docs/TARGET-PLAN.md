@@ -210,10 +210,15 @@ hydraulics that lightweight tools cannot model.*
 *Goal: Connect hydraulics to real physical buildings, spatial deployment, fire
 demand, and station-wide classroom instruction—still 100% static and offline.*
 
-#### Milestone III.1 — 2D Spatial Fireground & Reborn Fire-Flow / Heat-Balance Lab
-- Additive `(x, y, z)` spatial layer on `AppDocument` (`PLAN-fire-flow-training.md` §1, §8): street with hydrants/pool, building footprint with walls/doorways/stairwells, truck spotting.
+#### Milestone III.1a — Two-Zone + Flow-Path Compartment Fire & Extinguishment Lab ✅ (2026-12-18)
+- [x] *Model first (`MODEL.md` §3.12b):* documented NIST CFAST-style two-zone compartment ODE (`fire.two-zone`), NFPA 92 $t^2$ growth (`fire.t2-growth`), Kawagoe/Huggett ventilation-limited burning ceiling (`fire.ventilation-limit`), MQH (1981) upper-layer temperature & Thomas/MQH flashover thresholds (`fire.mqh-flashover`), Bernoulli hydrostatic vent flow, and explicit-$\eta$ water cooling with sensible-only taper below 100 °C.
+- [x] Implemented pure-TS [compartment.ts](../src/extinguishment/compartment.ts) + benchmark & conservation tests in [compartment-fire.test.mjs](../tests/compartment-fire.test.mjs) (matching MQH 1981, Kawagoe, Thomas, Bernoulli mass balance, door-control choking / flow-path surge, and tank-depletion thermal rebound).
+- [x] Built interactive [FireLab.svelte](../src/lib/components/FireLab.svelte) in the main `Tendida | Panel de bomba | Redes | Fuego` switcher, live-coupled to the active lay's solved flow, nozzle pattern, and onboard tank—with animated two-zone cross-section + flow-path arrows, HRR vs. cooling band & $T_u(t)$ vs. flashover oscilloscopes, explicit-$\eta$ $Q\text{ vs }\eta$ sensitivity map (including NIST Design Fires), and room-coupled NFA fire-flow reference.
+
+#### Milestone III.1b — 2D Spatial Fireground & Obstacle-Aware Hose Routing
+- Additive `(x, y, z)` spatial layer on `AppDocument` (`PLAN-fire-flow-training.md` §1, §8): street with hydrants/pool, multi-room building footprint with walls/doorways/stairwells, truck spotting, and optional scaled station pre-plan underlay.
 - **Finite-length obstacle-aware hose routing:** Separate route length, installed paños, slack, and shortage; geometric corners never fabricate fitting losses; crossing intact walls is an invalid deployment preview.
-- **Reborn NFA Fire-Flow & Heat-Balance Practice:** Bring back the hidden NFA practice *directly inside the spatial building* (no modal-on-load, rounded dimensions, visual involved region, live assigned-nozzle coverage), plus the optional explicit-η heat-balance view using the existing `src/extinguishment/absorption.ts` engine and sourced NIST HRR references (never a default η).
+- Mount the compartment fire, door/window flow-path controls, and NFA estimate → reveal → adjust workflow directly onto the 2D spatial building (`Planta` + `Perfil`).
 
 #### Milestone III.2 — Synced 3D Inspection View
 - Lazy-loaded WebGL/3D presentation layer reading the exact same `(x, y, z)` spatial document and solved readings—focused on multi-story elevation, stairwells, standpipe risers, and PLT-11 aerial positioning (keeping 2D plan and side views first-class for editing).

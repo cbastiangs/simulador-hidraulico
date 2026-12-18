@@ -1010,6 +1010,62 @@ lay selects the CX family's reference RPM so it has a net pressure curve.
     cross-check: JIBC FIRE-1114 ch. 5 gives the same 40 × 30 ft at 25 % =
     100 gpm ([`extinguishment-research.md`](extinguishment-research.md)).
 
+### 3.12b Compartment fire dynamics & flow path: `fire.two-zone` ✅ (CFAST-style teaching ODE)
+
+Extends `src/extinguishment/` from static peak comparisons into a real-time
+single-compartment **two-zone + flow-path** simulation (`src/extinguishment/compartment.ts`)
+coupled to the live hydraulic lay's solved flow and onboard tank endurance.
+Every sub-law is published fire-protection engineering; **no default $\eta$ is
+adopted** and **no extinction or safety verdict is claimed**.
+
+- **Standard $t^2$ fire growth (`fire.t2-growth`, `physics` / design-fire standard):**
+  $\dot{Q}_{\text{fuel}}(t) = \min(\dot{Q}_{\text{peak}}, \alpha\,t^2)$ (kW),
+  with NFPA 92 (Annex B) / SFPE Handbook (5th ed., Ch. 26) growth coefficients
+  $\alpha = 0.00293$ (Slow), $0.0117$ (Medium), $0.0469$ (Fast), and
+  $0.1876\text{ kW/s}^2$ (Ultrafast) (reaching $1055\text{ kW}$ at 600, 300, 150,
+  and 75 s respectively).
+- **Ventilation-limited burning ceiling (`fire.ventilation-limit`, `physics`):**
+  Across open vertical vents $i$ (area $A_{o,i}$, height $H_{o,i}$), ventilation
+  factor $V_f = \sum A_{o,i}\sqrt{H_{o,i}}$ ($\text{m}^{5/2}$). From Kawagoe
+  (1958) / Rockett (1976) ($\dot{m}_{\text{air,max}} \approx 0.5\,V_f$ kg/s) and
+  Huggett (1980) ($\Delta H_{O_2} = 13.1\text{ MJ/kg }O_2$, $Y_{O_2,\infty} = 0.232$):
+  $$\dot{Q}_{\text{vent,max}} = 0.5 \cdot 0.232 \cdot 13100 \cdot V_f \approx 1519.6\,V_f \text{ kW}$$
+  When vents are closed ($V_f = 0$), actual HRR is bounded by remaining
+  compartment oxygen above the extinction floor ($Y_{O_2,\text{min}} = 0.13$,
+  SFPE Handbook), reproducing **ventilation-limited choking** on door closure
+  and **flow-path HRR surge** when a door or window is opened.
+- **MQH upper-layer correlation & flashover thresholds (`fire.mqh-flashover`, `physics`):**
+  McCaffrey, Quintiere & Harkleroad (1981, *Fire Technology* 17:98–119)
+  $\Delta T_{\text{MQH}} = 6.85\,(\dot{Q}^2 / (V_f\,h_k\,A_T))^{1/3}$ with
+  conduction-limited boundary conductance $h_k(t) = \max(\sqrt{k\rho c / t}, k/\delta)$
+  (gypsum board $k = 0.17\text{ W/(m·K)}$, $\rho = 930\text{ kg/m}^3$,
+  $c = 1090\text{ J/(kg·K)}$, $\delta = 0.016\text{ m}$; concrete $k = 1.6$,
+  $\rho = 2400$, $c = 750$, $\delta = 0.15$). Flashover reference thresholds:
+  Thomas (1981) $\dot{Q}_{\text{fo}} = 7.8\,A_T + 378\,V_f$ (kW) and MQH
+  ($\Delta T = 500\text{ K}$) $\dot{Q}_{\text{fo}} = 610\,(h_k\,A_T\,V_f)^{1/2}$ (kW).
+- **Two-zone ODE & Bernoulli vent flow (`fire.two-zone`, `physics`):**
+  Following NIST CFAST (TN 1889v1) and Karlsson & Quintiere (2000, Ch. 4–6):
+  tracks upper-layer mass $m_u$, temperature $T_u$ (ideal gas $\rho_u = \rho_\infty T_\infty / T_u$,
+  $c_p = 1.005\text{ kJ/(kg·K)}$, ambient $T_\infty = 293.15\text{ K}$),
+  smoke interface height $z_i = H - m_u / (\rho_u A_{\text{floor}})$, and oxygen
+  fraction $Y_{O_2}$.
+  - Plume entrainment (Zukoski et al., 1981): $\dot{m}_p = 0.071\,\dot{Q}_c^{1/3}\,z_i^{5/3}$
+    with convective fraction $\dot{Q}_c = (1 - \chi_r)\dot{Q}_{\text{actual}}$ ($\chi_r = 0.30$).
+  - Vertical vent flow ($C_d = 0.68$): integrates hydrostatic Bernoulli pressure
+    difference $\Delta P(z)$ across each open door/window, solving floor pressure
+    offset $\Delta P_0$ for quasi-steady mass balance to obtain per-vent neutral
+    plane $z_n$, hot exhaust $\dot{m}_{\text{out}}$, and cool intake $\dot{m}_{\text{in}}$.
+  - Upper-layer energy balance:
+    $m_u c_p\,\mathrm{d}T_u/\mathrm{d}t = \dot{Q}_c - \dot{m}_p c_p (T_u - T_\infty) - h_k(t) A_{\text{wall,u}}(T_u - T_\infty) - \dot{Q}_{\text{water,gas}}$,
+    where $\dot{Q}_{\text{water,gas}} = Q_{\text{applied}} \cdot 163.21\text{ kW/gpm} \cdot \eta_{\text{user}}$
+    above $100\text{ °C}$ (requiring an explicit user-supplied `EtaHeat`, never a
+    hidden default), tapering to liquid sensible heating ($4.184\text{ kJ/(kg·K)}$)
+    below $100\text{ °C}$ where water does not vaporize.
+  - **Honesty contract:** Water cooling lowers $T_u(t)$ and shows the live
+    thermal ratio $\dot{Q}_{\text{water}} / \dot{Q}_{\text{actual}}$ across an
+    explicit $\eta$ band alongside onboard tank depletion. It does **not**
+    claim certified extinguishment, safe entry, or exact post-flashover CFD.
+
 ### 3.13 Pressures and speed: vocabulary
 
 Three quantities that are often confused: **pressure** (psi), **flow**
@@ -1296,6 +1352,7 @@ geometry or crashes (see AGENTS.md).
 | Heat-absorption effectiveness η (not evaporated fraction) | `extinguish.absorption` | M5 (required input; no default) | **Audited 2026-10-22; no default adopted.** The cited 0.2 is Särdqvist 1996 pp. 55–56, applied to a 10.8 MJ/kg flame-extinction capacity (3.6 × 3), not the 2002 book and not a 20% evaporation/contact fraction. The 2002 book gives no numeric water efficiency and says `c_w` has no data. 0.32/0.50/0.75 are design assumptions/calibrations (Barnett 1992, TP 2004/1, Grimwood); 0.385 L/s/MW is a flow factor; the 20% contact figure is an unverified Särdqvist & Holmstedt 2001 claim. NISTIR 4625's four small-room tests give Särdqvist-derived 0.11/0.24/0.29 against an extinction capacity already assuming ~30–35% of fire heat removed; ~0.3 is an upper limit, not general efficiency. Future adjusted capacity requires an explicit assumption or narrowly matched measurement ([audit](../reports/Water%20application%20efficiency%20audit.md)) |
 | Specific measured peak HRR references (not generic fire presets) | `extinguish.absorption` | M5 (reference math built; no presets) | NIST Design Fires specimen/assembly Tests017/016/027/029/034/038: 0.447/0.621/1.733/1.984/4.021/4.563 MW (§3.12 links; [report](../reports/Extinguishment%20heat%20balance%20foundations.md) retains uncertainty/conditions). No sustained-load or product-preset selection; no extinguishing-flow/η evidence |
 | NFA fire-flow formula | `extinguish.fire-flow` | M5 (first) | verified 2026-10-16: NFA *Strategy and Tactics for Initial Company Operations* Student Manual 3rd ed (2016), SM2-28–30 (PDF pp. 102–103), Q = area_ft² / 3, 40 × 30 ft = 400 gpm; JIBC FIRE-1114 ch. 5 cross-check (same area at 25 % = 100 gpm) |
+| Two-zone compartment fire, flow path, $t^2$ growth & MQH flashover | `fire.two-zone`, `fire.t2-growth`, `fire.ventilation-limit`, `fire.mqh-flashover` | Act III.1 (2026-12-18) | NFPA 92 Annex B ($t^2$ $\alpha$); Kawagoe (1958) & Huggett (1980) $\Delta H_{O_2}=13.1$ MJ/kg; McCaffrey, Quintiere & Harkleroad (1981) *Fire Tech.* 17:98–119; Thomas (1981) *Fire Safety J.* 3:205; Zukoski et al. (1981); NIST CFAST TN 1889v1 & Karlsson & Quintiere (2000). Explicit `EtaHeat` required for water cooling; no extinction verdict (§3.12b) |
 
 **Primed pool in the sandbox.** The pool surface is at atmospheric pressure.
 For the direct 5-inch, 20-foot suction with strainer, interpolate the Waterous
