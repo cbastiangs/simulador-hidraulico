@@ -220,9 +220,9 @@
 
   // The canvas takes the height the window has (UX.md §2). Open space above
   // the lay is available for raising a hose. On desktop, reserve the measured header,
-  // distance axis (40 px), toolbar, gaps, and pressure dock so wrapping controls never cover the drawing tools.
+  // toolbar, gaps, and pressure dock so wrapping controls never slip beneath the dock.
   const canvasHeight = $derived(
-    phone ? viewHeight : Math.max(240, wide ? windowHeight - headerHeightPx - 40 - toolbarHeight - 30 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
+    phone ? viewHeight : Math.max(196, wide ? windowHeight - headerHeightPx - toolbarHeight - 28 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
   );
   // Display-only ruler: the geometry remains in metres, including in feet mode.
   const horizontalTicks = $derived.by(() =>
@@ -1936,17 +1936,17 @@
     </button>
   {/if}
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
-  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : `${reachText} ›`}</button>
+  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText.replace("Alcance total ", "Alcance ")} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
   {#if !phone}
     {#if onToggleXRay}
       <button type="button" class="xray-toggle" class:on={showXRay} aria-pressed={showXRay} title="Mostrar línea de carga hidráulica (HGL) y cuña de fricción" onclick={onToggleXRay}>Rayos X</button>
     {/if}
     {#if onPinA}
-      <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A fijada ✓" : "Fijar A"}</button>
+      <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A ✓" : "Fijar A"}</button>
     {/if}
   {/if}
-  {#if !phone}<span class="badge">{Math.round(zoom * 100)} %{camera.manualZoom === null ? (camera.showAll ? " · todo" : " · auto") : ""}{trueScale ? "" : ` · grosor ×${EXAGGERATION}`}</span>{/if}
+  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%{trueScale ? "" : ` · ×${EXAGGERATION}`}</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
     <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
@@ -1992,10 +1992,16 @@
     touch-action: none;
     overscroll-behavior: contain;
     cursor: grab;
-    background: linear-gradient(to bottom, var(--surface) 0, var(--surface) var(--ground-screen, 100%), var(--ground) var(--ground-screen, 100%), var(--ground) 100%);
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--accent) 4%, var(--surface)) 0,
+      var(--surface) var(--ground-screen, 100%),
+      color-mix(in srgb, var(--ink) 6%, var(--ground)) var(--ground-screen, 100%),
+      var(--ground) 100%
+    );
   }
   .scroller.grabbing { cursor: grabbing; }
-  .ground-back { position: absolute; left: 0; right: 0; top: var(--ground-screen, 0px); height: 1.5px; background: var(--ink); opacity: 0.35; pointer-events: none; }
+  .ground-back { position: absolute; left: 0; right: 0; top: var(--ground-screen, 0px); height: 2px; background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 45%, transparent), transparent); pointer-events: none; }
   .canvas.phone { height: 100%; display: flex; flex-direction: column; }
   .body { display: flex; min-width: 0; }
   .drawing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -2038,10 +2044,10 @@
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .band { fill: var(--band); }
+  .band { fill: var(--band); opacity: 0.55; }
   .ground { fill: var(--ground); }
-  .floor { stroke: var(--line); stroke-dasharray: 4 4; }
-  .ground-line { stroke: var(--ink); }
+  .floor { stroke: color-mix(in srgb, var(--ink) 13%, transparent); stroke-dasharray: 5 5; }
+  .ground-line { stroke: color-mix(in srgb, var(--ink) 62%, transparent); }
   .floor-label, .tag { font-size: calc(11px * var(--k)); fill: var(--muted); pointer-events: none; }
   .axis { paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
   .tag { text-anchor: middle; font-size: calc(12px * var(--k)); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
@@ -2090,8 +2096,8 @@
     .gauge-hit:hover { stroke: var(--accent); stroke-width: 2; }
     .stack-badge:hover rect { stroke: var(--accent); stroke-width: 3; }
   }
-  .handle { fill: transparent; stroke: var(--ink); stroke-opacity: 0.3; stroke-dasharray: 3 3; cursor: grab; touch-action: none; outline: none; }
-  .handle.selected { stroke: var(--accent); stroke-opacity: 0.7; }
+  .handle { fill: transparent; stroke: transparent; stroke-dasharray: 3 3; cursor: grab; touch-action: none; outline: none; transition: stroke 0.14s ease, stroke-opacity 0.14s ease; }
+  .handle.selected { stroke: var(--accent); stroke-opacity: 0.78; }
   .handle.active, .handle:focus-visible { stroke: var(--accent); stroke-opacity: 1; cursor: grabbing; }
   .handle.lane-handle { stroke: none; }
   .handle.constrained { stroke: var(--warn); stroke-opacity: 1; stroke-width: 3px; }
@@ -2104,8 +2110,8 @@
   .chips button:disabled { opacity: 0.4; cursor: default; }
   .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--surface-2); }
-  .badge { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-left: auto; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
+  .badge { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
   .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
   .joint-bar { justify-items: stretch; padding: 10px; }
   .hose-bar { padding-right: 34px; }
@@ -2113,9 +2119,14 @@
   .bar-close:hover { background: var(--band); color: var(--ink); }
   .joint0 { cursor: pointer; }
   .lock.on { background: var(--surface); border-color: var(--accent); }
-  .zoom { display: flex; gap: 4px; }
-  .zoom button { min-width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .zoom { display: flex; gap: 3px; }
+  .zoom button { min-width: 34px; height: 36px; padding: 0 7px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; }
   .zoom button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
+  .canvas:not(.phone) .reach-control,
+  .canvas:not(.phone) .xray-toggle,
+  .canvas:not(.phone) .pin-toggle { min-height: 36px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+  .canvas:not(.phone) .canvas-aim { min-height: 36px; width: 88px; font-size: 11px; }
+  .canvas.phone .zoom button { min-width: 44px; height: 44px; font-size: 13px; }
   .bar-remove { justify-self: center; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
   .bar-remove:hover:not(.blocked) { background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .bar-remove.blocked { opacity: 0.5; }

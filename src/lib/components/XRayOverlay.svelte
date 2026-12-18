@@ -29,8 +29,8 @@
     pinnedA ? Math.max(0, ...pinnedA.hgl.map((n) => n.headM ?? 0)) : 0,
   );
   const maxHeadM = $derived(Math.max(profile.maxHeadM, ghostMaxHead, 1));
-  // Place max head cleanly above the highest coupling in the sky (~88 screen px headroom).
-  const targetTopY = $derived(topCouplingY - 88 * k);
+  // Place max head cleanly above the highest coupling while staying inside the SVG sky.
+  const targetTopY = $derived(Math.max(24 * k, topCouplingY - 76 * k));
   const headScale = $derived(Math.max(0.5, (groundY - targetTopY) / maxHeadM));
   const yHead = (headM: number) => groundY - headM * headScale;
 
@@ -114,7 +114,7 @@
       stroke-width={1.5 * k}
       stroke-dasharray={`${6 * k} ${4 * k}`}
     />
-    <text class="static-label" x={livePts[0].x} y={staticY - 7 * k} font-size={10.5 * k}>
+    <text class="static-label" x={livePts[0].x} y={Math.max(14 * k, staticY - 7 * k)} font-size={10.5 * k}>
       HGL · Bomba {u.p(profile.pumpPsi, 0)} {u.pressure} (escala vertical de carga)
     </text>
 

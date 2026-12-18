@@ -161,12 +161,14 @@
   {#if selected}<rect class="selection" x="-10" y="-34" width={length + 14} height="54" rx="8" />{/if}
   {#if jet && arc}
     <g class="jet" transform={`translate(${exit.x} 0) rotate(${aim})`}>
-      <path class="arc-soft" d={arc.d} stroke-width={(8 + 16 * pattern.current) * arc.px} />
-      <path class="arc" d={arc.d} stroke-width={3 * arc.px} />
+      <path class="arc-mist" d={arc.d} stroke-width={(14 + 20 * pattern.current) * arc.px} />
+      <path class="arc-soft" d={arc.d} stroke-width={(7 + 12 * pattern.current) * arc.px} />
+      <path class="arc" d={arc.d} stroke-width={2.8 * arc.px} />
       {#if waterPhase && arc.drops.gapPx > 0}
         <path class="drops" d={arc.d} stroke-width={arc.w} stroke-dasharray={arc.dasharray} use:waterPhase={arc.drops} />
       {/if}
       {#if measureSpan && arc.r > 0}
+        <circle class="landing-dot" cx={arc.r} cy="0" r={3.5 * arc.px} />
         <path class="span-measure" d={`M 0 ${4 * arc.px} v ${8 * arc.px} M 0 ${8 * arc.px} H ${arc.r} M ${arc.r} ${4 * arc.px} v ${8 * arc.px}`} />
       {/if}
       <text class="reach" class:fitted={jet.fitted} text-anchor={labelAt?.anchor ?? "end"} transform={`translate(${labelAt?.x ?? arc.r} ${labelAt?.y ?? 0}) scale(${arc.px})`}>{jet.label}</text>
@@ -201,6 +203,12 @@
       {#if anatomy.flow === "ring"}
         <rect class="ring" x="22" y="-11" width="10" height="22" rx="2" />
         {#if nozzle.kind === "selectable"}<text class="ring-label" x="27" y="-15">{nozzle.ratedFlowGpm}</text>{/if}
+      {:else if nozzle.kind === "automatic"}
+        <!-- Automatic constant-pressure baffle housing: spring-regulated cyan collar + pressure badge -->
+        <rect class="auto-housing" x="22" y="-10" width="14" height="20" rx="2" />
+        <rect class="auto-band" x="25" y="-10.5" width="4" height="21" rx="1" />
+        <line class="auto-rib" x1="31.5" y1="-8" x2="31.5" y2="8" />
+        <text class="ring-label auto-tag" x="29" y="-14">AUTO</text>
       {:else}
         <!-- No gallonage ring: a plain barrel where it would sit. -->
         <rect class="barrel" x="22" y="-9" width="14" height="18" />
@@ -293,10 +301,16 @@
   .spray.solid { fill: var(--water); opacity: 0.45; }
   .selection { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
   .spray { fill: var(--water-soft); opacity: 0.8; }
-  .span-measure { fill: none; stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .arc-soft { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.55; }
-  .arc { fill: none; stroke: var(--water); stroke-linecap: round; opacity: 0.7; }
+  .span-measure { fill: none; stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .landing-dot { fill: var(--water); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+  .arc-mist { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.28; }
+  .arc-soft { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.58; }
+  .arc { fill: none; stroke: var(--water); stroke-linecap: round; opacity: 0.85; }
   .drops { fill: none; stroke: #fff; stroke-linecap: round; stroke-opacity: 0.95; }
+  .auto-housing { fill: var(--equipment-metal); stroke: var(--equipment-edge); }
+  .auto-band { fill: var(--water); }
+  .auto-rib { stroke: var(--equipment-edge); stroke-width: 1.2; }
+  .auto-tag { fill: var(--water); font-size: 8.5px; letter-spacing: 0.04em; }
   .reach { font-size: 11px; font-weight: 650; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
   .reach.fitted { fill: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .drops { display: none; } }

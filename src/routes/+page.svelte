@@ -1348,7 +1348,7 @@
   .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 6px 7px; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
   .scenario-heading { display: flex; flex: 1 1 280px; min-width: 0; align-items: center; gap: 8px; }
   .nav-group { display: contents; }
-  .top h1 { margin: 0; font-size: clamp(16px, 1.8vw, 20px); font-weight: 750; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: anywhere; }
+  .top h1 { margin: 0; font-size: clamp(15px, 1.6vw, 19px); font-weight: 750; letter-spacing: -0.015em; line-height: 1.18; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .switch-scenario { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 95, 209, 0.25); }
   .switch-scenario:hover { filter: brightness(1.06); }
   .view-switch { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--band); overflow: hidden; }

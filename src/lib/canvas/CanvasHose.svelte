@@ -36,6 +36,7 @@
 {#if peeked}<path class="peek-outline" {d} stroke-width={width + 6 * k} />{/if}
 <path class="hose-outline" {d} stroke-width={width + 2 * border * k} />
 <path class="hose" class:idle={idle} {d} stroke-width={width} />
+<path class="hose-sheen" class:idle={idle} {d} stroke-width={Math.max(1.2 * k, width * 0.28)} />
 {#if particle}
   <path class="particles" {d} stroke-width={particle.width} stroke-dasharray={particle.dasharray} use:waterPhase={particle.motion} />
 {/if}
@@ -48,6 +49,8 @@
 <style>
   .hose { stroke: var(--hose); stroke-linecap: butt; fill: none; }
   .hose.idle { opacity: 0.55; }
+  .hose-sheen { stroke: #fff; stroke-opacity: 0.22; stroke-linecap: butt; fill: none; pointer-events: none; }
+  .hose-sheen.idle { stroke-opacity: 0.08; }
   .hose-outline { stroke: var(--equipment-edge); stroke-linecap: butt; fill: none; pointer-events: none; }
   .peek-outline { fill: none; stroke: var(--accent); opacity: 0.55; pointer-events: none; }
   .particles { fill: none; stroke: #fff; stroke-opacity: 0.95; stroke-linecap: round; pointer-events: none; }
