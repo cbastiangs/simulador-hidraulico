@@ -220,8 +220,9 @@ demand, and station-wide classroom instruction—still 100% static and offline.*
 - [x] Built interactive [SpatialPlanLab.svelte](../src/lib/components/SpatialPlanLab.svelte) mounted behind a live **`Perfil` | `Planta 2D`** switcher inside the `Tendida` workspace—featuring 3 multi-room presets (*Casa 1 piso*, *Comercio · pasillos*, *Edificio 2.º piso +3 m*), draggable hose waypoints, clickable open/closed doors & windows, live stream cone, one-tap `+ 15 m / + 30 m` / `1½″ ↔ 2½″` / elevation sync intents into the active hydraulic lay, embedded **NFA estimate → reveal → adjust** practice, and an offline scaled **real-district pre-plan image underlay**.
 - *Note:* `AppDocument` stays at v4 until Act III.2 / unified graph+spatial serialization schedules the v5 schema migration.
 
-#### Milestone III.2 — Synced 3D Inspection View
-- Lazy-loaded WebGL/3D presentation layer reading the exact same `(x, y, z)` spatial document and solved readings—focused on multi-story elevation, stairwells, standpipe risers, and PLT-11 aerial positioning (keeping 2D plan and side views first-class for editing).
+#### Milestone III.2 — Synced 3D Inspection View ✅ (2026-12-18)
+- [x] Built zero-dependency 3D perspective orbit engine ([camera3d.ts](../src/lib/geometry/camera3d.ts)) and interactive architectural cutaway canvas ([Spatial3DView.svelte](../src/lib/components/Spatial3DView.svelte)), mounted directly alongside **`Perfil` | `Planta 2D` | `Corte 3D`** with zero added npm dependencies and instant offline rendering.
+- [x] Reads the exact same `(x, y, z)` rooms, translucent cutaway walls with real door/window cutouts, ascending 3D stairwell steps (`0 → +3 m`), spotted 3D fire truck & hydrant, live 3D elevated hose + red shortage gap, 3D parabolic water stream arc, and volumetric two-zone smoke layer prism at exact height $z_i(t)$ and temperature $T_u(t)$.
 
 #### Milestone III.3 — Station & Academy Operating System (Zero-Backend)
 - **Projector + Phone QR Drill Mode:** Instructor builds a lay, live-event script, or fault on the station screen → generates a QR code carrying the compressed URL fragment in "blind drill" mode → crew solves it on their phones → instructor reveals HGL, pump curve, and root cause on the projector.

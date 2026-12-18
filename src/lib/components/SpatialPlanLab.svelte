@@ -7,6 +7,7 @@
   import type { Intent } from "../../model/commands/intents.ts";
   import { compareNfaFireFlow } from "../../extinguishment/fire-flow.ts";
   import { simulateCompartmentFire } from "../../extinguishment/compartment.ts";
+  import Spatial3DView from "./Spatial3DView.svelte";
   import {
     SPATIAL_PRESETS,
     barrierSegments,
@@ -26,12 +27,14 @@
     line,
     path,
     result,
+    mode = "plan",
     onIntent,
     onOpenFireLab,
   }: {
     line: LineData;
     path: BranchPath;
     result: SeriesResult;
+    mode?: "plan" | "3d";
     onIntent: (intent: Intent) => void;
     onOpenFireLab?: () => void;
   } = $props();
@@ -317,7 +320,7 @@
   <!-- Header & Preset Switcher -->
   <header class="head">
     <div class="title-col">
-      <span class="badge">PLANTA 2D · (X, Y, Z) CON OBSTÁCULOS</span>
+      <span class="badge">{mode === "3d" ? "CORTE 3D · (X, Y, Z) SINCRONIZADO" : "PLANTA 2D · (X, Y, Z) CON OBSTÁCULOS"}</span>
       <h2>{preset.name}</h2>
       <p class="sub">{preset.subtitle}</p>
     </div>
@@ -412,6 +415,26 @@
     </div>
   {/if}
 
+  <!-- Main Stage: 3D Architectural Cutaway OR 2D Editable Floorplan -->
+  {#if mode === "3d"}
+    <Spatial3DView
+      {preset}
+      {walls}
+      {fireRoom}
+      {route}
+      {nozzlePt}
+      streamEnd={streamRay.end}
+      streamDistanceM={streamRay.distanceM}
+      {deliveredFlowGpm}
+      {mainDiameterIn}
+      nozzleAimDeg={line.nozzle.aimDeg}
+      nozzlePattern={line.nozzle.pattern}
+      nozzleDesign={line.nozzle.design}
+      smokeInterfaceM={fireAt180.interfaceHeightM}
+      smokeTempC={fireAt180.upperTempC}
+      actualHrrKw={fireAt180.actualHrrKw}
+    />
+  {:else}
   <!-- Main 2D Architectural Floorplan SVG -->
   <div class="plan-wrap">
     <svg
@@ -660,6 +683,7 @@
       Arrastra el <b>Pitón</b> o las esquinas · toca un tramo para añadir un giro · toca los círculos <b>P</b> / <b>V</b> para abrir o cerrar puertas y ventanas.
     </p>
   </div>
+  {/if}
 
   <!-- Bottom Control Cards: Route & Hose Actions | NFA Estimate/Reveal | Pre-Plan Underlay -->
   <div class="ctrl-grid">

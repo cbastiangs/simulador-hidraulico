@@ -132,8 +132,8 @@
   let selection: Selection | null = $state(null);
   /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, GGA networks lab, or two-zone fire lab. */
   let workspaceView = $state<"lay" | "pump-panel" | "networks" | "fire">("lay");
-  /** Projection inside the main lay view: classic 2D side elevation ("profile") or 2D spatial building ("plan"). */
-  let layProjection = $state<"profile" | "plan">("profile");
+  /** Projection inside the main lay view: side elevation ("profile"), 2D building ("plan"), or synced 3D cutaway ("3d"). */
+  let layProjection = $state<"profile" | "plan" | "3d">("profile");
   let projectionBarHeight = $state(0);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
@@ -855,7 +855,7 @@
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:plan-mode={workspaceView === "lay" && layProjection === "plan"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
+<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:plan-mode={workspaceView === "lay" && layProjection !== "profile"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
   <header class="top" bind:clientHeight={headerHeight}>
     <div class="scenario-heading">
       {#if compactHeader}
@@ -1040,20 +1040,24 @@
     {#if lineScenario.sections.length}
       <div class="projection-bar" bind:clientHeight={projectionBarHeight} role="tablist" aria-label="Proyección de la tendida">
         <button type="button" role="tab" aria-selected={layProjection === "profile"} class:on={layProjection === "profile"} onclick={() => (layProjection = "profile")}>
-          {phone ? "Perfil · elevación" : "Perfil · elevación y chorro"}
+          {phone ? "Perfil" : "Perfil · elevación"}
         </button>
         <button type="button" role="tab" aria-selected={layProjection === "plan"} class:on={layProjection === "plan"} onclick={() => (layProjection = "plan")}>
-          {phone ? "Planta 2D · edificio" : "Planta 2D · edificio y obstáculos"}
+          {phone ? "Planta 2D" : "Planta 2D · edificio"}
+        </button>
+        <button type="button" role="tab" aria-selected={layProjection === "3d"} class:on={layProjection === "3d"} onclick={() => (layProjection = "3d")}>
+          {phone ? "Corte 3D" : "Corte 3D · edificio"}
         </button>
       </div>
     {/if}
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
-    {:else if layProjection === "plan" && lineScenario.sections.length}
+    {:else if layProjection !== "profile" && lineScenario.sections.length}
       <SpatialPlanLab
         line={lineScenario}
         path={view.path}
         {result}
+        mode={layProjection === "3d" ? "3d" : "plan"}
         onIntent={runIntent}
         onOpenFireLab={() => (workspaceView = "fire")}
       />
