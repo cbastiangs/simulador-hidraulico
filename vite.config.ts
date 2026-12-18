@@ -61,4 +61,6 @@ const license = { fileName: "third-party-licenses.txt" };
 export default defineConfig({
   plugins: [nozzleContactSheet(), sveltekit()],
   build: { sourcemap, license },
+  server: { allowedHosts: [".ts.net"] },
+  preview: { allowedHosts: [".ts.net"] },
 });
