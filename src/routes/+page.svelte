@@ -47,15 +47,19 @@
   import GuideCard from "$lib/components/GuideCard.svelte";
   import TelemetryStrip from "$lib/components/TelemetryStrip.svelte";
   import CompareBar from "$lib/components/CompareBar.svelte";
-  import OperatorDeck from "$lib/components/OperatorDeck.svelte";
-  import DrillsDialog from "$lib/components/DrillsDialog.svelte";
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
   import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
-  import NetworksLab from "$lib/components/NetworksLab.svelte";
-  import FireLab from "$lib/components/FireLab.svelte";
-  import SpatialPlanLab from "$lib/components/SpatialPlanLab.svelte";
-  import AcademyDialog from "$lib/components/AcademyDialog.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
+  import { lazyComponent } from "$lib/lazy.svelte.ts";
+
+  // Heavy on-demand views and dialogs are code-split into separate immutable chunks
+  // (still pre-cached offline by src/service-worker.ts) to keep initial mobile loads fast.
+  const operatorDeck = lazyComponent(() => import("$lib/components/OperatorDeck.svelte"));
+  const networksLab = lazyComponent(() => import("$lib/components/NetworksLab.svelte"));
+  const fireLab = lazyComponent(() => import("$lib/components/FireLab.svelte"));
+  const spatialPlanLab = lazyComponent(() => import("$lib/components/SpatialPlanLab.svelte"));
+  const drillsDialog = lazyComponent(() => import("$lib/components/DrillsDialog.svelte"));
+  const academyDialog = lazyComponent(() => import("$lib/components/AcademyDialog.svelte"));
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import { drillById, type DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
@@ -76,6 +80,21 @@
   import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
   import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
   import { setCompare, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
+
+  $effect(() => {
+    if (workspaceView === "fire") fireLab.load();
+    else if (workspaceView === "networks") networksLab.load();
+    else if (workspaceView === "pump-panel") operatorDeck.load();
+  });
+  $effect(() => {
+    if (layProjection !== "profile") spatialPlanLab.load();
+  });
+  $effect(() => {
+    if (drillsOpen) drillsDialog.load();
+  });
+  $effect(() => {
+    if (academyOpen) academyDialog.load();
+  });
 
   // Built to docs/design/main-screen.html (UX.md §6).
   // Presets are parsed like any outside document: the same gate as a share link.
@@ -941,20 +960,32 @@
 
   {#if workspaceView === "fire"}
     <main class="deck-stage">
-      <FireLab
-        layFlowGpm={deliveredFlow(result) ?? 0}
-        totalPumpFlowGpm={totalFlow ?? deliveredFlow(result) ?? 0}
-        nozzlePressurePsi={result.nozzlePressurePsi}
-        nozzlePattern={lineScenario.nozzle.pattern}
-        nozzleDesign={lineScenario.nozzle.design}
-        tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
-        scenarioName={scenarioTitle}
-        onReturnToLay={() => (workspaceView = "lay")}
-      />
+      {#if fireLab.Component}
+        <fireLab.Component
+          layFlowGpm={deliveredFlow(result) ?? 0}
+          totalPumpFlowGpm={totalFlow ?? deliveredFlow(result) ?? 0}
+          nozzlePressurePsi={result.nozzlePressurePsi}
+          nozzlePattern={lineScenario.nozzle.pattern}
+          nozzleDesign={lineScenario.nozzle.design}
+          tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
+          scenarioName={scenarioTitle}
+          onReturnToLay={() => (workspaceView = "lay")}
+        />
+      {:else if fireLab.error}
+        <div class="lazy-err" role="status"><span>{fireLab.error}</span><button type="button" onclick={() => fireLab.retry()}>Reintentar</button></div>
+      {:else}
+        <p class="lazy-note" role="status">Cargando laboratorio Fuego…</p>
+      {/if}
     </main>
   {:else if workspaceView === "networks"}
     <main class="deck-stage">
-      <NetworksLab methodId={scenario.methodId} />
+      {#if networksLab.Component}
+        <networksLab.Component methodId={scenario.methodId} />
+      {:else if networksLab.error}
+        <div class="lazy-err" role="status"><span>{networksLab.error}</span><button type="button" onclick={() => networksLab.retry()}>Reintentar</button></div>
+      {:else}
+        <p class="lazy-note" role="status">Cargando laboratorio de Redes…</p>
+      {/if}
     </main>
   {:else if workspaceView === "pump-panel"}
     <main class="deck-stage">
@@ -977,19 +1008,25 @@
           <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
         </div>
       {/if}
-      <OperatorDeck
-        {scenario}
-        {result}
-        {pumpResult}
-        {network}
-        tank={liveTank}
-        {totalFlow}
-        {clockRunning}
-        ghostPoint={pinnedA?.pumpPoint ?? null}
-        onIntent={runIntent}
-        onToggleClock={toggleClock}
-        onViewLine={openLineFromDeck}
-      />
+      {#if operatorDeck.Component}
+        <operatorDeck.Component
+          {scenario}
+          {result}
+          {pumpResult}
+          {network}
+          tank={liveTank}
+          {totalFlow}
+          {clockRunning}
+          ghostPoint={pinnedA?.pumpPoint ?? null}
+          onIntent={runIntent}
+          onToggleClock={toggleClock}
+          onViewLine={openLineFromDeck}
+        />
+      {:else if operatorDeck.error}
+        <div class="lazy-err" role="status"><span>{operatorDeck.error}</span><button type="button" onclick={() => operatorDeck.retry()}>Reintentar</button></div>
+      {:else}
+        <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
+      {/if}
     </main>
   {:else}
   <div class="operating-header">
@@ -1066,14 +1103,20 @@
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
     {:else if layProjection !== "profile" && lineScenario.sections.length}
-      <SpatialPlanLab
-        line={lineScenario}
-        path={view.path}
-        {result}
-        mode={layProjection === "3d" ? "3d" : "plan"}
-        onIntent={runIntent}
-        onOpenFireLab={() => (workspaceView = "fire")}
-      />
+      {#if spatialPlanLab.Component}
+        <spatialPlanLab.Component
+          line={lineScenario}
+          path={view.path}
+          {result}
+          mode={layProjection === "3d" ? "3d" : "plan"}
+          onIntent={runIntent}
+          onOpenFireLab={() => (workspaceView = "fire")}
+        />
+      {:else if spatialPlanLab.error}
+        <div class="lazy-err" role="status"><span>{spatialPlanLab.error}</span><button type="button" onclick={() => spatialPlanLab.retry()}>Reintentar</button></div>
+      {:else}
+        <p class="lazy-note" role="status">Cargando vista espacial…</p>
+      {/if}
     {:else}
     <Canvas
       scenario={lineScenario}
@@ -1169,23 +1212,27 @@
 {/if}
 
 <Novedades open={novedadesOpen} {unread} onClose={closeNovedades} />
-<DrillsDialog
-  open={drillsOpen}
-  activeDrillId={activeDrill?.id ?? null}
-  liveActive={timeline.active}
-  onStartDrill={startDrill}
-  onStartLiveCurrent={startLiveCurrent}
-  onClose={() => (drillsOpen = false)}
-/>
+{#if drillsDialog.Component}
+  <drillsDialog.Component
+    open={drillsOpen}
+    activeDrillId={activeDrill?.id ?? null}
+    liveActive={timeline.active}
+    onStartDrill={startDrill}
+    onStartLiveCurrent={startLiveCurrent}
+    onClose={() => (drillsOpen = false)}
+  />
+{/if}
 
-<AcademyDialog
-  open={academyOpen}
-  {activeDocument}
-  activeLine={!network && lineScenario.sections.length ? lineScenario : null}
-  pump={scenario.source.pump}
-  onLoadDocument={(doc) => loadShared(doc, true)}
-  onClose={() => (academyOpen = false)}
-/>
+{#if academyDialog.Component}
+  <academyDialog.Component
+    open={academyOpen}
+    {activeDocument}
+    activeLine={!network && lineScenario.sections.length ? lineScenario : null}
+    pump={scenario.source.pump}
+    onLoadDocument={(doc) => loadShared(doc, true)}
+    onClose={() => (academyOpen = false)}
+  />
+{/if}
 
 <UpdateBanner />
 
@@ -1503,4 +1550,18 @@
     overflow: visible;
   }
   @media (max-width: 1023px) { .field input { font-size: 16px; } }
+  .lazy-note, .lazy-err {
+    margin: 0;
+    padding: 18px 14px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lazy-err button { min-height: 44px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 </style>

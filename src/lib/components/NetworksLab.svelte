@@ -15,8 +15,10 @@
     type StandpipeConfig,
   } from "../../model/networks.ts";
 
-  import WaterHammerLab from "./WaterHammerLab.svelte";
-  import Plt11Lab from "./Plt11Lab.svelte";
+  import { lazyComponent } from "$lib/lazy.svelte.ts";
+
+  const waterHammerLab = lazyComponent(() => import("./WaterHammerLab.svelte"));
+  const plt11Lab = lazyComponent(() => import("./Plt11Lab.svelte"));
 
   // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2),
   // 1D Method-of-Characteristics Water-Hammer Lab (Act II.3), and evidence-only PLT-11
@@ -24,6 +26,11 @@
   let { methodId = "physical" }: { methodId?: MethodId } = $props();
 
   let activeLab = $state<NetworkLabKind | "hammer" | "plt11">("relay");
+
+  $effect(() => {
+    if (activeLab === "hammer") waterHammerLab.load();
+    else if (activeLab === "plt11") plt11Lab.load();
+  });
   let relay = $state<RelayConfig>({ ...DEFAULT_RELAY });
   let siamese = $state<SiameseConfig>({ ...DEFAULT_SIAMESE });
   let standpipe = $state<StandpipeConfig>({ ...DEFAULT_STANDPIPE });
@@ -340,9 +347,27 @@
     </div>
 
   {:else if activeLab === "hammer"}
-    <WaterHammerLab />
+    {#if waterHammerLab.Component}
+      <waterHammerLab.Component />
+    {:else if waterHammerLab.error}
+      <div class="alert danger" role="status">
+        {waterHammerLab.error}
+        <button type="button" class="reset-btn" onclick={() => waterHammerLab.retry()}>Reintentar</button>
+      </div>
+    {:else}
+      <p class="loading-note" role="status">Cargando laboratorio de golpe de ariete…</p>
+    {/if}
   {:else if activeLab === "plt11"}
-    <Plt11Lab />
+    {#if plt11Lab.Component}
+      <plt11Lab.Component />
+    {:else if plt11Lab.error}
+      <div class="alert danger" role="status">
+        {plt11Lab.error}
+        <button type="button" class="reset-btn" onclick={() => plt11Lab.retry()}>Reintentar</button>
+      </div>
+    {:else}
+      <p class="loading-note" role="status">Cargando módulo PLT-11…</p>
+    {/if}
   {:else}
     <!-- STANDPIPE KPI STRIP -->
     <div class="kpi-strip">
@@ -649,4 +674,5 @@
     white-space: nowrap;
   }
   .btn-row button.on { border-color: var(--accent); background: rgba(59, 130, 246, 0.24); color: #fff; }
+  .loading-note { margin: 0; padding: 18px 14px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--panel-line); color: var(--panel-muted); font-size: 13px; }
 </style>

@@ -7,7 +7,9 @@
   import type { Intent } from "../../model/commands/intents.ts";
   import { compareNfaFireFlow } from "../../extinguishment/fire-flow.ts";
   import { simulateCompartmentFire } from "../../extinguishment/compartment.ts";
-  import Spatial3DView from "./Spatial3DView.svelte";
+  import { lazyComponent } from "$lib/lazy.svelte.ts";
+
+  const spatial3DView = lazyComponent(() => import("./Spatial3DView.svelte"));
   import {
     SPATIAL_PRESETS,
     barrierSegments,
@@ -43,6 +45,10 @@
   let walls = $state<SpatialWall[]>(structuredClone(SPATIAL_PRESETS["casa-1piso"].walls));
   let waypoints = $state<Point3D[]>(structuredClone(SPATIAL_PRESETS["casa-1piso"].defaultWaypoints));
   let selectedIdx = $state<number | null>(null);
+
+  $effect(() => {
+    if (mode === "3d") spatial3DView.load();
+  });
   let aimDeg = $state<number>(SPATIAL_PRESETS["casa-1piso"].defaultAimDeg);
   let involvedPct = $state<number>(SPATIAL_PRESETS["casa-1piso"].defaultInvolvedPct);
 
@@ -417,23 +423,32 @@
 
   <!-- Main Stage: 3D Architectural Cutaway OR 2D Editable Floorplan -->
   {#if mode === "3d"}
-    <Spatial3DView
-      {preset}
-      {walls}
-      {fireRoom}
-      {route}
-      {nozzlePt}
-      streamEnd={streamRay.end}
-      streamDistanceM={streamRay.distanceM}
-      {deliveredFlowGpm}
-      {mainDiameterIn}
-      nozzleAimDeg={line.nozzle.aimDeg}
-      nozzlePattern={line.nozzle.pattern}
-      nozzleDesign={line.nozzle.design}
-      smokeInterfaceM={fireAt180.interfaceHeightM}
-      smokeTempC={fireAt180.upperTempC}
-      actualHrrKw={fireAt180.actualHrrKw}
-    />
+    {#if spatial3DView.Component}
+      <spatial3DView.Component
+        {preset}
+        {walls}
+        {fireRoom}
+        {route}
+        {nozzlePt}
+        streamEnd={streamRay.end}
+        streamDistanceM={streamRay.distanceM}
+        {deliveredFlowGpm}
+        {mainDiameterIn}
+        nozzleAimDeg={line.nozzle.aimDeg}
+        nozzlePattern={line.nozzle.pattern}
+        nozzleDesign={line.nozzle.design}
+        smokeInterfaceM={fireAt180.interfaceHeightM}
+        smokeTempC={fireAt180.upperTempC}
+        actualHrrKw={fireAt180.actualHrrKw}
+      />
+    {:else if spatial3DView.error}
+      <div class="lazy-err" role="status">
+        <span>{spatial3DView.error}</span>
+        <button type="button" onclick={() => spatial3DView.retry()}>Reintentar</button>
+      </div>
+    {:else}
+      <p class="lazy-note" role="status">Cargando vista Corte 3D…</p>
+    {/if}
   {:else}
   <!-- Main 2D Architectural Floorplan SVG -->
   <div class="plan-wrap">
@@ -1070,4 +1085,18 @@
   .note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
   .note b { color: var(--ink); font-family: var(--font-mono); }
   .hidden-file { display: none; }
+  .lazy-note, .lazy-err {
+    margin: 0;
+    padding: 18px 14px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .lazy-err button { min-height: 44px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
 </style>
