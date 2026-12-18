@@ -5,13 +5,18 @@
   import type { Intent } from "../../model/commands/intents.ts";
   import { pumpLimitMessage, hydrantLimitMessage } from "$lib/readings.ts";
   import NumberField from "./NumberField.svelte";
-  let { scenario, operation, onIntent }: { scenario: Scenario; operation?: PumpOperation; onIntent: (intent: Intent) => void } = $props();
+  let { scenario, operation, ghostPoint = null, onIntent }: {
+    scenario: Scenario;
+    operation?: PumpOperation;
+    ghostPoint?: { flowGpm: number; pressurePsi: number } | null;
+    onIntent: (intent: Intent) => void;
+  } = $props();
   const pump = $derived(scenario.source.pump);
   const choose = (installed: boolean) => onIntent({ kind: "set-pump-installed", installed });
   const setMode = (mode: "pressure" | "rpm") => onIntent({ kind: "set-pump-mode", mode });
   const setSpeed = (speedRpm: number) => onIntent({ kind: "set-pump-speed", speedRpm });
-  const maxQ = $derived(Math.max(1, ...(operation?.curve.map(p => p.flowGpm) ?? [])));
-  const maxP = $derived(Math.max(1, operation?.pressurePsi ?? 0, ...(operation?.curve.map(p => p.pressurePsi) ?? [])));
+  const maxQ = $derived(Math.max(1, ghostPoint?.flowGpm ?? 0, ...(operation?.curve.map(p => p.flowGpm) ?? [])));
+  const maxP = $derived(Math.max(1, operation?.pressurePsi ?? 0, ghostPoint?.pressurePsi ?? 0, ...(operation?.curve.map(p => p.pressurePsi) ?? [])));
   const x = (q: number) => 44 + 260 * q / maxQ;
   const y = (p: number) => 174 - 140 * p / maxP;
   const points = (ps: PumpPoint[]) => ps.map(p => `${x(p.flowGpm)},${y(p.pressurePsi)}`).join(" ");
@@ -69,11 +74,18 @@
           {#if pump.mode === "pressure" && scenario.source.pressurePsi <= maxP}
             <line class="request" x1="44" x2="304" y1={y(scenario.source.pressurePsi)} y2={y(scenario.source.pressurePsi)} />
           {/if}
+          {#if ghostPoint && operation.pressurePsi !== null && operation.flowGpm !== null}
+            <line class="ghost-link" x1={x(ghostPoint.flowGpm)} y1={y(ghostPoint.pressurePsi)} x2={x(operation.flowGpm)} y2={y(operation.pressurePsi)} />
+          {/if}
+          {#if ghostPoint}
+            <circle class="ghost-point" cx={x(ghostPoint.flowGpm)} cy={y(ghostPoint.pressurePsi)} r="5" />
+            <text class="ghost-tag" x={x(ghostPoint.flowGpm) + 7} y={y(ghostPoint.pressurePsi) - 6}>A</text>
+          {/if}
           {#if operation.pressurePsi !== null && operation.flowGpm !== null}
             <circle class="point" cx={x(operation.flowGpm)} cy={y(operation.pressurePsi)} r="5" />
           {/if}
         </svg>
-        <div class="legend"><span class="supply-key">— {scenario.source.hydrant ? "Bomba + hidrante" : scenario.source.pool ? "Bomba + piscina" : "Bomba"}</span><span class="system-key">– – Tendida</span><span>● Operación</span></div>
+        <div class="legend"><span class="supply-key">— {scenario.source.hydrant ? "Bomba + hidrante" : scenario.source.pool ? "Bomba + piscina" : "Bomba"}</span><span class="system-key">– – Tendida</span><span>● Operación</span>{#if ghostPoint}<span class="ghost-key">○ Ref. A</span>{/if}</div>
       {/if}
     {/if}
     <details>
@@ -97,6 +109,9 @@
   .axis { fill: none; stroke: var(--muted); }.supply, .system { fill: none; stroke-width: 2.5; }
   .supply { stroke: var(--accent); }.system { stroke: var(--warn); stroke-dasharray: 6 4; }
   .request { stroke: var(--muted); stroke-dasharray: 2 4; }.point { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
-  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; }.supply-key { color: var(--accent); }.system-key { color: var(--warn); }
+  .ghost-link { stroke: var(--elevation); stroke-width: 1.8; stroke-dasharray: 4 3; opacity: 0.85; }
+  .ghost-point { fill: var(--surface); stroke: var(--elevation); stroke-width: 2.4; }
+  .ghost-tag { fill: var(--elevation); font-family: var(--font-mono); font-size: 11px; font-weight: 800; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; }.supply-key { color: var(--accent); }.system-key { color: var(--warn); }.ghost-key { color: var(--elevation); font-weight: 650; }
   summary { min-height: 44px; cursor: pointer; color: var(--accent); } details p + p { margin-top: 8px; } a { color: var(--accent); }
 </style>

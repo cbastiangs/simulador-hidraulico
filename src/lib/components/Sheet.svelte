@@ -98,7 +98,10 @@
       onSheet(sheet === "closed" ? "peek" : "closed");
     }}
   >
-    <span class="bar"></span>
+    <span class="grip-top">
+      <span class="bar"></span>
+      {#if sheet === "closed"}<span class="cue">Partes y detalles ▴</span>{/if}
+    </span>
     {@render summary()}
   </div>
   <!-- Expand / shrink, always at hand: a button beside the grip, not after the results (UX-03). -->
@@ -118,11 +121,13 @@
 </section>
 
 <style>
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); border-radius: 16px 16px 0 0; box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.18); transition: height 0.22s ease; padding-bottom: env(safe-area-inset-bottom); }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; background: var(--bg); border-top: 1px solid var(--line-strong); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 24px rgba(10, 16, 24, 0.22); transition: height 0.22s ease; padding-bottom: env(safe-area-inset-bottom); }
   .sheet.dragging { transition: none; }
   @media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
   .grip { flex: none; padding: 6px 10px 8px; touch-action: none; cursor: grab; display: grid; gap: 6px; }
-  .bar { justify-self: center; width: 40px; height: 5px; border-radius: 3px; background: var(--muted); opacity: 0.5; }
+  .grip-top { display: flex; align-items: center; justify-content: center; gap: 8px; position: relative; min-height: 16px; }
+  .bar { width: 38px; height: 4px; border-radius: 999px; background: var(--line-strong); }
+  .cue { position: absolute; right: 2px; font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.02em; }
   .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 8px 12px; display: grid; gap: 8px; align-content: start; }
   .grip.room { padding-right: 50px; }
   .expand { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 16px; cursor: pointer; }

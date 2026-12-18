@@ -123,11 +123,13 @@ a bisection bracket. A single line is a tree with one leaf. `series.ts`
 one solver must read every single line exactly as they do, including the
 step's `unsatisfied` band and a missing adapter's static readings
 (`tests/equivalence.test.mjs`).
-When general networks (loops, reconverging feeds) are needed, the plan is an
-EPANET-style Global Gradient Algorithm (GGA) over the same equations. That
-is our implementation **guided by** EPANET's equations, not an EPANET
-implementation or certification. The tree solver is implemented; GGA remains
-planned.
+When general networks (loops, reconverging feeds, siamese, multi-pump relays)
+are needed, the solver is our own pure-TypeScript Global Gradient Algorithm
+(GGA, Todini & Pilati 1988, `src/hydraulics/gga.ts`) over the exact same
+node-continuity and link-energy equations (zero external dependencies; not an
+EPANET binary or certification). Both `tree.ts` (for legacy tree scenarios) and
+`gga.ts` (for arbitrary node/link graphs, verified equivalent on every tree
+preset via `graph-compile.ts`) solve the same physical laws.
 
 **Gated diverging trees (2026-10-16).** A fixed-pressure source supplies a
 common hose and a wye with two or more independently gated branches. A
@@ -439,13 +441,46 @@ enter the solution: on constant-gallonage combination nozzles the flow is
 taken as independent of pattern. Basis: `verify` against manufacturer data
 before the app states it as fact (§9).
 
-**Automatic:** `nozzle.automatic` ⏳ M2. Candidate law: holds NP ≈ NP_set
-while Q_min ≤ Q ≤ Q_max (the baffle opens or closes); outside that range it
-behaves as a fixed orifice rated at the limit it reached. Still monotone in
-Q, so bisection holds. Basis: `verify` the behaviour at the limits against a
-manufacturer curve (TFT, Akron, Elkhart [E5]). Teaching point: an
-under-pumped automatic nozzle shows a good pressure while flowing less than
-expected.
+**Automatic:** `nozzle.automatic` ✅ (Act I.3, 2026-12-17). Idealised
+constant-pressure baffle law (`convention` / teaching model until a specific
+manufacturer curve is digitized):
+
+- Below `Q_min` (baffle on its minimum stop): fixed orifice at `(Q_min, NP_set)`,
+  **NP = NP_set · (Q / Q_min)²**.
+- Inside `[Q_min, Q_max]` (baffle modulating): **NP = NP_set** (constant).
+- Above `Q_max` (baffle on its maximum stop): fixed orifice at `(Q_max, NP_set)`,
+  **NP = NP_set · (Q / Q_max)²**.
+
+Continuous and non-decreasing in Q, so each leaf still solves in closed form
+and nested junction bisection/Newton holds. Generic built-in specs: `fog-auto-100`
+(60–150 gpm @ 100 psi, 1½″), `fog-auto-75` (60–150 gpm @ 75 psi, 1½″), and
+`fog-auto-250` (70–250 gpm @ 100 psi, 2½″), labelled generic. Teaching point: an
+under-pumped automatic nozzle holds a firm `NP_set` (e.g. 100 psi) while flow
+drops deep into the bottom of its band—a stiff hose and crisp stream with far
+less water than expected.
+
+### 3.5b Partial gate / discharge valve: `valve.partial` ✅ (Act I.3, 2026-12-17)
+
+When a pump discharge valve or branch gate is partially closed (`opening = x`
+in `(0, 1)`), it throttles flow via a quadratic local head loss at the segment
+inlet:
+
+**ΔP_valve = R_valve(x, d) · Q²**, with
+**R_valve(x, d) = (1 − x²) / (30 · d² · x²)²** (psi / gpm²),
+
+where `d` is the outlet bore in inches (or 1½″ on a wye branch port) and `x` is
+the fractional opening (`0` = shut/isolated; `1` = fully open, `R_valve = 0`).
+
+- **Basis:** `convention` / illustrative teaching model (no manufacturer valve
+  Cv table adopted yet; explicitly labelled illustrative on screen and in
+  breakdowns). Chosen because it is strictly quadratic in Q, vanishes smoothly
+  as `x → 1⁻` (exact parity with open valves), approaches ∞ as `x → 0⁺`, and
+  produces realistic fireground gating drops (e.g. ~8 psi at 50 % / 150 gpm and
+  ~68 psi at 25 % / 100 gpm on a 2½″ outlet).
+- **Downstream pressure:** The valve drop occurs at the discharge/branch inlet,
+  so the discharge line gauge reads `P_pump − ΔP_valve` while the pump manifold
+  remains at `P_pump`. Reported separately as `valve.partial`, never folded into
+  hose friction.
 
 **A rating is a point, not a state** (owner's question, 2026-10-15). A
 selectable nozzle's ring picks one of several fixed openings. Each is rated
@@ -1243,11 +1278,12 @@ geometry or crashes (see AGENTS.md).
 | Flow independent of pattern on combination nozzles | `nozzle.selectable` (pattern) | M2 | TFT / Akron / Elkhart [E5] |
 | Where each manufacturer measures the rated pressure (inlet while flowing?) | `nozzle.fixed-orifice` | M2 | TFT / Akron / Elkhart test notes [E5]; NFPA 1964 |
 | Selectable nozzle off its rating: does each ring position follow Q ∝ √NP? | `nozzle.selectable` | M2 | Flow-versus-pressure curves from the manufacturer, or a flow test |
-| Automatic nozzle behaviour at its limits | `nozzle.automatic` | M2 | TFT / Akron / Elkhart [E5] curves |
+| Automatic nozzle behaviour at its limits | `nozzle.automatic` | built 2026-12-17 (idealised generic model) | Idealised piecewise constant-pressure law built; verify against specific TFT / Akron / Elkhart [E5] curves before adding manufacturer automatic models |
 | Standpipe outlet design pressure | `supply.fixed-pressure` presets | M2 | NFPA 14, by edition |
 | Envelope above rated flow | `pump.envelope` | M3 | A real pump curve (Hale [E9]; M11-1/M11-5 plates) |
-| Hazen–Williams form and C for steel | `pipe.hazen-williams` | M4 | NFPA 13/14 |
-| PRV set points | `valve.prv` | M4 | NFPA 14; manufacturer data |
+| Hazen–Williams form and C for steel | `pipe.hazen-williams` | built 2026-12-18 (`gga.ts`) | NFPA 13/14 standard: `FL = 4.52 · Q^1.852 / (C^1.852 · d^4.87) · L_ft`, wet Schedule-40 steel `C = 120`, dry `C = 100` |
+| PRV set points | `valve.prv` | built 2026-12-18 (`gga.ts`) | Idealised constant downstream pressure regulator (`H_to = P_set + k·z_to` when `P_from > P_set`, open pass-through below `P_set`, check-closed on reverse head); NFPA 14 Class I typical 100–175 psi |
+| 1D water-hammer transient (`transient.moc`) | `transient.moc` | built 2026-12-18 (`transient.ts`) | Method of Characteristics (Wylie & Streeter 1993) with Courant-exact grid ($\Delta t = \Delta x / a$), Joukowsky limit $\Delta P = \rho a \Delta v$, critical closure time $T_c = 2L/a$, and linear valve closure $\tau(t)$. Wave speed $a$ in fire hose (`200–450 m/s`, default `300 m/s`) is explicitly labelled as an illustrative teaching parameter alongside rigid steel pipe (`1100 m/s`). Separate teaching lab, never mixed into steady-state solves |
 | Appliance K or curves | `appliance.k` | M4 | Elkhart B-100 wye ΔP–Q chart, both ports / one port (2.5″ × 1.5″) [E5]; read as **total static pressure drop** (ΔP_S = H_F + ΔP_V), not friction loss alone |
 | Wildland 1½″ appliance measurements at 50 gpm | `appliance.k` / `appliance.fixed` | M4 | USDA FS SDTDC wildland-hose-lay test: 1½″ wye valve 0.46 / tee 0.05 / tee+valve 0.77 psi at 50 gpm ([E11]; specific to that lay, not universal structural flow or generic valve loss) |
 | Siamese loss is flow- and waterway-dependent | `appliance.k` | M4 | Humat Rural Hitch field test ([E12], 2021-12-10): straight box waterway (Qgpm, psi) = (504,4)/(873,6)/(1158,13); clapper (582,14)/(840,39)/(1158,45). The report's +40 psi above 750 gpm is an operational allowance, not a measured difference |

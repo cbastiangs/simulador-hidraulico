@@ -45,6 +45,23 @@
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
   import GuideCard from "$lib/components/GuideCard.svelte";
+  import TelemetryStrip from "$lib/components/TelemetryStrip.svelte";
+  import CompareBar from "$lib/components/CompareBar.svelte";
+  import OperatorDeck from "$lib/components/OperatorDeck.svelte";
+  import DrillsDialog from "$lib/components/DrillsDialog.svelte";
+  import LiveRunBar from "$lib/components/LiveRunBar.svelte";
+  import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
+  import NetworksLab from "$lib/components/NetworksLab.svelte";
+  import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
+  import type { DrillDefinition } from "../model/drills.ts";
+  import { runsOf } from "$lib/geometry/world.ts";
+  import {
+    captureSnapshot,
+    compareSnapshots,
+    operatingCliffs,
+    type CliffTarget,
+    type PinnedSnapshot,
+  } from "../model/selectors/xray.ts";
   import { parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
@@ -78,13 +95,23 @@
   const canRedo = $derived(workspace.canRedo);
   // Counts loads, so reloading the same preset also refits the canvas.
   let loads = $state(0);
-  const scenario = $derived(activeDocument.scenario);
+  const scrubbed = $derived(workspace.scrubbedFrame);
+  const scenario = $derived(scrubbed ? scrubbed.scenario : activeDocument.scenario);
   const scenarioTitle = $derived(scenario.name.trim() || "Escenario sin nombre");
-  /** The document's tank with this sitting's drained level (D2): what the screen shows. */
+  /** The document's tank with this sitting's drained level (D2), or the scrubbed black-box frame. */
   const liveTank = $derived(scenario.source.tank
-    ? { ...scenario.source.tank, remainingGal: workspace.run.remainingGal ?? scenario.source.tank.remainingGal }
+    ? {
+        ...scenario.source.tank,
+        remainingGal: scrubbed
+          ? (scrubbed.remainingGal ?? scenario.source.tank.remainingGal)
+          : (workspace.run.remainingGal ?? scenario.source.tank.remainingGal),
+      }
     : undefined);
   const tankEmpty = $derived(liveTank?.remainingGal === 0);
+  const activeDrill = $derived(workspace.activeDrill);
+  const timeline = $derived(workspace.timeline);
+  let drillsOpen = $state(false);
+  let liveBarHeight = $state(0);
   // The NFA practice (area → reference flow dialog and its summary strip) is
   // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
   // hidden"). Documents with an exercise still parse and open; practices
@@ -101,6 +128,8 @@
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
+  /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, or general GGA networks lab. */
+  let workspaceView = $state<"lay" | "pump-panel" | "networks">("lay");
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
 
@@ -151,6 +180,10 @@
   const shortPortrait = $derived(phone && !landscape && viewportHeight < 650);
   const canvasBottom = $derived(landscape ? Infinity : windowHeight - keyboardBottom - (sheet === "peek" ? sheetHeights(viewportHeight).peek : closedSheetHeight));
   let pumpHeaderHeight = $state(0);
+  let telemetryHeight = $state(0);
+  let compareBarHeight = $state(0);
+  let showXRay = $state(false);
+  let pinnedA = $state<PinnedSnapshot | null>(null);
   let desktopPanel: HTMLDivElement | undefined = $state();
   let landscapePanel: HTMLDivElement | undefined = $state();
 
@@ -248,6 +281,19 @@
     } else keepSelection();
   }
 
+  function stepPart(delta: 1 | -1) {
+    const parts: Selection[] = [{ kind: "pump" }];
+    const sections = lineScenario.sections;
+    sections.forEach((s, i) => {
+      if (s.id) parts.push({ kind: "section", id: s.id });
+      if (i < sections.length - 1 && s.id) parts.push({ kind: "joint", id: s.id });
+    });
+    if (sections.length && lineScenario.nozzle.id) parts.push({ kind: "nozzle", id: lineScenario.nozzle.id });
+    const current = selection ? parts.findIndex((p) => JSON.stringify(p) === JSON.stringify(selection)) : -1;
+    const next = current < 0 ? (delta > 0 ? 0 : parts.length - 1) : (current + delta + parts.length) % parts.length;
+    select(parts[next]);
+  }
+
   function onKey(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
@@ -260,6 +306,10 @@
       }
     }
     if (event.key === "Escape" && !document.querySelector("[role=menu]")) return deselect();
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key === "[") { event.preventDefault(); stepPart(-1); return; }
+      if (event.key === "]") { event.preventDefault(); stepPart(1); return; }
+    }
     if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     if (key === "z" && !event.shiftKey) undo();
@@ -572,15 +622,78 @@
   const totalFlow = $derived(pumpResult.pump?.status === "empty" ? 0 :
     (pumpResult.pump?.pressurePsi === null || (network ? !network.balanced : pumpResult.issues.length > 0)) ? null : pumpResult.flowGpm);
   const endurance = $derived(liveTank ? tankMinutes(liveTank, totalFlow) : null);
-  /** An external supply stops the run; an internal tank drains at the solved flow. */
-  function clockFlow(): number | null {
-    return scenario.source.hydrant || scenario.source.pool || !scenario.source.tank ? null : totalFlow;
+  const liveDistancesM = $derived.by(() => {
+    const runs = runsOf(lineScenario.sections);
+    const out = [0];
+    let acc = 0;
+    for (const r of runs) { acc += r; out.push(acc); }
+    return out;
+  });
+  const liveSnapshot = $derived(
+    captureSnapshot(network ? lineName : scenario.name, lineScenario, result, pumpResult, totalFlow, liveDistancesM),
+  );
+  const compareDelta = $derived(pinnedA ? compareSnapshots(pinnedA, liveSnapshot) : null);
+  const cliffs = $derived(operatingCliffs(lineScenario, result, pumpResult, liveTank));
+  const togglePinA = () => { pinnedA = pinnedA ? null : liveSnapshot; };
+  const updatePinA = () => { pinnedA = liveSnapshot; };
+  const clearPinA = () => { pinnedA = null; };
+  function selectCliff(target: CliffTarget) {
+    if (workspaceView === "pump-panel" && target !== "pump" && target !== "tank") workspaceView = "lay";
+    if (target === "pump") { select({ kind: "pump" }); return; }
+    if (target === "tank") { pumpTab = "tank"; select({ kind: "pump" }); return; }
+    if (target === "nozzle") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
+    const section = lineScenario.sections[target.index - 1];
+    if (section?.id) select({ kind: "joint", id: section.id });
   }
+  function openLineFromDeck(path: string[]) {
+    workspaceView = "lay";
+    if (path.length) selectLine(path);
+    deselect();
+  }
+  const drillEvaluation = $derived(activeDrill ? activeDrill.evaluate(scenario, solution, liveTank) : null);
+  const quickEvents = $derived(timeline.active ? quickEventsFor(activeDocument.scenario) : []);
+
+  function startDrill(drill: DrillDefinition) {
+    workspace.startDrill(drill.id, performance.now());
+    workspaceView = drill.defaultView;
+    selectedPath = [];
+    loads += 1;
+    deselect();
+    say(`Simulacro: ${drill.title}`);
+  }
+  function restartDrill() {
+    const d = workspace.restartDrill(performance.now());
+    if (!d) return;
+    selectedPath = [];
+    loads += 1;
+    deselect();
+  }
+  function exitDrill() {
+    if (!workspace.exitDrill()) return;
+    selectedPath = [];
+    loads += 1;
+    deselect();
+  }
+  function startLiveCurrent() {
+    if (!workspace.timeline.active) {
+      workspace.startLive([], true, performance.now());
+    } else if (!workspace.timeline.running) {
+      workspace.toggleLive(performance.now());
+    }
+  }
+  function triggerQuickEvent(ev: QuickEvent) {
+    if (workspace.triggerQuickEvent(ev, performance.now())) {
+      say(`Evento: ${ev.label}`);
+    }
+  }
+
   function advanceClock() {
-    if (!clockRunning) return;
-    workspace.tick(clockFlow(), performance.now());
+    const fired = workspace.tickLive(performance.now());
+    for (const ev of fired) {
+      say(`Radio · ${ev.title}`);
+    }
   }
-  function pauseClock() { workspace.pause(clockFlow(), performance.now()); }
+  function pauseClock() { workspace.pauseLive(performance.now()); }
   function toggleClock() {
     if (clockRunning) pauseClock();
     else workspace.resume(totalFlow, performance.now());
@@ -620,7 +733,16 @@
 {/snippet}
 
 {#snippet side()}
-  {#if selection === null}{@render line()}{/if}
+  {#if selection === null}
+    {@render line()}
+    {#if !network && lineScenario.sections.length}
+      <TargetFlowPlanner
+        line={lineScenario}
+        pump={scenario.source.pump}
+        onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })}
+      />
+    {/if}
+  {/if}
   {#if selection?.kind === "pump"}
     {#if scenario.apparatusName}<p class="truck-name">Camión aplicado: <strong>{scenario.apparatusName}</strong></p>{/if}
     <nav class="pump-tabs" aria-label="Panel de bomba">
@@ -637,7 +759,7 @@
       <SupplyPanel {scenario} operation={pumpResult.pump} onIntent={runIntent} />
       {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} tank={liveTank} flowGpm={totalFlow} running={clockRunning} onIntent={runIntent} onToggle={toggleClock} />{/if}
     {:else}
-      <PumpCurvePanel {scenario} operation={pumpResult.pump} onIntent={runIntent} />
+      <PumpCurvePanel {scenario} operation={pumpResult.pump} ghostPoint={pinnedA?.pumpPoint ?? null} onIntent={runIntent} />
     {/if}
   {/if}
   {#if lineScenario.sections.length && (selection?.kind !== "pump" || pumpTab === "discharges")}
@@ -724,7 +846,7 @@
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:has-practice={nfa || dischargePractice || showGuide} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
+<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
   <header class="top">
     <div class="scenario-heading">
       {#if shortPortrait}
@@ -741,6 +863,21 @@
           onclick={() => openPicker(activeDocument.exercise ? "practices" : "examples")}>Cambiar escenario</button>
       {/if}
     </div>
+    <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
+      <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
+      <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
+      <button type="button" role="tab" aria-selected={workspaceView === "networks"} class:on={workspaceView === "networks"} onclick={() => (workspaceView = "networks")}>Redes</button>
+    </div>
+    <button
+      type="button"
+      class="drills-btn"
+      class:active={!!activeDrill || timeline.active}
+      aria-haspopup="dialog"
+      onclick={() => (drillsOpen = true)}
+    >
+      {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
+      Simulacros
+    </button>
     {#if !shortPortrait}{@render historyControls()}{/if}
     <details class="scenario" bind:this={scenarioMenu}>
       <summary aria-label="Opciones del escenario" title="Opciones del escenario" onclick={() => { if (helpMenu) helpMenu.open = false; }}>
@@ -777,6 +914,46 @@
     <button type="button" class="gear" aria-label="Ajustes" title="Ajustes: método, altura de piso, accesorios, vista" onclick={() => (settingsOpen = true)}>⚙</button>
   </header>
 
+  {#if workspaceView === "networks"}
+    <main class="deck-stage">
+      <NetworksLab methodId={scenario.methodId} />
+    </main>
+  {:else if workspaceView === "pump-panel"}
+    <main class="deck-stage">
+      {#if activeDrill || timeline.active}
+        <LiveRunBar
+          drill={activeDrill}
+          evaluation={drillEvaluation}
+          {timeline}
+          {quickEvents}
+          onToggleLive={() => workspace.toggleLive(performance.now())}
+          onStopLive={() => workspace.stopLive()}
+          onScrub={(idx) => workspace.scrubTo(idx)}
+          onQuickEvent={triggerQuickEvent}
+          onRestartDrill={restartDrill}
+          onExitDrill={exitDrill}
+        />
+      {/if}
+      {#if pinnedA || cliffs.length > 0}
+        <div class="compare-wrap">
+          <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
+        </div>
+      {/if}
+      <OperatorDeck
+        {scenario}
+        {result}
+        {pumpResult}
+        {network}
+        tank={liveTank}
+        {totalFlow}
+        {clockRunning}
+        ghostPoint={pinnedA?.pumpPoint ?? null}
+        onIntent={runIntent}
+        onToggleClock={toggleClock}
+        onViewLine={openLineFromDeck}
+      />
+    </main>
+  {:else}
   <div class="operating-header">
     {#if !wide && !landscape}
       <div class="pump" data-tour="pump">{@render pumpPanel(phone ? "strip" : "bar")}</div>
@@ -797,6 +974,44 @@
     {/if}
   </div>
   <div class="canvas" data-tour="canvas">
+    {#if activeDrill || timeline.active}
+      <div class="live-wrap" bind:clientHeight={liveBarHeight}>
+        <LiveRunBar
+          drill={activeDrill}
+          evaluation={drillEvaluation}
+          {timeline}
+          {quickEvents}
+          onToggleLive={() => workspace.toggleLive(performance.now())}
+          onStopLive={() => workspace.stopLive()}
+          onScrub={(idx) => workspace.scrubTo(idx)}
+          onQuickEvent={triggerQuickEvent}
+          onRestartDrill={restartDrill}
+          onExitDrill={exitDrill}
+        />
+      </div>
+    {/if}
+    {#if !phone}
+      <div class="telemetry-wrap" bind:clientHeight={telemetryHeight}>
+        <TelemetryStrip
+          {lineScenario}
+          {result}
+          {pumpResult}
+          branched={!!network}
+          line={budgetLine}
+          {totalFlow}
+          tank={liveTank}
+          enduranceMin={endurance}
+          {selection}
+          onSelect={select}
+          onOpenTank={() => { pumpTab = "tank"; select({ kind: "pump" }); }}
+        />
+      </div>
+    {/if}
+    {#if pinnedA || cliffs.length > 0}
+      <div class="compare-wrap" bind:clientHeight={compareBarHeight}>
+        <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
+      </div>
+    {/if}
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
     {:else}
@@ -813,9 +1028,19 @@
       {wide}
       visibleBottom={canvasBottom}
       bottomInsetPx={pressureDockHeight}
-      topInsetPx={nfa || dischargePractice || showGuide ? practiceHeaderHeight + 12 : 0}
+      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0)}
       floorM={scenario.floorHeightM}
       onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
+      onFocusMissing={(joint) => {
+        if (joint === 0) {
+          pumpTab = "discharges";
+          select({ kind: "pump" });
+          if (phone && !landscape) sheet = "full";
+        } else {
+          const section = lineScenario.sections[joint - 1];
+          if (section?.id) select({ kind: "joint", id: section.id });
+        }
+      }}
       initialOverview={presetId === DEFAULT_PRESET || others.length > 0}
       resetKey={`${presetId}#${loads}`}
       onSelect={select}
@@ -834,6 +1059,10 @@
       }}
       {showGauges}
       {trueScale}
+      {showXRay}
+      {pinnedA}
+      onToggleXRay={() => (showXRay = !showXRay)}
+      onPinA={togglePinA}
     />
     {/if}
   </div>
@@ -857,10 +1086,11 @@
       {@render results()}
     </div>
   {/if}
+  {/if}
 </div>
 
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Importar archivo de escenario" />
-<ScenarioPicker bind:this={picker} {examples} {practices} current={edited ? null : presetId} onPick={choosePreset} />
+<ScenarioPicker bind:this={picker} {examples} {practices} current={edited ? null : presetId} onPick={choosePreset} onOpenSaved={s => loadShared(s, true)} onManageSaved={() => libraryOpen = true} />
 <SavedLays open={libraryOpen} scenario={activeDocument} onOpen={s => loadShared(s, true)} onClose={() => libraryOpen = false} />
 <ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
@@ -878,6 +1108,14 @@
 {/if}
 
 <Novedades open={novedadesOpen} {unread} onClose={closeNovedades} />
+<DrillsDialog
+  open={drillsOpen}
+  activeDrillId={activeDrill?.id ?? null}
+  liveActive={timeline.active}
+  onStartDrill={startDrill}
+  onStartLiveCurrent={startLiveCurrent}
+  onClose={() => (drillsOpen = false)}
+/>
 
 <Settings
   open={settingsOpen}
@@ -891,7 +1129,7 @@
   onView={setViewPreference}
 />
 
-{#if phone && !landscape}
+{#if workspaceView === "lay" && phone && !landscape}
   <Sheet viewportHeight={viewportHeight} bottomInset={keyboardBottom} onClosedHeight={(height) => (closedSheetHeight = height)} selectionKey={JSON.stringify([selectedPath, selection])} {summary} {sheet} onSheet={(s) => (sheet = s)}>
     {#if sheet === "full" && selection?.kind === "pump" && !(activeDocument.exercise && pumpTab === "discharges")}
       {@render pumpPanel("full")}
@@ -909,24 +1147,28 @@
     {#if shortPortrait && selection === null}{#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}{@render side()}{/if}
     {@render results()}
   </Sheet>
-{:else if !landscape && !budgetVisible && lineScenario.sections.length}
+{:else if workspaceView === "lay" && !landscape && !budgetVisible && lineScenario.sections.length}
   <div class="dock" bind:clientHeight={pressureDockHeight} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} compact /></div>
 {/if}
 
 <style>
-  .empty-summary { display: grid; gap: 6px; padding: 12px; border-radius: 8px; background: var(--surface); font-size: 13px; }.empty-summary span { color: var(--muted); }
-  .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .empty-summary { display: grid; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); font-size: 13px; }.empty-summary span { color: var(--muted); }
+  .telemetry-wrap, .compare-wrap, .live-wrap { margin-bottom: 8px; }
+  .app.phone .compare-wrap, .app.phone .live-wrap { margin-bottom: 4px; }
+  .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
+  .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--band); border: 1px solid var(--line); border-radius: var(--radius); }
   .truck-name { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .pump-tabs button { flex: 1; min-height: 44px; padding: 8px 4px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-  .pump-tabs button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .pump-tabs button { flex: 1 1 auto; min-height: 40px; padding: 6px 8px; font: inherit; font-size: 12px; font-weight: 650; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+  .pump-tabs button:hover { color: var(--ink); }
+  .pump-tabs button[aria-pressed=true] { background: var(--surface); border-color: var(--line-strong); color: var(--accent); box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08); }
   .file-input { display: none; }.save-status { padding: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); max-width: 310px; }
-  .supply-readings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; min-height:44px; padding:6px 2px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font:inherit; cursor:pointer; }
+  .supply-readings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; min-height:44px; padding:6px 2px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow-card); color:var(--ink); font:inherit; cursor:pointer; }
   .supply-readings span { display:grid; gap:2px; text-align:center; color:var(--muted); font-size:11px; }
   .supply-readings span + span { border-left:1px solid var(--line); }
-  .supply-readings b { color:var(--ink); font-size:14px; }
-  .supply-readings small { font-weight:400; }
+  .supply-readings b { font-family:var(--font-mono); color:var(--ink); font-size:14px; }
+  .supply-readings small { font-family:var(--font-ui); font-weight:400; }
   .supply-readings em { grid-column:1/-1; padding:5px; font-size:12px; font-style:normal; }
-  .tank-strip { display: flex; gap: 4px; background: var(--surface); border-radius: 8px; }
+  .tank-strip { display: flex; gap: 4px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
   .tank-strip button { min-height: 44px; padding: 6px 10px; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }.tank-strip button:first-child { flex: 1; text-align: left; }
   /* Layout by width: docs/UX.md §4. */
   .app {
@@ -951,25 +1193,72 @@
   .app.wide .head { position: sticky; top: 0; z-index: 5; }
   /* Reserve the measured dock, including wrapped pressure labels. */
   .app.wide .side { scroll-padding-top: var(--pump-height); position: sticky; top: var(--gap); align-self: start; max-height: calc(100dvh - 2 * var(--gap) - 44px - var(--dock-space)); overflow: auto; }
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px var(--gap) calc(8px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.15); }
+  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px var(--gap) calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(10, 16, 24, 0.14); }
   .dock > :global(*) { max-width: 1976px; margin: 0 auto; }
-  .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
-  .scenario-heading { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; }
-  .top h1 { margin: 0; font-size: clamp(16px, 2vw, 21px); line-height: 1.15; overflow-wrap: anywhere; }
-  .switch-scenario { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+  .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 6px 7px; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+  .scenario-heading { display: flex; flex: 1 1 220px; min-width: 0; align-items: center; gap: 8px; }
+  .top h1 { margin: 0; font-size: clamp(16px, 1.8vw, 20px); font-weight: 750; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: anywhere; }
+  .switch-scenario { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 95, 209, 0.25); }
+  .switch-scenario:hover { filter: brightness(1.06); }
+  .view-switch { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--band); overflow: hidden; }
+  .view-switch button { min-height: 44px; padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+  .view-switch button + button { border-left: 1px solid var(--line); }
+  .view-switch button:hover { color: var(--ink); }
+  .view-switch button.on { background: var(--surface); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+  .drills-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .drills-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .drills-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
+  .deck-stage { grid-area: deck; display: grid; gap: 10px; min-width: 0; align-content: start; }
+  .app.panel-mode, .app.wide.panel-mode {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "deck";
+    grid-template-rows: auto auto;
+    padding-bottom: 24px;
+  }
+  .app.phone.panel-mode {
+    height: auto;
+    min-height: var(--viewport-height, 100dvh);
+    overflow: visible;
+    padding: 8px 8px 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "deck";
+    grid-template-rows: auto auto;
+  }
+  .app.phone .view-switch { width: 100%; }
+  .app.phone .view-switch button { flex: 1 1 0; min-height: 44px; }
   .scenario-heading .scenario-title { flex: 1; }
-  .history { display: flex; gap: 6px; margin-left: auto; }
-  .history button { height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; cursor: pointer; }
-  .history button:disabled { opacity: 0.4; cursor: default; }
-  .notice { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--ink); color: var(--surface); font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+  .history { display: flex; gap: 0; margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
+  .history button { height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .history button + button { border-left: 1px solid var(--line); }
+  .history button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+  .history button:disabled { opacity: 0.38; cursor: default; }
+  .notice { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--panel); color: var(--panel-ink); border: 1px solid var(--panel-line); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-float); }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: max-content; }
-  .notice button { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
-  .gear { width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 20px; cursor: pointer; color: var(--ink); }
+  .notice button { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  .gear { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); font-size: 18px; cursor: pointer; color: var(--ink); }
+  .gear:hover { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
   .scenario { position: relative; min-width: 0; max-width: 420px; }
-  .scenario > summary { list-style: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; font-weight: 600; font-size: 14px; }
+  .scenario > summary { list-style: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; font-weight: 650; font-size: 13px; }
+  .scenario > summary:hover { border-color: var(--line-strong); background: var(--accent-soft); }
   .scenario > summary::-webkit-details-marker, .help > summary::-webkit-details-marker { display: none; }
   .scenario-title { display: grid; gap: 1px; min-width: 0; }
-  .scenario-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .scenario-label { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
   .help { position: relative; flex: none; }
   .help > summary { display: grid; place-items: center; list-style: none; }
   .help .scenario-menu { max-width: min(320px, calc(100vw - 76px)); }
@@ -977,21 +1266,21 @@
   .more-file > summary { min-height: 44px; padding: 11px 12px; cursor: pointer; font-size: 14px; border-radius: 6px; }
   .more-file > summary:hover { background: var(--accent-soft); }
   .more-file > button { display: block; width: 100%; }
-  .scenario-menu { max-height: calc(100dvh - 130px); overflow-y: auto; position: absolute; right: 0; top: 50px; z-index: 65; width: max-content; min-width: 100%; max-width: min(420px, calc(100vw - 16px)); display: grid; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); }
+  .scenario-menu { max-height: calc(100dvh - 130px); overflow-y: auto; position: absolute; right: 0; top: 50px; z-index: 65; width: max-content; min-width: 100%; max-width: min(420px, calc(100vw - 16px)); display: grid; padding: 6px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); }
   .scenario-menu :is(button, a) { min-height: 44px; padding: 0 12px; text-align: left; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: 14px; cursor: pointer; position: relative; }
   .scenario-menu a { display: flex; align-items: center; text-decoration: none; }
   .scenario-menu :is(button, a):hover:not(:disabled) { background: var(--accent-soft); }
   .scenario-menu button:disabled { opacity: 0.45; cursor: default; }
   .scenario-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
   .pump { grid-area: pump; display: grid; gap: var(--gap); align-content: start; }
-  .line-tools { display: grid; gap: 8px; background: var(--surface); border-radius: var(--radius); padding: 12px 14px; }
-  .field { display: grid; gap: 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .field input { height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; font-size: 15px; color: var(--ink); text-transform: none; letter-spacing: 0; }
-  .line-tools h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .line-tools { display: grid; gap: 8px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
+  .field { display: grid; gap: 6px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .field input { height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); padding: 0 10px; font-size: 15px; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  .line-tools h2 { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .canvas { grid-area: canvas; min-width: 0; }
   .side { grid-area: side; display: grid; gap: var(--gap); align-content: start; }
   .results { grid-area: results; display: grid; gap: var(--gap); min-width: 0; }
-  .card { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; }
+  .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
   .card summary { cursor: pointer; color: var(--accent); }
   .card[open] summary { margin-bottom: 12px; }
   table { border-collapse: collapse; width: 100%; margin-bottom: 14px; }
@@ -1029,7 +1318,7 @@
   .app.phone .scenario-menu .history { margin: 0; }
   .app.phone .scenario-menu .history button { width: auto; padding: 0 8px; }
   .app.phone .scenario-menu .word { display: inline; }
-  .app.phone .top { gap: 4px 8px; }
+  .app.phone .top { gap: 6px 8px; padding: 6px 8px; }
   .app.phone:not(.landscape):not(.short-portrait) .scenario-heading { flex-basis: 100%; }
   .app.phone:not(.landscape) .history { margin-left: 0; margin-right: auto; }
   .landscape .scenario-title h1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
@@ -1043,7 +1332,8 @@
   }
   .app.phone .word { display: none; }
   .app.phone .history button { min-width: 44px; padding: 0; font-size: 20px; }
-  .app.phone .canvas { min-height: 0; }
+  .app.phone .canvas { min-height: 0; display: flex; flex-direction: column; }
+  .app.phone .canvas > :global(.canvas) { flex: 1; min-height: 0; height: auto; }
   .practice-entry { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; padding: 8px; cursor: pointer; }
   .practice-short { grid-area: practice; min-height: 44px; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; }
   .app.phone.landscape, .app.phone.landscape.has-practice {

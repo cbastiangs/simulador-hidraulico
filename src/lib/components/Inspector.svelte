@@ -21,6 +21,7 @@
   import NumberField from "./NumberField.svelte";
   import NozzleCloseUp from "./NozzleCloseUp.svelte";
   import JunctionPanel from "./JunctionPanel.svelte";
+  import HoseCalibrator from "./HoseCalibrator.svelte";
   import { prefs, setControls } from "../../state/prefs.svelte.ts";
 
   // Edits what is selected on the canvas (UX.md §3, design/main-screen.html).
@@ -86,6 +87,7 @@
   const toggleFitting = (joint: number, fitting: "adapter" | "valve") => onIntent({ kind: "toggle-fitting", line: view.path, joint: jointTarget(joint), fitting });
   const setEndElevation = (index: number, endElevationM: number) => onIntent({ kind: "set-end-elevation", line: view.path, sectionId: sectionId(index), endElevationM });
   const setSectionHose = (index: number, hoseSizeId: string) => onIntent({ kind: "set-section-hose", line: view.path, sectionId: sectionId(index), hoseSizeId });
+  const setSectionC = (index: number, frictionCoefficient: number) => onIntent({ kind: "set-section-c", line: view.path, sectionId: sectionId(index), frictionCoefficient });
   const toggleLengthLock = (index: number) => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: sectionId(index) });
   const setSectionLength = (index: number, lengthM: number) => onIntent({ kind: "set-section-length", line: view.path, sectionId: sectionId(index), lengthM });
   const hoseSelectionIndex = $derived(selection?.kind === "section" ? sectionIndex(scenario, selection.id) : -1);
@@ -101,7 +103,9 @@
       ? scenario.nozzle.design === "open-end" ? "Punta abierta" : "Quitar pitón"
       : spec.design === "smooth-bore"
         ? `${tipName(spec.tipIn ?? 0)} · ${u.q(spec.ratedFlowGpm)} ${u.flow}`
-        : spec.kind === "selectable" ? `Selector ${u.q(spec.settingsGpm[0], 0)}–${u.q(spec.settingsGpm.at(-1), 0)} ${u.flow}` : `${u.q(spec.ratedFlowGpm)} ${u.flow}`;
+        : spec.kind === "automatic"
+          ? `${u.p(spec.ratedPressurePsi, 0)} ${u.pressure} · ${u.q(spec.minFlowGpm ?? 0, 0)}–${u.q(spec.maxFlowGpm ?? spec.ratedFlowGpm, 0)} ${u.flow}`
+          : spec.kind === "selectable" ? `Selector ${u.q(spec.settingsGpm[0], 0)}–${u.q(spec.settingsGpm.at(-1), 0)} ${u.flow}` : `${u.q(spec.ratedFlowGpm)} ${u.flow}`;
   const design = $derived(scenario.nozzle.design);
   const displayNozzle = $derived(resolvedNozzle(scenario.sections, scenario.nozzle));
   const aim = $derived(scenario.nozzle.aimDeg);
@@ -116,12 +120,32 @@
 
   /** Below its rating by more than 5 %: it gives less than its rated flow (MODEL §3.13). An open end has no rating. */
   const short = $derived(
-    design !== "open-end" && result.state === "flowing" && nozzlePressurePsi !== null && nozzlePressurePsi < scenario.nozzle.ratedPressurePsi * 0.95,
+    design !== "open-end" && scenario.nozzle.kind !== "automatic" && result.state === "flowing" && nozzlePressurePsi !== null && nozzlePressurePsi < scenario.nozzle.ratedPressurePsi * 0.95,
+  );
+  const autoBand = $derived(
+    scenario.nozzle.kind === "automatic"
+      ? { min: scenario.nozzle.minFlowGpm ?? 0, max: scenario.nozzle.maxFlowGpm ?? scenario.nozzle.ratedFlowGpm }
+      : null,
+  );
+  const autoRegime = $derived.by(() => {
+    if (!autoBand || result.state !== "flowing") return null;
+    if (nozzleFlowGpm < autoBand.min - 0.05) return "below-min" as const;
+    if (nozzleFlowGpm > autoBand.max + 0.05) return "above-max" as const;
+    return "regulating" as const;
+  });
+  const autoUnderPumped = $derived(
+    autoBand !== null &&
+      result.state === "flowing" &&
+      nozzlePressurePsi !== null &&
+      nozzlePressurePsi >= scenario.nozzle.ratedPressurePsi * 0.95 &&
+      nozzleFlowGpm < autoBand.max * 0.6,
   );
   const nozzleKind = $derived(
     design === "smooth-bore"
       ? `Boquilla ${tipName(scenario.nozzle.tipIn ?? 0)} · ${u.q(displayNozzle.ratedFlowGpm)} ${u.flow}`
-      : scenario.nozzle.kind === "selectable" ? "Selector de caudal" : "Caudal fijo",
+      : scenario.nozzle.kind === "automatic"
+        ? `Automático · ${u.q(scenario.nozzle.minFlowGpm ?? 0, 0)}–${u.q(scenario.nozzle.maxFlowGpm ?? scenario.nozzle.ratedFlowGpm, 0)} ${u.flow}`
+        : scenario.nozzle.kind === "selectable" ? "Selector de caudal" : "Caudal fijo",
   );
   /** The engine's reaction at the solved flow (MODEL.md §3.6); the panel only formats it. */
   const reaction = $derived(reactionAt(scenario, { flowGpm: nozzleFlowGpm, nozzlePressurePsi }, scenario.methodId));
@@ -135,9 +159,10 @@
     return `${whole ? whole + (frac ? " " : "") : ""}${frac}″`;
   }
   const specGroups = $derived([
-    { label: "Combinado", design: "fog" },
-    { label: `Chorro sólido · ${u.p(50, 0)} ${u.pressure}`, design: "smooth-bore" },
-    { label: "Sin pitón", design: "open-end" },
+    { label: "Combinado", design: "fog", filter: (spec: (typeof NOZZLE_SPECS)[number]) => spec.design === "fog" && spec.kind !== "automatic" },
+    { label: "Automático · presión constante", design: "fog-auto", filter: (spec: (typeof NOZZLE_SPECS)[number]) => spec.kind === "automatic" },
+    { label: `Chorro sólido · ${u.p(50, 0)} ${u.pressure}`, design: "smooth-bore", filter: (spec: (typeof NOZZLE_SPECS)[number]) => spec.design === "smooth-bore" },
+    { label: "Sin pitón", design: "open-end", filter: (spec: (typeof NOZZLE_SPECS)[number]) => spec.design === "open-end" },
   ] as const);
 </script>
 
@@ -204,7 +229,7 @@
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
       <h3>Partes</h3>
-      <p>Toca una parte, aquí o en el dibujo, para editarla. Clic derecho o mantener pulsado: más opciones.</p>
+      <p>Toca una parte, aquí o en el dibujo, para editarla. Teclas <code>[</code> / <code>]</code> recorren la línea; clic derecho para más opciones.</p>
     </header>
     <nav class="parts" aria-label="Partes de la línea">
       <button type="button" onclick={() => onSelect({ kind: "pump" })}>Bomba · descargas</button>
@@ -239,7 +264,7 @@
         <h3>Sin pitón</h3>
         <p>Punta abierta · el agua sale por el acople de {tipName(endBoreIn(scenario.sections))}</p>
       {:else}
-        <h3>{manufacturer ? specLabel : design === "smooth-bore" ? "Pitón de chorro sólido" : n.kind === "selectable" ? "Pitón combinado" : "Pitón"}</h3>
+        <h3>{manufacturer ? specLabel : design === "smooth-bore" ? "Pitón de chorro sólido" : n.kind === "automatic" ? "Pitón automático" : n.kind === "selectable" ? "Pitón combinado" : "Pitón"}</h3>
         <p>{nozzleKind} · {u.p(n.ratedPressurePsi)} {u.pressure} {design === "smooth-bore" ? "de referencia" : "nominal"}{manufacturer && design === "smooth-bore" ? " · dimensiones según fabricante" : manufacturer ? " · ficha del fabricante" : n.specId === null || !nozzleSpec ? " · personalizado" : " · genérico"}</p>
       {/if}
     </header>
@@ -356,6 +381,21 @@
     {/if}
 
     <!-- After the controls, so it appearing mid-turn doesn't move them under the finger. -->
+    {#if autoBand}
+      <p class:warn={autoUnderPumped} class:note={!autoUnderPumped} role="status">
+        {#if autoUnderPumped}
+          ⚠ El pitón automático sostiene {u.p(nozzlePressurePsi, 0)} {u.pressure} cerrando su deflector, pero solo entrega {u.q(nozzleFlowGpm, 0)} {u.flow} (banda {u.q(autoBand.min, 0)}–{u.q(autoBand.max, 0)} {u.flow}). El chorro se siente rígido aunque falta caudal: revisa la presión de bomba.
+        {:else if autoRegime === "regulating"}
+          Regulando presión constante ({u.p(n.ratedPressurePsi, 0)} {u.pressure}) · entregando {u.q(nozzleFlowGpm, 0)} {u.flow} dentro de {u.q(autoBand.min, 0)}–{u.q(autoBand.max, 0)} {u.flow}.
+        {:else if autoRegime === "below-min"}
+          Debajo del mínimo ({u.q(autoBand.min, 0)} {u.flow}): el deflector cerró al mínimo y la presión cayó a {u.p(nozzlePressurePsi, 0)} {u.pressure}.
+        {:else if autoRegime === "above-max"}
+          Por encima del máximo ({u.q(autoBand.max, 0)} {u.flow}): el deflector abrió al tope y la presión subió a {u.p(nozzlePressurePsi, 0)} {u.pressure}.
+        {:else}
+          Pitón automático: regula la presión a {u.p(n.ratedPressurePsi, 0)} {u.pressure} entre {u.q(autoBand.min, 0)} y {u.q(autoBand.max, 0)} {u.flow}.
+        {/if}
+      </p>
+    {/if}
     {#if short}
       <p class="warn" role="status">
         ⚠ {u.p(nozzlePressurePsi, 0)} {u.pressure} en el pitón, por debajo de sus {u.p(n.ratedPressurePsi)} {u.pressure} nominales: da
@@ -381,11 +421,11 @@
       {#each specGroups as group (group.design)}
         <div class="sublabel">{group.label}</div>
         <div class="seg wrap" role="radiogroup" aria-label={`Modelo de pitón: ${group.label}`}>
-          {#each NOZZLE_SPECS.filter((spec) => !spec.manufacturerSource && spec.design === group.design) as spec (spec.id)}
+          {#each NOZZLE_SPECS.filter((spec) => !spec.manufacturerSource && group.filter(spec)) as spec (spec.id)}
             {@const on = spec.design === "open-end" ? design === "open-end" : design !== "open-end" && n.specId === spec.id}
             <button type="button" role="radio" aria-checked={on} class:on title={labelOfSpec(spec.id) ?? spec.id} onclick={() => setNozzleSpec(spec.id)}>{specShort(spec)}</button>
           {/each}
-          {#if group.design === "fog" && n.specId === null && design === "fog"}<button type="button" role="radio" aria-checked="true" class="on" disabled>Personalizado</button>{/if}
+          {#if group.design === "fog" && n.specId === null && design === "fog" && n.kind !== "automatic"}<button type="button" role="radio" aria-checked="true" class="on" disabled>Personalizado</button>{/if}
         </div>
       {/each}
     </div>
@@ -401,7 +441,7 @@
     />
     <p class="note">{floorOf(scenario.sections[last].endElevationM)} · arrastra el pitón para moverlo</p>
 
-    {#if design === "fog"}
+    {#if design === "fog" && n.kind !== "automatic"}
     <details>
       <summary>Ajustes avanzados</summary>
       <NumberField label="Caudal nominal" value={n.ratedFlowGpm} unit="gpm" step={5} digits={0} onchange={(q) => setNozzleRating({ ratedFlowGpm: q })} />
@@ -423,7 +463,7 @@
     <header class:sticky={selection !== null}>
       {@render closeSelection()}
       <h3>{jointName(scenario, j, view.junctions)}</h3>
-      <p>{j === 0 ? "Entre la bomba y el tramo 1" : `Entre el tramo ${j} y el tramo ${j + 1}`} · arrastra el acople para moverlo</p>
+      <p>{j === 0 ? "Entre la bomba y el tramo 1" : j === scenario.sections.length ? `Entre el tramo ${j} y el pitón` : `Entre el tramo ${j} y el tramo ${j + 1}`} · arrastra el acople para moverlo</p>
     </header>
     <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, j)} joint={j} titled={false} onToggle={(kind) => toggleFitting(j, kind)} />
   {:else}
@@ -464,8 +504,20 @@
         ? "Largo fijo: arrastra el acople dentro del alcance de la manguera; la altura no puede superar su largo."
         : "Libre: arrastra el acople y la manguera se ajusta al largo necesario."}
     </p>
+    <HoseCalibrator
+      section={s}
+      riseM={rise}
+      methodId={scenario.methodId}
+      onApplyC={(c) => setSectionC(i, c)}
+      onResetHose={(id) => setSectionHose(i, id)}
+    />
   {/if}
-  {#if selection}
+  {#if selection?.kind === "joint" && jointSelectionIndex === scenario.sections.length}
+    <div class="end-joint-nav">
+      <button type="button" onclick={() => onSelect({ kind: "section", id: scenario.sections[last].id! })}>Ver tramo {scenario.sections.length}</button>
+      <button type="button" onclick={() => onSelect({ kind: "nozzle", id: scenario.nozzle.id! })}>Ver pitón</button>
+    </div>
+  {:else if selection}
     <Actions target={selection} {scenario} {view} tree={tree ?? scenario} {requiredPsi} place="panel" {onIntent} />
   {/if}
 </aside>
@@ -487,27 +539,32 @@
   .equipment-rating { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
   .equipment-rating > div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .equipment-rating span { color: var(--muted); }
-  .equipment-rating b { font-variant-numeric: tabular-nums; }
+  .equipment-rating b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .equipment-rating p { margin: 8px 0 0; }
   .equipment-rating a { color: var(--accent); }
 
-  .inspector { position: relative; background: var(--surface); border-radius: var(--radius); padding: 14px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .inspector { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 14px; display: grid; gap: 14px; align-content: start; min-width: 0; }
   .inspector > * { min-width: 0; }
   .operate { display: grid; gap: 10px; }
-  .reaction { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--band); }
+  .reaction { display: grid; gap: 3px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); }
+  .reaction b { font-family: var(--font-mono); }
   .reaction .formula { font-size: 12px; color: var(--muted); }
-  .sublabel { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
+  .sublabel { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 6px 0 4px; }
   .style-switch { display: flex; justify-content: flex-end; margin: -8px 0 -6px; }
   .style-switch button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   header { position: relative; background: var(--surface); padding-bottom: 6px; }
   header.sticky { position: sticky; top: var(--pump-height, 0px); min-height: 44px; padding-right: 36px; z-index: 2; }
+  header code { font-family: var(--font-mono); font-size: 12px; padding: 0 4px; border-radius: 4px; border: 1px solid var(--line); background: var(--surface-2); }
   .inspector :global(button), .inspector :global(input), .inspector :global(select) { scroll-margin-top: 100px; }
-  header h3 { margin: 0; font-size: 16px; }
-  .close { position: absolute; top: 0; right: -8px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; font-size: 22px; color: var(--muted); cursor: pointer; }
+  header h3 { margin: 0; font-size: 16px; font-weight: 750; }
+  .close { position: absolute; top: 0; right: -8px; width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); background: transparent; font-size: 22px; color: var(--muted); cursor: pointer; }
   .close:hover { background: var(--band); color: var(--ink); }
-  .parts { display: grid; gap: 4px; }
-  .parts button { min-height: 44px; padding: 0 12px; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; font-size: 14px; }
-  .parts .joint { min-height: 44px; margin-left: 16px; font-size: 13px; color: var(--muted); border-style: dashed; }
+  .parts { display: grid; gap: 5px; }
+  .parts button { min-height: 44px; padding: 0 12px; text-align: left; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; font-size: 14px; font-weight: 550; }
+  .parts button:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .parts .joint { min-height: 44px; margin-left: 16px; font-size: 13px; color: var(--muted); background: var(--surface); border-style: dashed; }
+  .end-joint-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+  .end-joint-nav button { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font-size: 14px; }
   header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
   .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.04em; }
   .field { display: grid; gap: 6px; }

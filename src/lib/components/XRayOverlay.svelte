@@ -1,0 +1,199 @@
+<script lang="ts">
+  import { u } from "$lib/display-units.svelte.ts";
+  import { PX_PER_M } from "$lib/geometry/world.ts";
+  import type { HglProfile, PinnedSnapshot } from "../../model/selectors/xray.ts";
+
+  // SVG X-Ray layer (UX.md "X-Ray Physics"): draws the Hydraulic Grade Line
+  // (static pump head, amber friction-loss wedge, live HGL polyline, vertical
+  // pressure stems) and/or Ghost A's pinned HGL and stream arc. Pure view layer.
+  let {
+    showHgl = false,
+    profile,
+    nodes,
+    xAt,
+    groundY,
+    k,
+    pinnedA = null,
+  }: {
+    showHgl?: boolean;
+    profile: HglProfile;
+    nodes: readonly { x: number; y: number; elevationM: number }[];
+    xAt: (distanceM: number) => number;
+    groundY: number;
+    k: number;
+    pinnedA?: PinnedSnapshot | null;
+  } = $props();
+
+  const topCouplingY = $derived(nodes.length ? Math.min(...nodes.map((n) => n.y)) : groundY);
+  const ghostMaxHead = $derived(
+    pinnedA ? Math.max(0, ...pinnedA.hgl.map((n) => n.headM ?? 0)) : 0,
+  );
+  const maxHeadM = $derived(Math.max(profile.maxHeadM, ghostMaxHead, 1));
+  // Place max head cleanly above the highest coupling in the sky (~88 screen px headroom).
+  const targetTopY = $derived(topCouplingY - 88 * k);
+  const headScale = $derived(Math.max(0.5, (groundY - targetTopY) / maxHeadM));
+  const yHead = (headM: number) => groundY - headM * headScale;
+
+  const livePts = $derived.by(() => {
+    if (!showHgl || profile.pumpHeadM === null || nodes.length !== profile.nodes.length) return [];
+    const pts: { x: number; yNode: number; yHgl: number; psi: number; lossPsi: number; low: boolean }[] = [];
+    for (let i = 0; i < profile.nodes.length; i++) {
+      const h = profile.nodes[i];
+      const n = nodes[i];
+      if (h.headM === null || h.pressurePsi === null) continue;
+      pts.push({
+        x: n.x,
+        yNode: n.y,
+        yHgl: yHead(h.headM),
+        psi: h.pressurePsi,
+        lossPsi: h.lossFromPumpPsi ?? 0,
+        low: i > 0 && h.pressurePsi < 8,
+      });
+    }
+    return pts;
+  });
+
+  const staticY = $derived(profile.pumpHeadM !== null ? yHead(profile.pumpHeadM) : null);
+  const livePolyline = $derived(livePts.map((p) => `${p.x.toFixed(1)},${p.yHgl.toFixed(1)}`).join(" "));
+  const wedgePolygon = $derived.by(() => {
+    if (staticY === null || livePts.length < 2 || !profile.flowing) return "";
+    const first = livePts[0];
+    const last = livePts[livePts.length - 1];
+    const topEdge = `${first.x.toFixed(1)},${staticY.toFixed(1)} ${last.x.toFixed(1)},${staticY.toFixed(1)}`;
+    const bottomEdge = [...livePts].reverse().map((p) => `${p.x.toFixed(1)},${p.yHgl.toFixed(1)}`).join(" ");
+    return `${topEdge} ${bottomEdge}`;
+  });
+
+  const ghostHglPolyline = $derived.by(() => {
+    if (!showHgl || !pinnedA) return "";
+    const pts = pinnedA.hgl
+      .filter((n) => n.headM !== null)
+      .map((n) => `${xAt(n.distanceM).toFixed(1)},${yHead(n.headM!).toFixed(1)}`);
+    return pts.length >= 2 ? pts.join(" ") : "";
+  });
+
+  const ghostStream = $derived.by(() => {
+    if (!pinnedA || pinnedA.reachM === null || pinnedA.reachM <= 0.2) return null;
+    const x0 = xAt(pinnedA.nozzleDistanceM);
+    const y0 = groundY - pinnedA.nozzleElevationM * PX_PER_M;
+    const spanPx = pinnedA.reachM * PX_PER_M;
+    const x1 = x0 + spanPx;
+    const rad = (Math.max(5, Math.min(82, pinnedA.aimDeg)) * Math.PI) / 180;
+    const apexLift = Math.min(spanPx * 0.45, Math.max(12 * k, (spanPx * 0.5) * Math.tan(rad) * 0.55));
+    const cx = x0 + spanPx * 0.5;
+    const cy = y0 - apexLift;
+    return {
+      d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x1.toFixed(1)} ${y0.toFixed(1)}`,
+      x1,
+      y0,
+      label: `A · ${u.l(pinnedA.reachM, 1)} ${u.length}`,
+    };
+  });
+</script>
+
+<g class="xray-overlay" aria-hidden="true">
+  {#if ghostStream}
+    <path class="ghost-stream" d={ghostStream.d} stroke-width={3 * k} stroke-dasharray={`${7 * k} ${5 * k}`} />
+    <line class="ghost-tick" x1={ghostStream.x1} y1={ghostStream.y0 - 7 * k} x2={ghostStream.x1} y2={ghostStream.y0 + 7 * k} stroke-width={1.8 * k} />
+    <text class="ghost-label" x={ghostStream.x1} y={ghostStream.y0 - 10 * k} font-size={11 * k}>{ghostStream.label}</text>
+  {/if}
+
+  {#if showHgl && livePts.length >= 2 && staticY !== null}
+    <!-- Shaded amber friction-loss wedge between static pump head and live HGL -->
+    {#if wedgePolygon}
+      <polygon class="friction-wedge" points={wedgePolygon} />
+    {/if}
+
+    <!-- Static pump-head horizontal reference line -->
+    <line
+      class="static-hgl"
+      x1={livePts[0].x}
+      y1={staticY}
+      x2={livePts[livePts.length - 1].x}
+      y2={staticY}
+      stroke-width={1.5 * k}
+      stroke-dasharray={`${6 * k} ${4 * k}`}
+    />
+    <text class="static-label" x={livePts[0].x} y={staticY - 7 * k} font-size={10.5 * k}>
+      HGL · Bomba {u.p(profile.pumpPsi, 0)} {u.pressure} (escala vertical de carga)
+    </text>
+
+    <!-- Ghost A HGL reference line -->
+    {#if ghostHglPolyline}
+      <polyline
+        class="ghost-hgl"
+        points={ghostHglPolyline}
+        stroke-width={2.2 * k}
+        stroke-dasharray={`${6 * k} ${4 * k}`}
+      />
+    {/if}
+
+    <!-- Vertical pressure stems from couplings up to HGL nodes -->
+    {#each livePts as pt, i (i)}
+      <line
+        class="stem"
+        class:low={pt.low}
+        x1={pt.x}
+        y1={pt.yNode}
+        x2={pt.x}
+        y2={pt.yHgl}
+        stroke-width={1.25 * k}
+        stroke-dasharray={`${3 * k} ${3 * k}`}
+      />
+    {/each}
+
+    <!-- Live Hydraulic Grade Line -->
+    <polyline class="live-hgl" points={livePolyline} stroke-width={2.8 * k} />
+
+    {#each livePts as pt, i (i)}
+      <circle class="hgl-node" class:low={pt.low} cx={pt.x} cy={pt.yHgl} r={4 * k} stroke-width={1.5 * k} />
+      {#if i === livePts.length - 1 && profile.flowing && pt.lossPsi >= 0.5}
+        <text class="loss-label" x={pt.x + 7 * k} y={(staticY + pt.yHgl) / 2 + 3 * k} font-size={10.5 * k}>
+          −{u.p(pt.lossPsi, 1)} {u.pressure}
+        </text>
+      {/if}
+    {/each}
+  {/if}
+</g>
+
+<style>
+  .xray-overlay { pointer-events: none; }
+  .friction-wedge { fill: var(--friction); fill-opacity: 0.16; }
+  .static-hgl { stroke: var(--muted); opacity: 0.75; }
+  .static-label {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    fill: var(--muted);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: calc(3px * var(--k, 1));
+    stroke-linejoin: round;
+  }
+  .live-hgl { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }
+  .stem { stroke: var(--water); opacity: 0.45; }
+  .stem.low { stroke: var(--warn); opacity: 0.85; }
+  .hgl-node { fill: var(--water); stroke: var(--surface); }
+  .hgl-node.low { fill: var(--warn); }
+  .loss-label {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    fill: var(--friction);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: calc(3px * var(--k, 1));
+    stroke-linejoin: round;
+  }
+  .ghost-hgl { fill: none; stroke: var(--elevation); opacity: 0.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ghost-stream { fill: none; stroke: var(--elevation); opacity: 0.65; stroke-linecap: round; }
+  .ghost-tick { stroke: var(--elevation); opacity: 0.85; }
+  .ghost-label {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    text-anchor: middle;
+    fill: var(--elevation);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: calc(3px * var(--k, 1));
+    stroke-linejoin: round;
+  }
+</style>

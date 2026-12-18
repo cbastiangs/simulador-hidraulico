@@ -50,7 +50,7 @@
 </section>
 
 <style>
-  .guide { background: var(--accent-soft); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); color: var(--ink); }
+  .guide { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(15, 23, 34, 0.05); color: var(--ink); }
   .head { display: grid; grid-template-columns: minmax(0, 1fr) max-content 44px; align-items: center; gap: 6px; padding: 0 0 0 12px; }
   .purpose { margin: 6px 0; padding: 0; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   /* Closed, the card stays small on a phone: two lines, the rest with the steps.

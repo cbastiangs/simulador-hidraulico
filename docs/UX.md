@@ -390,10 +390,9 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   - **Pattern collar:** straight stream ↔ wide fog. Drawn on the stream.
   - **Stream:** grows and collapses with the flow; shape follows the
     pattern.
-- **Pump header:** discharge gauge, pressure (typed, ±1 and ±10 psi or ±100
-  and ±500 rpm; owner, 2026-12-09: a stopgap until the control chosen on the
-  "Mandos de bomba" bench replaces it; on a phone the ±10 lives in the full
-  pump sheet, the strip keeps ±1), **"Presión
+- **Pump header:** discharge gauge, pressure (a tape to slide, preset
+  pressures to tap, and the typed field with ±1; "Pump control: tape and
+  presets", 2026-12-09), **"Presión
   ideal"**, **"Ralentí"** and the flow, large, always in view (§4). The
   ideal pressure is what the pump needs for the nozzle to get its rated
   pressure (nozzle + friction + elevation + fittings, under the chosen
@@ -1940,4 +1939,256 @@ look-alike examples leave the menu (their files stay as v3 test fixtures).
   prediction asked. A practice the person already changed before predicting
   still asks; the result names the solved numbers, so the pick is judged
   against the lay as loaded.
+
+### Pump control: tape and presets (owner, 2026-12-09)
+
+**Why.** The pump is the control a lay is set with, and it was a typed
+number with ±1 psi: going from 50 to 150 psi took typing or 100 taps. The
+"Mandos de bomba" bench compared turning a dial, pulling a lever and
+sliding a tape. The tape won on a phone: 1 psi is 8 px of finger travel,
+the finger never covers the number, and a vertical scroll over it changes
+nothing. The owner chose it without a thumb test (2026-12-09).
+
+- **Tape.** A horizontal scale slides under a fixed orange pointer; the
+  value under the pointer is the request. Drag it sideways; a quick flick
+  keeps it moving and slows to a stop (no momentum under reduced motion).
+  Only sideways drags move it (`touch-action: pan-y`), so the page or sheet
+  still scrolls through it. Units are the person's: psi (step 1, a label
+  every 10), bar (step 0.1, a label every 1), or shaft rpm in fixed-throttle
+  mode (step 50 over the curve's speed range, a label every 500). It is a
+  slider for the keyboard: arrows step, Page Up/Down by ten steps.
+  A slide is one undo step (the existing burst rule).
+- **Presets.** One row of 44 px buttons for the coarse move: 50, 100, 150,
+  200, 250 psi (4, 7, 10, 14, 17 bar; 3000 to 5000 rpm by 500). "Ideal"
+  stays at the head of that row when the lay has one.
+- **Typed field and ±1** stay, beside "Detener" (§1: type, step or drag).
+  The ±10 stopgap is gone; the presets and the tape replace it.
+- **Detener** keeps its place. Pressed, it reads "Volver a <value>" until
+  the pump is changed another way: one tap restarts at the pressure it had.
+  Undo still works as before. A lay loaded already stopped has nothing to
+  return to: the button is disabled.
+- **Where.** Desktop: the pump header, below the gauge and flow (tape,
+  then presets, then field and Detener). Phone: the full pump sheet ("Ver
+  bomba"); the strip keeps the field and ±1 so the drawing keeps its height.
+- **States.** No pump curve (ideal source): the tape runs 0 to 400 psi.
+  A stopped pump: the tape sits at 0 in pressure mode; in fixed-throttle
+  mode it shows the curve's minimum speed and Detener reads "Volver a".
+
+### Precision instrument shell & scoped telemetry (Act I.1, 2026-12-17)
+
+**Why.** The pump header's dark bezel and sliding tape established an
+instrument feel, while the surrounding header, canvas frame, inspector, and
+phone sheet remained generic flat form chrome (`UX-08`). Meanwhile,
+`UX-AUDIT.md` flagged two practical problems: multiple simultaneous `gpm`
+numbers without explicit scope (pump total vs selected line/nozzle vs rating),
+and phone users reading the closed bottom sheet's pressure bar as a static
+label rather than an expandable panel containing **Partes** and formulas.
+
+**Task & flow.** A firefighter or instructor opens a lay, reads the active
+hydraulic state at a glance without hunting across tabs, edits equipment on
+the canvas or in the operator deck, and traces every number back to what it
+measures. Selection still never edits; undo/redo, cancel (Esc), empty/isolated,
+blocked, and unavailable-solve states stay distinct.
+
+- **Visual system (`app.css`).** Cool slate drafting backdrop, crisp framed
+  surfaces with subtle hairline borders and elevation, a dedicated technical
+  monospace stack (`--font-mono`) with `tabular-nums` for all numeric
+  readouts/scales, cohesive dark pump-panel bezel tokens, and universal
+  `:focus-visible` outlines. All transitions honour `prefers-reduced-motion`.
+- **Command header.** One framed top instrument bar carrying the scenario title
+  and **Cambiar escenario** (primary navigation), grouped Undo/Redo buttons,
+  and compact `Opciones ▾`, `?`, and `⚙` controls.
+- **Scoped telemetry strip (desktop, `TelemetryStrip.svelte`).** Sits directly
+  above the canvas with up to four explicitly scoped cells:
+  1. **Bomba · total** (or **Bomba** on a single line): total delivered flow
+     and actual discharge pressure; tapping selects the pump.
+  2. **Pitón** (or **Línea · <name>** on a branched lay): this nozzle's
+     delivered flow and nozzle pressure (or explicit *Cerrado* / *Aislada* /
+     *Sin caudal* state); tapping selects the nozzle.
+  3. **Fricción · esta línea**: total hose friction loss on the edited path
+     (and share of pump pressure when flowing); tapping selects the first hose.
+  4. **Reacción** (or **Tanque** when finite tank tracking is active): nozzle
+     reaction (`lbf` / `kgf`) or live tank remaining/endurance.
+  When a solve is unavailable or the line is empty/isolated, cells show `—` and
+  the explicit limiting state instead of fabricated zeros.
+- **Phone (390 px).** Preserves canvas height: no extra bar above the drawing.
+  The top dark pump strip scopes pump total (`Bomba total` on branched lays),
+  while the closed bottom sheet grip adds an explicit **"Partes y detalles ▴"**
+  affordance beside the compact pressure budget so touch users immediately see
+  that the sheet opens.
+- **Desktop keyboard stepping.** Pressing `[` or `]` (outside inputs/dialogs)
+  steps selection across the edited line's parts (`pump` → hoses/couplings →
+  `nozzle`), complementing `Esc` (deselect) and `Ctrl/Cmd+Z/Y`.
+
+### X-Ray Physics (HGL), A/B Ghost Compare & Operating Cliffs (Act I.2, 2026-12-17)
+
+**Why.** Numeric breakdowns explain friction, elevation, and pump limits only
+after a user opens a table. Overlaying the **Hydraulic Grade Line (HGL)**,
+a pinned **Ghost A** counterfactual, and **operating-cliff badges** directly on
+the instrument workspace makes those laws immediately visible while operating.
+
+**Task & flow.** A learner or instructor turns on **Rayos X (HGL)** to watch
+the energy line slope across hoses and drop at fittings, or presses **Fijar A**
+before changing one variable (diameter, length, elevation, nozzle ring, or a
+second discharge) to see **A vs B** overlaid live on the drawing, delta bar,
+and pump curve. Neither mode edits the scenario document, writes autosave, or
+adds an undo entry (pure session/view state).
+
+- **Hydraulic Grade Line (`XRayOverlay.svelte`, `src/model/selectors/xray.ts`).**
+  Uses the active method's hydrostatic elevation factor (`psiPerMeterOfHeight`)
+  to compute total piezometric head `H_i = z_i + P_i / k` at every coupling.
+  Because fireground heads (~80–150 m) are taller than typical street lays, the
+  vertical pressure-head band uses a bounded overhead scale explicitly labelled
+  on-canvas (*"HGL · escala vertical de presión"*). Draws:
+  1. Static pump-head horizontal reference line.
+  2. Shaded amber friction/loss wedge between static pump head and the live HGL.
+  3. Live HGL polyline with vertical pressure stems down to each coupling and a
+     crimson collapse highlight when a coupling approaches or hits 0 psi.
+  Toggled via **Rayos X** in the canvas toolbar (desktop) or **Vista** / toolbar
+  (phone). Off by default so first-load drawings stay calm.
+- **A/B Ghost Compare (`CompareBar.svelte` + `XRayOverlay.svelte` + `PumpCurvePanel.svelte`).**
+  **Fijar A** pins a derived snapshot of the current lay in session state.
+  While pinned:
+  - A compact **CompareBar** shows signed deltas (`Δ caudal` + `%`, `Δ fricción`,
+    `Δ pitón`, `Δ alcance`, `Δ reacción`) with **Actualizar A** and **Quitar A**.
+  - The canvas draws **Ghost A's stream arc** (dashed violet + `A: <reach>`)
+    and, when Rayos X is on, **Ghost A's HGL polyline** behind live B.
+  - The **Curva y control** chart plots hollow Ghost Point A with a dashed
+    connector to Live Point B.
+  Switching presets or reloading clears the pin only when the user clicks
+  **Quitar A** (letting instructors even compare two presets!).
+- **Operating-Cliff Indicators (`operatingCliffs`).**
+  Surfaces active or approaching physical/model limits—governor RPM ceiling,
+  hydrant zero-gauge intake margin, pool draft envelope, 350 gpm appliance
+  step, high-point collapse margin, under-pumped rated nozzle, and low/empty
+  tank—as clickable chips that select the relevant element without editing.
+- **States.** Closed/isolated/unavailable solves render no fake HGL curve or
+  fake numeric delta (`—` with explicit status). All animations/transitions
+  honour `prefers-reduced-motion`; all controls meet 44 px touch targets.
+
+### Interactive Pump Panel, Partial Gating & Automatic Nozzles (Act I.3, 2026-12-17)
+
+**Why.** Real pump operation is managing a coupled manifold: setting master
+pressure or throttle, watching intake pressure across tank/hydrant/pool
+changeover, and **gating down** lower-pressure discharges while pumping a
+high-pressure line. Previously, pump controls were split across four sidebar
+tabs and valves were binary open/shut.
+
+**Task & flow.** A pump operator switches the workspace view between
+**Tendida** (the X-Ray elevation canvas) and **Panel de bomba** (a dedicated
+dark-bezel apparatus pump panel), operates the master pump, switches water
+supply in place, gates individual discharges from `0 %` to `100 %`, and jumps
+straight to any line on the drawing. View mode is ephemeral view state; valve
+openings (`opening` in `[0, 1]`) and automatic nozzle specs are persisted in
+the scenario document and undoable via typed intents.
+
+- **Workspace switch.** A compact two-way segmented toggle (`Tendida` |
+  `Panel de bomba`) sits in the top command bar on both desktop (1024 px) and
+  phone (390 px).
+- **Panel de bomba (`OperatorDeck.svelte`).**
+  1. **Master cluster:** Apparatus nameplate (with quick built-in profile apply
+     for generic / M11-5), **compound intake gauge** (signed residual psi/bar
+     on hydrant, vacuum inHg + psi on primed pool, 0 on tank), **master
+     discharge gauge**, big monospace total flow, governor/RPM mode toggle,
+     sliding pressure/RPM tape (`Tape.svelte`), presets, and Detener/Volver a.
+  2. **Unified supply bay:** Inline 3-way switch (**Tanque** with level bar +
+     play/pause teaching clock + refill | **Hidrante** | **Piscina cebada**).
+  3. **Gated discharge bank:** One tactile card per discharge outlet showing
+     outlet number/name/size, live **line discharge pressure** (downstream of
+     the gate valve), live **line flowmeter**, `−ΔP válvula` drop badge when
+     partially gated, a continuous `0–100 %` gate slider with quick stops
+     (`Cerrada` / `50 %` / `100 %`), and a **Ver línea** button that switches
+     back to **Tendida** focused on that discharge.
+- **Automatic nozzles (`nozzle.automatic`).** Appear as their own group
+  (*Automático · presión constante*) in the nozzle picker, showing their flow
+  band (`Q_min–Q_max @ NP_set`), active regulating regime, and an explicit
+  operating-cliff warning when regulating below 60 % of `Q_max` (the classic
+  under-pumped automatic-nozzle illusion).
+- **States.** Single-line lays without `discharges` show the master pump and
+  supply controls plus a one-tap shortcut to apply a multi-discharge truck
+  profile. Shut or empty discharges show isolated/open-end states clearly.
+
+### Live Fireground Events, Black-Box Scrubbing & Fault-Diagnosis Drills (Act I.4, 2026-12-17)
+
+**Why.** Real pump operation is dynamic: crews open and shut lines mid-attack,
+hydrant residuals drop when a second engine connects, and diagnosing a bad stream
+means reading instruments and correcting equipment—not picking a radio button.
+
+**Task & flow.** From either **Tendida** or **Panel de bomba**, the operator can:
+1. **Open "Simulacros y eventos" (`DrillsDrawer` / `LiveRunBar`):**
+   - Start one of the built-in **"¿Qué está fallando?"** fault-diagnosis drills
+     (starved automatic nozzle, half-closed discharge gate, governor RPM ceiling,
+     out-of-envelope pool draft, high-point elevation collapse). A compact banner
+     shows the crew's radio symptom, live pass/fail verification checklist, an
+     optional **Pista** toggle, and a **Resuelto** confirmation with physical
+     explanation once the operator actually fixes the hydraulics on the live lay
+     or pump panel.
+   - Start a scripted **"Operar en vivo"** mission (e.g., second line opening
+     mid-attack or hydrant residual dropping from a second engine), or run live
+     recording on any lay and inject realistic manual crew events (shut/open
+     nozzle, open extra discharge, hydrant drop).
+2. **Black-box timeline scrubbing (`LiveRunBar`):**
+   - While running, `Workspace` records immutable telemetry & scenario snapshots
+     into an in-memory ring buffer (`SimulationRun`, never persisted to the
+     document or undo history).
+   - Pausing lets the operator drag the **Caja negra** scrubber backward across
+     the run (with event markers on the track) to inspect exact gauges, X-Ray
+     HGL, pump-curve trajectory, and tank level at any second, then tap
+     **Volver a en vivo** to resume.
+- **States.** Scrubbing is strictly read-only (`Revisión · t = XX s` banner;
+  edits automatically exit scrub mode or prompt return to live). Exiting a drill
+  restores or keeps the lay cleanly without corrupting saved documents. All
+  controls meet 44 px touch targets on 390 px and 1024 px viewports and honour
+  `prefers-reduced-motion`.
+
+### Station Hose Calibration, Target-Flow Planning & Standpipe Showcase (Act I.5, 2026-12-18)
+
+- **Hose Flow-Test Calibrator (`HoseCalibrator.svelte`):** Inside the hose
+  section inspector, a collapsible calibrator takes a station's real flow-test
+  readings (`P_bomba`, `P_pitón`, `Q`, `L`, `desnivel`), solves the hose's
+  measured friction coefficient `C = FL / ((Q/100)² · (L_ft/100))`, reports its
+  percentage delta against the generic table, and applies it via the typed
+  `set-section-c` intent (`hoseSizeId: null`, keeping diameter/couplings).
+- **Target-Flow Planner (`TargetFlowPlanner.svelte`):** On single-line lays, a
+  collapsible side-panel card evaluates `P_bomba(Q_objetivo)` for any desired
+  flow using the line's exact hose `C`, fittings, elevation, and nozzle law,
+  flags pump-curve ceiling or working-pressure (>250 psi) warnings, and applies
+  the planned pressure in one tap.
+- **High-Rise Standpipe Outlet Preset (`columna-humeda.json`):** Guided 100 psi
+  standpipe outlet showcase (45 m of 1¾″ + 15/16″ smooth bore @ 50 psi) built
+  for side-by-side **Fijar A** + **Rayos X** comparisons against 75 psi and
+  100 psi fog nozzles.
+
+### Interactive Fireground Networks Lab: Relays, Siamese & Standpipes (Act II.2, 2026-12-18)
+
+**Why.** Multi-pump relays, siamese parallel feeds, and dual-engine high-rise
+standpipes cannot be represented as a single diverging tree.
+
+**Task & flow.** A third top-level workspace view (**Redes**, beside **Tendida**
+and **Panel de bomba**) opens `NetworksLab.svelte`, powered directly by the
+pure-TS GGA solver (`src/hydraulics/gga.ts`) with three interactive fireground
+labs:
+1. **Relevo de bombas:** Source hydrant → Engine 1 (CX RPM) → long 4″/5″ LDH
+   (single or parallel, with elevation) → Engine 2 (governor/RPM) → attack
+   lines, with live relay-intake (< 20 psi) collapse warnings.
+2. **Siamesa y líneas paralelas:** Pump → two independent hoses (any diameter/
+   length, open/shut) → siamese appliance (ideal / Humat straight / Humat
+   clapper) → master stream monitor, visualizing exact asymmetric flow split.
+3. **Columna húmeda · FDC en edificio:** Dual Waterous CX engines → FDC →
+   Hazen–Williams steel riser (floors 2–25) → optional floor PRV (`100–175 psi`)
+   → fire-floor attack lines, showing symmetric engine sharing, automatic
+   check-valve closure when one engine is under-throttled, and PRV regulation.
+4. **Golpe de ariete (`WaterHammerLab.svelte`, Act II.3):** Dedicated 1D Method
+   of Characteristics transient teaching lab inside **Redes**. Compares rapid
+   slam-shut (`0.2 s < 2L/a`) vs controlled closure (`3.0 s >> 2L/a`) with an
+   animated travelling pressure-wave profile $P(x, t)$, a nozzle oscilloscope
+   trace $P_{\text{pitón}}(t)$, interactive time scrubber + Play/Pause, and
+   Joukowsky surge ceiling ($\Delta P = \rho a \Delta v$).
+- **States.** Live SVG schematic updates every node gauge, link flow arrow,
+  pump status badge, and active alert without mutating the saved v4 lay
+  document. Responsive at 390 px and 1024 px with 44 px targets.
+
+
+
+
 

@@ -28,6 +28,8 @@
   import { lineColor } from "$lib/line-colors.ts";
   import WyeDrawing from "./WyeDrawing.svelte";
   import PieceStrip from "./PieceStrip.svelte";
+  import XRayOverlay from "./XRayOverlay.svelte";
+  import { hglProfile, type PinnedSnapshot } from "../../model/selectors/xray.ts";
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
   import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
   import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
@@ -73,6 +75,7 @@
     resetKey,
     initialOverview = false,
     onShowReach,
+    onFocusMissing,
     onSelect,
     onIntent,
     fitSignal = 0,
@@ -93,6 +96,10 @@
     outletFlows = {},
     showGauges = true,
     trueScale = false,
+    showXRay = false,
+    pinnedA = null,
+    onToggleXRay,
+    onPinA,
   }: {
     scenario: LineData;
     /** The edited line as a view of `tree` (model/line.ts). */
@@ -108,6 +115,7 @@
     resetKey: string;
     initialOverview?: boolean;
     onShowReach?: () => void;
+    onFocusMissing?: (jointIndex: number) => void;
     /** Select; `open` false when a drag selects, so the phone's sheet stays shut over the canvas. */
     onSelect: (s: Selection, open?: boolean) => void;
     /** Run one typed edit; the canvas never builds a whole scenario or calls an edit helper. */
@@ -148,6 +156,10 @@
     /** Ajustes › Vista (UX.md §10.1): changes no number; the page remembers them per browser. */
     showGauges?: boolean;
     trueScale?: boolean;
+    showXRay?: boolean;
+    pinnedA?: PinnedSnapshot | null;
+    onToggleXRay?: () => void;
+    onPinA?: () => void;
   } = $props();
 
   let viewWidth = $state(0);
@@ -956,6 +968,7 @@
   const firstWye = $derived(pumpJunction ? 0 : junctions[0]?.joint ?? Infinity);
 
   const nodeName = (i: number) => (i === 0 ? "la bomba" : jointNameIn(scenario, i, view.junctions));
+  const hgl = $derived(hglProfile(scenario, result, layout.nodes.map((n) => layout.distanceAt(n.x))));
 
   // ── One cached list of joint drawings and hose contours (UX.md §10.8) ──────
   // The layout math lives in canvas/layout.ts; the component measures, draws
@@ -1535,6 +1548,10 @@
         <!-- Hovered: the line behind comes forward over the edited one. -->
         {#each otherLines.filter((o) => o.key === peek?.key) as o (o.key)}{@render otherLine(o, true)}{/each}
 
+        {#if showXRay || pinnedA}
+          <XRayOverlay showHgl={showXRay} profile={hgl} nodes={layout.nodes} xAt={layout.xAt} groundY={layout.groundY} {k} {pinnedA} />
+        {/if}
+
         <!-- Couplings and their fittings (MODEL.md §3.10): adapters where coupling sizes differ, valves -->
         {#each drawing.joints as jd, i (i)}
           <g
@@ -1911,13 +1928,21 @@
   <!-- Controls live below the drawing, never over it. -->
   <div class="toolbar" class:compact={compactToolbar} bind:clientHeight={toolbarHeight}>
   {#if missing.length > 0}
-    <button type="button" class="missing-note" onclick={() => onSelect(missing[0].index === 0 ? { kind: "pump" } : { kind: "joint", id: scenario.sections[missing[0].index - 1]!.id! })}>
-      ⚠ Falta adaptador en {missing.map((j) => (j.index === 0 ? "la salida" : j.index === last ? "el pitón" : `el acople ${j.index}`)).join(", ")}
+    <button type="button" class="missing-note" onclick={() => onFocusMissing ? onFocusMissing(missing[0].index) : onSelect(missing[0].index === 0 ? { kind: "pump" } : { kind: "joint", id: scenario.sections[missing[0].index - 1]!.id! })}>
+      ⚠ Falta adaptador en {missing.map((j) => (j.index === 0 ? "la salida" : j.index === last ? "el pitón" : `el acople ${j.index}`)).join(", ")} · colocar
     </button>
   {/if}
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
   <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : `${reachText} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
+  {#if !phone}
+    {#if onToggleXRay}
+      <button type="button" class="xray-toggle" class:on={showXRay} aria-pressed={showXRay} title="Mostrar línea de carga hidráulica (HGL) y cuña de fricción" onclick={onToggleXRay}>Rayos X</button>
+    {/if}
+    {#if onPinA}
+      <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A fijada ✓" : "Fijar A"}</button>
+    {/if}
+  {/if}
   {#if !phone}<span class="badge">{Math.round(zoom * 100)} %{camera.manualZoom === null ? (camera.showAll ? " · todo" : " · auto") : ""}{trueScale ? "" : ` · grosor ×${EXAGGERATION}`}</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
@@ -1934,6 +1959,16 @@
     <div class="view-content">
       <header><h2 id="view-title">Vista</h2><button type="button" aria-label="Cerrar vista" onclick={() => viewDialog?.close()}>×</button></header>
       {#if compactToolbar}{@render aimControl()}{/if}
+      {#if onToggleXRay || onPinA}
+        <div class="view-xray">
+          {#if onToggleXRay}
+            <button type="button" class="xray-toggle" class:on={showXRay} aria-pressed={showXRay} onclick={() => { onToggleXRay(); viewDialog?.close(); }}>Rayos X (HGL)</button>
+          {/if}
+          {#if onPinA}
+            <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} onclick={() => { onPinA(); viewDialog?.close(); }}>{pinnedA ? "Quitar ref. A" : "Fijar ref. A"}</button>
+          {/if}
+        </div>
+      {/if}
       <div class="zoom">{@render cameraButtons()}</div>
     </div>
   </dialog>
@@ -1944,7 +1979,7 @@
 {/if}
 
 <style>
-  .canvas { position: relative; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
+  .canvas { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); overflow: hidden; }
   /* Background sky/ground continue behind the stage when the camera pans (§10.8). */
   .scroller {
     position: relative;
@@ -1962,13 +1997,13 @@
   .body { display: flex; min-width: 0; }
   .drawing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .body .scroller { flex: 1; min-width: 0; min-height: 0; }
-  .distance-axis { height: 40px; flex: none; overflow: hidden; background: var(--surface); color: var(--muted); pointer-events: none; }
-  .distance-axis span { display: block; height: 16px; padding: 0 8px; font-size: 11px; line-height: 16px; }
+  .distance-axis { height: 40px; flex: none; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--muted); pointer-events: none; }
+  .distance-axis span { display: block; height: 16px; padding: 0 8px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; line-height: 16px; }
   .compact-axis { position: relative; height: 24px; }
   .compact-axis span { position: absolute; top: 0; left: 0; }
   .distance-axis svg { display: block; }
-  .distance-axis line { stroke: var(--line); }
-  .distance-axis text { fill: var(--ink); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .distance-axis line { stroke: var(--line-strong); }
+  .distance-axis text { fill: var(--ink); font-family: var(--font-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .canvas.phone .body { flex: 1; min-height: 0; }
   .spot { cursor: pointer; outline: none; }
   .spot-hit { fill: transparent; }
@@ -1985,7 +2020,11 @@
   .armed { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); }
   .armed.erase { background: var(--warn); }
   .armed button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 700; cursor: pointer; white-space: nowrap; }
-  .reach-control { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .reach-control { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+  .xray-toggle, .pin-toggle { min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+  .xray-toggle.on { border-color: var(--water); background: color-mix(in srgb, var(--water) 14%, var(--surface)); color: var(--water); }
+  .pin-toggle.on { border-color: var(--elevation); background: color-mix(in srgb, var(--elevation) 14%, var(--surface)); color: var(--elevation); }
+  .view-xray { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .canvas-aim { display: grid; align-content: center; min-height: 44px; width: 96px; flex: none; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
   .canvas-aim small { font-size: 10px; line-height: 1.1; color: var(--muted); }
   .canvas-aim input { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
@@ -2062,10 +2101,9 @@
   .chips button:disabled { opacity: 0.4; cursor: default; }
   .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
-  .badge { font-size: 12px; color: var(--muted); margin-left: auto; }
-  .missing-note { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
-  .missing-note { border-color: var(--warn); color: var(--warn); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); background: var(--surface-2); }
+  .badge { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); margin-left: auto; }
+  .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
   .joint-bar { justify-items: stretch; padding: 10px; }
   .hose-bar { padding-right: 34px; }
   .bar-close { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; color: var(--muted); cursor: pointer; }
@@ -2073,7 +2111,8 @@
   .joint0 { cursor: pointer; }
   .lock.on { background: var(--surface); border-color: var(--accent); }
   .zoom { display: flex; gap: 4px; }
-  .zoom button { min-width: 44px; height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .zoom button { min-width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .zoom button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
   .bar-remove { justify-self: center; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
   .bar-remove:hover:not(.blocked) { background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .bar-remove.blocked { opacity: 0.5; }

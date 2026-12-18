@@ -75,15 +75,15 @@
 </div>
 
 <style>
-  .strip { display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; width: 78px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface); }
+  .strip { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; width: 78px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-2); }
   /* The phone's tray: every piece in one row, no scrolling (390 px fits seven). */
-  .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); }
+  .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); background: var(--surface-2); }
   .row .piece { min-width: 0; font-size: 10px; padding: 4px 0; }
   .row svg { width: 32px; }
-  .title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); text-align: center; padding: 2px 0; }
-  .piece { display: grid; justify-items: center; gap: 1px; min-height: 52px; min-width: 68px; padding: 4px 2px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 11px; font-weight: 600; cursor: pointer; flex: none; }
-  .piece:hover { background: var(--band); }
-  .piece.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .title { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); text-align: center; padding: 2px 0 4px; }
+  .piece { display: grid; justify-items: center; gap: 2px; min-height: 52px; min-width: 68px; padding: 4px 2px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 11px; font-weight: 650; cursor: pointer; flex: none; }
+  .piece:hover { background: var(--surface); border-color: var(--line); }
+  .piece.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: 0 1px 2px rgba(24, 95, 209, 0.14); }
   .piece.eraser { color: var(--warn); }
   .piece.eraser.on { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
   .piece:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
