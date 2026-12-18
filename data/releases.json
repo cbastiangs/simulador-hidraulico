@@ -77,5 +77,80 @@
         "text": "En el celular puedes ver la tendida y tocar «Ver todo» incluso con poco espacio, y «Ver bomba» abre directamente las pestañas del equipo."
       }
     ]
+  },
+  {
+    "id": "2026.12.18",
+    "date": "2026-12-18",
+    "published_at": "2026-12-18T13:33:40.611Z",
+    "items": [
+      {
+        "kind": "new",
+        "text": "Nueva vista Panel de bomba con manómetro compuesto de admisión, cinta deslizable, cambio rápido tanque/hidrante/piscina y compuertas de descarga regulables de 0 a 100 %."
+      },
+      {
+        "kind": "new",
+        "text": "Se suman pitones automáticos de presión constante con aviso cuando engañan al operador con poco caudal."
+      },
+      {
+        "kind": "new",
+        "text": "Nuevo modo Rayos X con línea piezométrica (HGL) y comparación A/B fantasma en vivo sobre el dibujo y la curva de bomba."
+      },
+      {
+        "kind": "new",
+        "text": "Nueva vista Redes para operar relevos de dos bombas, líneas paralelas en siamesa y columnas húmedas en edificios con válvula reguladora PRV."
+      },
+      {
+        "kind": "new",
+        "text": "Laboratorio de Golpe de ariete en Redes para comparar cierres bruscos y controlados del pitón."
+      },
+      {
+        "kind": "new",
+        "text": "Módulo PLT-11 · Torre de agua en Redes con envolvente de plataforma, tabla de carga de placa, placa de bomba y límites estructurales del monitor."
+      },
+      {
+        "kind": "new",
+        "text": "Nuevo laboratorio Fuego acoplado en vivo a tu tendida: incendio de dos zonas, flujo de aire por puertas y ventanas, riesgo de flashover y mapa de sensibilidad Q vs. η."
+      },
+      {
+        "kind": "new",
+        "text": "Nuevas vistas Planta 2D y Corte 3D dentro de Tendida con edificios, puertas y ventanas interactivas, rutas de manguera con holgura o faltante, escaleras en altura, capa volumétrica de humo, práctica NFA y planos reales sin conexión."
+      },
+      {
+        "kind": "new",
+        "text": "Nueva sección Simulacros con diagnósticos de fallas reales, eventos en vivo de dotación y caja negra para retroceder el tiempo."
+      },
+      {
+        "kind": "new",
+        "text": "Modo Academia en Opciones con códigos QR para proyectar simulacros, tabla de bomba imprimible (Modelo base vs. CGBVP 2019) y paquetes portables de líneas para la compañía."
+      },
+      {
+        "kind": "new",
+        "text": "Ahora puedes calibrar el coeficiente C real de tus mangueras con una prueba de caudal, planificar la presión para cualquier caudal objetivo (Q → P) y practicar con el escenario guiado de columna húmeda a 100 psi."
+      },
+      {
+        "kind": "new",
+        "text": "Cada ejemplo y práctica incluye su guía (propósito, pasos y qué observar) y pide una predicción antes de revelar el resultado; tus tendidas guardadas aparecen directo al cambiar escenario."
+      },
+      {
+        "kind": "new",
+        "text": "Los ejemplos usan la bomba Waterous CX hasta 5000 rpm de eje (350 psi sin caudal), avisando fuera de 4000 rpm que la curva es estimada y sin modelar potencia del motor."
+      },
+      {
+        "kind": "new",
+        "text": "Aviso de actualización en un toque cuando hay una versión nueva lista sin conexión, y confirmación de la tendida restaurada al reabrir la app."
+      },
+      {
+        "kind": "fix",
+        "text": "Se corrigieron el panel de bomba y la barra superior en teléfonos verticales y horizontales, y en computadoras se sumaron botones de ±10 psi sin cortar el botón Detener."
+      },
+      {
+        "kind": "fix",
+        "text": "La guía de cada tendida muestra todas las líneas sin recortar, y las etiquetas de caudal y alcance se leen con más claridad sobre el dibujo."
+      },
+      {
+        "kind": "fix",
+        "text": "El reloj del tanque ya no guarda cambios ni llena Deshacer; al recargar, reiniciar o abrir un enlace vuelve al nivel inicial."
+      }
+    ]
   }
 ]
