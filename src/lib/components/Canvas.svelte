@@ -204,7 +204,10 @@
     trueScale ? Math.max(diameterIn * 0.0254 * PX_PER_M, k) : Math.max(thicknessPx, 3 * k);
 
   /** A thin black outline around every hose (screen px) so stacked lays read apart. */
-  const HOSE_BORDER = 1.
+  const HOSE_BORDER = 1;
+
+  /** Unique id for this canvas's subsurface hatch pattern (several canvases can share a page). */
+  const hatchId = `ground-hatch-${Math.random().toString(36).slice(2, 7)}`;
 
   // A gauge tapped for its reading (Inspect, UX.md §10.1): read-only.
   let inspected = $state<number | null>(null);
@@ -440,6 +443,19 @@
     const line = next === editedKey ? scenario : otherLines.find((o) => o.key === next)?.view.line;
     onPick?.(pathOf(next), line?.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id });
     say(`Pitón de ${nameOf(next)}`);
+  }
+  /** Coincident nozzles stagger their reach pills: this line's place among them. */
+  function endDrop(key: string) {
+    const g = endGroups.find((grp) => grp.some((e) => e.key === key));
+    if (!g) return 0;
+    const keys = lineOrder.filter((k) => g.some((e) => e.key === k));
+    return Math.max(0, keys.indexOf(key));
+  }
+  /** True when no other branch nozzle sits higher than this nozzle (so its pill rides above its arc). */
+  function isTopStream(endY: number) {
+    if (!otherLines.length) return true;
+    const minY = Math.min(layout.nodes[last].y, ...otherLines.map((o) => o.layout.nodes.at(-1)!.y));
+    return endY <= minY + 1;
   }
 
   const js = $derived(joints(scenario).map((j) => (junctionAtJoint(j.index) ? { ...j, mismatch: false, auto: false, missing: false, placed: [] } : j)));
@@ -781,6 +797,7 @@
   const jetView = (x: number, y: number) => ({
     right: ((camX + viewWidth) / zoom - x) / nozzleK,
     top: (camY / zoom - y) / nozzleK,
+    bottom: ((camY + viewHeight - coverPx) / zoom - y) / nozzleK,
   });
 
   const selectedHose = $derived(selectedSectionIndex >= 0 ? layout.hoses[selectedSectionIndex] : undefined);
@@ -954,6 +971,43 @@
     return g;
   }
   const gaugeAt = (i: number) => gauges[i];
+  /**
+   * Where the X-Ray band note pins: the top-centre of the visible canvas,
+   * stepping left / right / down a row around the lifted gauges' name tags and
+   * the floor badges. When a whole-lay view lifts gauge rows into the whole
+   * top band, the note drops below the drawing instead — the ground band the
+   * gauges never enter — beside (never over) the ground-lane captions.
+   * Screen-space freedom test against the same boxes overlays avoid.
+   */
+  const xrayPin = $derived.by(() => {
+    const wS = 228;
+    const hS = 24;
+    const maxY = Math.max(6, viewHeight - coverPx - hS - 6);
+    const boxes: { x1: number; x2: number; y1: number; y2: number }[] = [];
+    for (const g of [...gauges, ...otherGauges.flat().filter((g): g is { x: number; y: number } => g !== null)]) {
+      boxes.push({
+        x1: g.x * zoom - camX - 42 * gaugeK * zoom, x2: g.x * zoom - camX + 42 * gaugeK * zoom,
+        y1: g.y * zoom - camY - 46 * gaugeK * zoom, y2: g.y * zoom - camY + 42 * gaugeK * zoom,
+      });
+    }
+    for (const f of layout.floors) {
+      if (f.above > 0 && f.above % labelEvery === 0)
+        boxes.push({ x1: viewWidth - 118, x2: viewWidth - 4, y1: f.y * zoom - camY - 10, y2: f.y * zoom - camY + 10 });
+    }
+    for (const l of hoseLabels) {
+      const half = measureLabel(l.text) / 2 + 16;
+      boxes.push({ x1: l.x * zoom - camX - half, x2: l.x * zoom - camX + half, y1: l.y * zoom - camY - 9, y2: l.y * zoom - camY + 9 });
+    }
+    const free = (cx: number, cy: number) =>
+      cy >= 6 && cy <= maxY && cx - wS / 2 >= 6 && cx + wS / 2 <= viewWidth - 6 &&
+      !boxes.some((b) => cx - wS / 2 < b.x2 && cx + wS / 2 > b.x1 && cy < b.y2 && cy + hS > b.y1);
+    const xs = [viewWidth / 2, viewWidth - wS / 2 - 10, wS / 2 + 10, viewWidth * 0.35, viewWidth * 0.65];
+    for (const row of [8, 36, 64, 92, Math.max(8, maxY - 26)]) {
+      const cx = xs.find((x) => free(x, row));
+      if (cx !== undefined) return { left: camX / zoom, center: (camX + cx) / zoom, top: (camY + row) / zoom };
+    }
+    return { left: camX / zoom, center: (camX + Math.min(viewWidth - wS / 2 - 8, Math.max(wS / 2 + 8, viewWidth / 2))) / zoom, top: (camY + 8) / zoom };
+  });
   /** Every line's gauges (owner, 2026-10-17: none hidden), beside those already placed and tagged with the line. */
   const otherGauges = $derived.by(() => {
     const placed = gauges.map((g) => ({ x: g.x, y: g.y }));
@@ -1015,8 +1069,10 @@
   // steals a tap. Text is formatted once here, from the same values the
   // inspector shows; the DOM only renders it.
   const LABEL_PX_PER_CHAR = 7;
+  // The lock state is drawn as its own SVG pill beside the caption (a badge in
+  // --font-mono materials, not an emoji): platform-stable, legible in both themes.
   const hoseLabelText = (s: Scenario["sections"][number], slackM: number) =>
-    `${s.lengthFree ? "🔓" : "🔒"} ${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}${slackM >= 0.5 ? ` · holgura ${u.l(slackM, 1)} ${u.length}` : ""}`;
+    `${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}${slackM >= 0.5 ? ` · holgura ${u.l(slackM, 1)} ${u.length}` : ""}`;
   // Shorter captions a crowded hose falls back to, longest first; the inspector keeps the rest.
   const hoseLabelShort = (s: Scenario["sections"][number]) => [`${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}`, `${u.l(s.lengthM)} ${u.length}`];
   const measureLabel = (text: string) => LABEL_PX_PER_CHAR * text.length + 8;
@@ -1098,7 +1154,8 @@
       }
       // Nothing clear: keep it in view, but never off the canvas.
       if (!found && inView) sy = Math.max(8 + bh / 2, Math.min(viewHeight - 8 - bh / 2, baseY));
-      boxes.push({ x: sx - bw / 2, y: sy - bh / 2, w: bw, h: bh });
+      // The lock pill rides to the left of the caption: reserve it in the box others clear.
+      boxes.push({ x: sx - bw / 2 - 20, y: sy - bh / 2, w: bw + 20, h: bh });
       out.push({ index: h.index, text, x: (sx + camX) / zoom, y: (sy + camY) / zoom, angle });
     }
     return out;
@@ -1293,9 +1350,10 @@
 </script>
 
 {#snippet aimControl()}
-  <label class="canvas-aim">Inclinación {scenario.nozzle.aimDeg}°
+  <label class="canvas-aim"><span class="aim-name">{phone ? `Inclinación ${scenario.nozzle.aimDeg}°` : `Ángulo ${scenario.nozzle.aimDeg}°`}</span>
     <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg}
       aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg} grados sobre la horizontal`}
+      title={selectedTestAngle != null ? `Inclinación del chorro · Ensayo a ${selectedTestAngle}°` : "Inclinación del chorro"}
       oninput={(e) => onIntent({ kind: "set-nozzle-aim", line: view.path, aimDeg: e.currentTarget.valueAsNumber })} />
     <small>{selectedTestAngle != null ? `Ensayo a ${selectedTestAngle}°` : "Sin ángulo de ensayo registrado"}</small>
   </label>
@@ -1346,7 +1404,7 @@
     <svg width="100%" height="24" aria-hidden="true">
       <line x1="0" y1="23" x2="100%" y2="23" />
       {#each horizontalTicks as tick (tick.value)}
-        <g transform={`translate(${tick.x} 0)`}><line y1="18" y2="24" />{#if !shortPortrait || tick.x > 68}<text y="13" text-anchor="middle">{tick.label}</text>{/if}</g>
+        <g transform={`translate(${tick.x} 0)`}><line class:minor={tick.minor} y1={tick.minor ? 20.5 : 18} y2="24" />{#if !tick.minor && (!shortPortrait || tick.x > 68)}<text y="13" text-anchor="middle">{tick.label}</text>{/if}</g>
       {/each}
     </svg>
   </div>
@@ -1387,19 +1445,28 @@
         onpointerup={cancelHold}
         onpointercancel={cancelHold}
       >
-        <!-- Floors: bands, lines, labels -->
+        <defs>
+          <!-- Subsurface hatch under the curb: a diagonal soil section (UX.md §5, flat lines, no texture). -->
+          <pattern id={hatchId} width={7 * k} height={7 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line class="hatch-line" x1="0" y1="0" x2="0" y2={7 * k} stroke-width={1.1 * k} />
+          </pattern>
+        </defs>
+        <!-- Floors: bands, slabs, lines, labels -->
         {#each layout.floors as f (f.elevationM)}
           {#if f.above > 0 && f.above % 2 === 0}
             <rect class="band" x="0" y={f.y} width={layout.widthPx} height={floorM * PX_PER_M} />
           {/if}
         {/each}
         <rect class="ground" x="0" y={layout.groundY} width={layout.widthPx} height={layout.heightPx - layout.groundY} />
+        <rect class="subsurface" x="0" y={layout.groundY + 0.3 * PX_PER_M} width={layout.widthPx} height={0.95 * PX_PER_M} fill={`url(#${hatchId})`} />
         {#each layout.floors as f (f.elevationM)}
           {#if f.above > 0}
-            <line class="floor" x1="0" x2={layout.widthPx} y1={f.y} y2={f.y} stroke-width={k} />
+            <rect class="slab" x="0" y={f.y} width={layout.widthPx} height={0.34 * PX_PER_M} />
+            <line class="floor" x1="0" x2={layout.widthPx} y1={f.y} y2={f.y} stroke-width={1.4 * k} />
           {/if}
         {/each}
-        <line class="ground-line" x1="0" x2={layout.widthPx} y1={layout.groundY} y2={layout.groundY} stroke-width={1.5 * k} />
+        <line class="ground-line" x1="0" x2={layout.widthPx} y1={layout.groundY} y2={layout.groundY} stroke-width={2 * k} />
+        <line class="curb" x1="0" x2={layout.widthPx} y1={layout.groundY + 0.3 * PX_PER_M} y2={layout.groundY + 0.3 * PX_PER_M} stroke-width={1.1 * k} />
         <!-- The ground caption sits on its own lance, pinned near the visible right edge (§10.8). -->
         <text
           class="floor-label caption"
@@ -1424,12 +1491,15 @@
             <RearTruck ports={truckPorts} selected={selection?.kind === "pump"} />
           </g>
         </g>
-        <!-- Connections are diagram leaders, not hose length or port elevation. -->
+        <!-- Connections are smooth manifold leaders from discharge stub to node 0. -->
         {#each truckPorts as port, i}
-          {@const y = truckY + rearOutletY(i) * k}
+          {@const sy = truckY + rearOutletY(i) * k}
+          {@const sx = truckX + 71 * k}
+          {@const nx = layout.nodes[0].x}
+          {@const ny = layout.nodes[0].y}
           <path class="source-link" class:active={port.active} class:closed={!port.open}
-            d={port.empty ? `M ${truckX + 69 * k} ${y} h ${12 * k}` : `M ${truckX + 69 * k} ${y} H ${layout.nodes[0].x - (16 - i * 2) * k} V ${layout.nodes[0].y} H ${layout.nodes[0].x}`}
-            stroke-width={(port.active ? 2.5 : 1) * k} />
+            d={port.empty ? `M ${sx} ${sy} h ${10 * k}` : `M ${sx} ${sy} C ${sx + 9 * k} ${sy} ${nx - 9 * k} ${ny} ${nx} ${ny}`}
+            stroke-width={(port.active ? 2.6 : 1.2) * k} />
         {/each}
         <text class="tag" x={truckX + 10 * k} y={layout.groundY + 16 * k}>Bomba</text>
 
@@ -1495,6 +1565,8 @@
               <NozzleDrawing
                 jet={jetOf(o.view, o.result)}
                 view={jetView(end.x, end.y)}
+                labelSlot={endDrop(o.key)}
+                labelAbove={isTopStream(end.y)}
                 {waterPhase}
                 small={nozzleSmall}
                 nozzle={o.view.line.nozzle}
@@ -1545,14 +1617,22 @@
             onpointerenter={(e) => hoverOn(e, { kind: "section", id: authoredId(hd.index) })}
             onpointerleave={() => (hovered = null)}
           />
-          <text class="tag" transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>{lbl.text}</text>
+          {@const tagW = lbl.text.length * 5.8}
+          <g transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>
+            <g class="lock-pill" class:free={s.lengthFree} transform={`translate(${-(tagW / 2 + 9) * k} ${-3.5 * k}) scale(${k})`}>
+              <rect class="pill-box" x="-6" y="-6.5" width="12" height="13" rx="3.5" />
+              <rect class="lock-body" x="-2.2" y="-0.3" width="4.4" height="4.4" rx="0.8" />
+              <path class="lock-shackle" d={s.lengthFree ? "M -1.3 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v0.5" : "M -1.4 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v1.2"} />
+            </g>
+            <text class="tag">{lbl.text}</text>
+          </g>
         {/each}
 
         <!-- Hovered: the line behind comes forward over the edited one. -->
         {#each otherLines.filter((o) => o.key === peek?.key) as o (o.key)}{@render otherLine(o, true)}{/each}
 
         {#if showXRay || pinnedA}
-          <XRayOverlay showHgl={showXRay} profile={hgl} nodes={layout.nodes} xAt={layout.xAt} groundY={layout.groundY} {k} {pinnedA} />
+          <XRayOverlay showHgl={showXRay} profile={hgl} nodes={layout.nodes} xAt={layout.xAt} groundY={layout.groundY} {k} {pinnedA} pin={xrayPin} />
         {/if}
 
         <!-- Couplings and their fittings (MODEL.md §3.10): adapters where coupling sizes differ, valves -->
@@ -1572,6 +1652,10 @@
                 <path class="adapter" class:auto={part.auto} d={`M ${part.x} ${-part.l} L ${part.x + part.len} ${-part.r} L ${part.x + part.len} ${part.r} L ${part.x} ${part.l} Z`}>
                   <title>{part.auto ? "Adaptador automático" : "Adaptador"} {sizeLabel(part.upIn)} → {sizeLabel(part.downIn)}</title>
                 </path>
+                {#if !part.auto}
+                  <!-- Milled top edge: the cone reads as machined metal (UX.md §5). -->
+                  <line class="adapter-hi" x1={part.x + 1.5} y1={-part.l + 1.2} x2={part.x + part.len - 1.5} y2={-part.r + 1.2} />
+                {/if}
                 {#if i > 0 && i < last}
                   <!-- The steel coupling rings sit on the cone's outer faces, each as tall as the hose it meets -->
                   <rect class="coupling" x={part.x - 2} y={-part.l - 2} width="3.5" height={2 * part.l + 4} rx="1.5" />
@@ -1579,6 +1663,7 @@
                 {/if}
               {:else if part.kind === "coupling"}
                 <rect class="coupling" x="-3.5" y="-9" width="7" height="18" rx="1.5" />
+                <rect class="coupling-hi" x="-2.3" y="-7.7" width="2.1" height="6.6" rx="1" />
               {:else if part.kind === "valve"}
                 <g class="valve" transform={`translate(${part.x} 0)`}>
                   <path d="M -6 -6 L 6 6 L 6 -6 L -6 6 Z" />
@@ -1660,9 +1745,21 @@
           {/if}
         {/each}
 
-                <!-- The height axis (owner, 2026-10-16): pinned to the view's left edge, over the drawing (a halo keeps it legible on the truck), under the gauges, which float above it. -->
+        <!-- The elevation axis: compact right-edge architectural pills above "Piso 1 · 0 m",
+             forming one unified vertical ruler that never obscures the fire apparatus. -->
         {#each layout.floors as f (f.elevationM)}
-          {#if f.above > 0 && f.above % labelEvery === 0 && !(f.y > truckY - 78 * k && f.y < layout.groundY && truckX * zoom - camX < 110)}<text class="floor-label axis" x={camX / zoom + 8 * k} y={f.y + 14 * k}>Piso {f.above + 1} · {u.l(f.elevationM)} {u.length}</text>{/if}
+          {#if f.above > 0 && f.above % labelEvery === 0}
+            {@const elevVal = u.to(f.elevationM, "m")}
+            {@const elevStr = Math.abs(elevVal - Math.round(elevVal)) < 0.05 ? String(Math.round(elevVal)) : u.l(f.elevationM, 1)}
+            {@const label = `P${f.above + 1} · ${elevStr} ${u.length}`}
+            {@const w = (label.length * 5.7 + 13) * k}
+            <g class="floor-badge" transform={`translate(${(camX + viewWidth) / zoom - 6 * k} ${f.y})`}>
+              <title>Piso {f.above + 1} · {elevStr} {u.length}</title>
+              <rect x={-w} y={-8 * k} width={w} height={16 * k} rx={4 * k} />
+              <rect class="badge-tick" x={-2.8 * k} y={-8 * k} width={2.8 * k} height={16 * k} rx={1.4 * k} />
+              <text class="floor-label axis" x={-w / 2 - 1 * k} y={3.3 * k} text-anchor="middle">{label}</text>
+            </g>
+          {/if}
         {/each}
         <!-- Gauge tap targets stay under the nozzle, so its bale takes the tap; the dials are drawn after it (below). -->
         {#if showGauges}
@@ -1704,6 +1801,8 @@
             measureSpan
             jet={jetOf(view, result)}
             view={jetView(layout.nodes[last].x, layout.nodes[last].y)}
+            labelSlot={endDrop(editedKey)}
+            labelAbove={isTopStream(layout.nodes[last].y)}
             {waterPhase}
             small={nozzleSmall}
             nozzle={scenario.nozzle}
@@ -1812,7 +1911,7 @@
             <button type="button" aria-label={`Acortar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM - 15 })}>−{u.l(15, 0)} {u.length}</button>
             <span class="len">{u.l(s.lengthM)} {u.length}</span>
             <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM + 15 })}>+{u.l(15, 0)} {u.length}</button>
-            <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: intentSection(i)! })}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
+            <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} title={s.lengthFree ? "Largo libre: el largo sigue al acople" : "Largo fijo: el tramo no se estira"} onclick={() => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: intentSection(i)!, })}>{s.lengthFree ? "Largo libre" : "Largo fijo"}</button>
           </div>
           <Actions target={{ kind: "section", id: s.id! }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
           {@render removeButton()}
@@ -1946,7 +2045,7 @@
       <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A ✓" : "Fijar A"}</button>
     {/if}
   {/if}
-  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%{trueScale ? "" : ` · ×${EXAGGERATION}`}</span>{/if}
+  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
     <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
@@ -2012,6 +2111,7 @@
   .compact-axis span { position: absolute; top: 0; left: 0; }
   .distance-axis svg { display: block; }
   .distance-axis line { stroke: var(--line-strong); }
+  .distance-axis line.minor { stroke: var(--line); }
   .distance-axis text { fill: var(--ink); font-family: var(--font-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .canvas.phone .body { flex: 1; min-height: 0; }
   .spot { cursor: pointer; outline: none; }
@@ -2044,13 +2144,29 @@
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .band { fill: var(--band); opacity: 0.55; }
+  .band { fill: var(--band); opacity: 0.5; }
   .ground { fill: var(--ground); }
-  .floor { stroke: color-mix(in srgb, var(--ink) 13%, transparent); stroke-dasharray: 5 5; }
+  /* Crisp architectural slabs: a solid floor line over its slab band (replaces the dashed hairline). */
+  .floor { stroke: color-mix(in srgb, var(--ink) 38%, transparent); }
+  .slab { fill: color-mix(in srgb, var(--ink) 9%, transparent); }
+  .hatch-line { stroke: color-mix(in srgb, var(--ink) 24%, transparent); }
+  .subsurface { opacity: 0.8; }
+  .curb { stroke: color-mix(in srgb, var(--ink) 34%, transparent); }
   .ground-line { stroke: color-mix(in srgb, var(--ink) 62%, transparent); }
-  .floor-label, .tag { font-size: calc(11px * var(--k)); fill: var(--muted); pointer-events: none; }
+  .floor-badge rect { fill: color-mix(in srgb, var(--surface) 84%, transparent); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .floor-badge .badge-tick { fill: var(--elevation); opacity: 0.85; stroke: none; }
+  .floor-badge .floor-label { font-family: var(--font-mono); font-size: calc(9.5px * var(--k)); font-weight: 650; fill: var(--ink); stroke: none; }
+  .floor-label, .tag { font-family: var(--font-mono); font-size: calc(10.5px * var(--k)); fill: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
   .axis { paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
-  .tag { text-anchor: middle; font-size: calc(12px * var(--k)); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
+  .tag { text-anchor: middle; font-size: calc(11px * var(--k)); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
+  /* Length-lock badge: closed = fixed length, open shackle (accent) = free. */
+  .lock-pill { pointer-events: none; }
+  .lock-pill .pill-box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+  .lock-pill .lock-body { fill: var(--ink); }
+  .lock-pill .lock-shackle { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; }
+  .lock-pill.free .pill-box { fill: var(--accent-soft); stroke: var(--accent); }
+  .lock-pill.free .lock-body { fill: var(--accent); }
+  .lock-pill.free .lock-shackle { stroke: var(--accent); }
   .pump { cursor: pointer; outline: none; }
   .truck-hit { fill: transparent; }
   .pump:focus-visible .truck-hit, .pump:hover .truck-hit { stroke: var(--accent); stroke-width: 2; }
@@ -2058,6 +2174,8 @@
   .source-link.active { stroke: var(--water); }
   .source-link.closed { stroke-dasharray: 3 3; }
   .coupling, .lane-coupling { fill: var(--equipment-metal); stroke: var(--equipment-edge); stroke-width: 1; }
+  .coupling-hi { fill: color-mix(in srgb, var(--equipment-metal) 55%, #fff); pointer-events: none; }
+  .adapter-hi { stroke: color-mix(in srgb, var(--fitting) 45%, #fff); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
   .gauge { pointer-events: none; }
   /* Painted fittings are real targets (the ≥44 px handle circle stays as padding & keyboard focus). */
   .fittings { pointer-events: visiblePainted; }
@@ -2111,6 +2229,21 @@
   .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
+  /* Desktop (≥1024 px): one compact instrument row that fits inside 1024 px without
+     clipping any button (2026-12-18). Missing-adapter notice still wraps cleanly. */
+  @media (min-width: 1024px) {
+    .canvas:not(.phone) .toolbar:not(.compact):not(:has(.missing-note)) { flex-wrap: nowrap; gap: 4px; padding: 5px 6px; }
+    .canvas:not(.phone) .toolbar:not(.compact) > * { flex: none; }
+    .canvas:not(.phone) .toolbar:not(.compact) .reach-control,
+    .canvas:not(.phone) .toolbar:not(.compact) .xray-toggle,
+    .canvas:not(.phone) .toolbar:not(.compact) .pin-toggle { min-height: 32px; padding: 0 7px; font-size: 11.5px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim { flex: 1 1 58px; min-width: 56px; max-width: 104px; width: auto; min-height: 32px; align-content: center; gap: 1px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim small { display: none; }
+    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim .aim-name { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
+    .canvas:not(.phone) .toolbar:not(.compact) .badge { font-size: 10.5px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .zoom { gap: 2px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .zoom button { height: 32px; min-width: 26px; padding: 0 5px; font-size: 11.5px; }
+  }
   .badge { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
   .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
   .joint-bar { justify-items: stretch; padding: 10px; }

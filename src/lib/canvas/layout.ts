@@ -67,7 +67,7 @@ export function layoutPressures(
   ];
 }
 
-export type RulerTick = { value: number; x: number; label: string };
+export type RulerTick = { value: number; x: number; label: string; minor?: boolean };
 
 export type RulerParams = {
   /** The drawn layout: world px ↔ station metres. */
@@ -83,7 +83,9 @@ export type RulerParams = {
 
 /**
  * The display-only ruler's ticks. The geometry stays in metres, including in
- * feet mode; picks a 1/2/5 step wide enough to keep labels apart.
+ * feet mode; picks a 1/2/5 step wide enough to keep labels apart. Each major
+ * tick carries its label; the minors between them (a fifth of the step) are
+ * unlabelled and only land where they stay clear of the ruler's ends.
  */
 export function rulerTicks(p: RulerParams): RulerTick[] {
   const perUnit = PX_PER_M * p.zoom * p.fromDisplay(1);
@@ -96,6 +98,13 @@ export function rulerTicks(p: RulerParams): RulerTick[] {
   for (let value = Math.ceil(left / step) * step; value <= right && ticks.length < 100; value += step) {
     const x = p.layout.xAt(p.fromDisplay(value)) * p.zoom - p.camX;
     if (x >= 18 && x <= p.viewWidth - 18) ticks.push({ value, x, label: value.toFixed(Math.max(0, -Math.floor(Math.log10(step)))) });
+  }
+  const minor = step / 5;
+  const at = (v: number) => p.layout.xAt(p.fromDisplay(v)) * p.zoom - p.camX;
+  for (let v = Math.ceil(left / minor) * minor; v <= right; v += minor) {
+    if (Math.abs(v / step - Math.round(v / step)) < 1e-9) continue;
+    const x = at(v);
+    if (x >= 14 && x <= p.viewWidth - 14) ticks.push({ value: Math.round(v * 1000) / 1000, x, label: "", minor: true });
   }
   return ticks;
 }

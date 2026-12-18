@@ -14,6 +14,7 @@
     groundY,
     k,
     pinnedA = null,
+    pin,
   }: {
     showHgl?: boolean;
     profile: HglProfile;
@@ -22,6 +23,8 @@
     groundY: number;
     k: number;
     pinnedA?: PinnedSnapshot | null;
+    /** The visible canvas's left edge, centre and top edge in world px, where the pinned band note lives. */
+    pin?: { left: number; center: number; top: number } | null;
   } = $props();
 
   const topCouplingY = $derived(nodes.length ? Math.min(...nodes.map((n) => n.y)) : groundY);
@@ -30,7 +33,7 @@
   );
   const maxHeadM = $derived(Math.max(profile.maxHeadM, ghostMaxHead, 1));
   // Place max head cleanly above the highest coupling while staying inside the SVG sky.
-  const targetTopY = $derived(Math.max(24 * k, topCouplingY - 76 * k));
+  const targetTopY = $derived(Math.max(26 * k, topCouplingY - 96 * k));
   const headScale = $derived(Math.max(0.5, (groundY - targetTopY) / maxHeadM));
   const yHead = (headM: number) => groundY - headM * headScale;
 
@@ -89,6 +92,9 @@
       label: `A · ${u.l(pinnedA.reachM, 1)} ${u.length}`,
     };
   });
+
+  /** Unique id for this overlay's friction hatch (several overlays can share a page). */
+  const hatchId = `friction-hatch-${Math.random().toString(36).slice(2, 7)}`;
 </script>
 
 <g class="xray-overlay" aria-hidden="true">
@@ -99,9 +105,16 @@
   {/if}
 
   {#if showHgl && livePts.length >= 2 && staticY !== null}
-    <!-- Shaded amber friction-loss wedge between static pump head and live HGL -->
+    <defs>
+      <pattern id={hatchId} width={6 * k} height={6 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <line class="hatch-line" x1="0" y1="0" x2="0" y2={6 * k} stroke-width={1 * k} />
+      </pattern>
+    </defs>
+    <!-- Shaded amber friction-loss wedge between static pump head and live HGL,
+         a flat fill plus a subtle hatch so it reads as a loss band, not sky. -->
     {#if wedgePolygon}
       <polygon class="friction-wedge" points={wedgePolygon} />
+      <polygon class="friction-wedge-hatch" points={wedgePolygon} fill={`url(#${hatchId})`} />
     {/if}
 
     <!-- Static pump-head horizontal reference line -->
@@ -114,9 +127,21 @@
       stroke-width={1.5 * k}
       stroke-dasharray={`${6 * k} ${4 * k}`}
     />
-    <text class="static-label" x={livePts[0].x} y={Math.max(14 * k, staticY - 7 * k)} font-size={10.5 * k}>
-      HGL · Bomba {u.p(profile.pumpPsi, 0)} {u.pressure} (escala vertical de carga)
-    </text>
+    <!-- Compact single-line HGL legend pill pinned cleanly inside the visible sky -->
+    {#if pin}
+      {@const base = `HGL · ${u.p(profile.pumpPsi, 0)} ${u.pressure}`}
+      {@const lastPt = livePts[livePts.length - 1]}
+      {@const loss = profile.flowing && lastPt.lossPsi >= 0.5 ? `−${u.p(lastPt.lossPsi, 1)} ${u.pressure}` : ""}
+      {@const totalText = loss ? `${base} · ${loss}` : base}
+      {@const w = (totalText.length * 6.0 + 30) * k}
+      <g class="hgl-note" transform={`translate(${pin.center} ${pin.top + 11 * k})`}>
+        <rect x={-w / 2} y={-11 * k} width={w} height={22 * k} rx={6 * k} />
+        <line class="note-swatch" x1={-w / 2 + 8 * k} y1={0} x2={-w / 2 + 21 * k} y2={0} stroke-width={1.6 * k} stroke-dasharray={`${3.5 * k} ${2.5 * k}`} />
+        <text class="static-label" x={-w / 2 + 26 * k} y={3.5 * k} font-size={10.5 * k}>
+          {base}{#if loss}<tspan class="sep">{"\u00a0·\u00a0"}</tspan><tspan class="loss-tspan">{loss}</tspan>{/if}
+        </text>
+      </g>
+    {/if}
 
     <!-- Ghost A HGL reference line -->
     {#if ghostHglPolyline}
@@ -128,7 +153,7 @@
       />
     {/if}
 
-    <!-- Vertical pressure stems from couplings up to HGL nodes -->
+    <!-- Vertical pressure stems from couplings up to HGL nodes: solid and thin, elevation vs. friction -->
     {#each livePts as pt, i (i)}
       <line
         class="stem"
@@ -138,7 +163,6 @@
         x2={pt.x}
         y2={pt.yHgl}
         stroke-width={1.25 * k}
-        stroke-dasharray={`${3 * k} ${3 * k}`}
       />
     {/each}
 
@@ -147,42 +171,32 @@
 
     {#each livePts as pt, i (i)}
       <circle class="hgl-node" class:low={pt.low} cx={pt.x} cy={pt.yHgl} r={4 * k} stroke-width={1.5 * k} />
-      {#if i === livePts.length - 1 && profile.flowing && pt.lossPsi >= 0.5}
-        <text class="loss-label" x={pt.x + 7 * k} y={(staticY + pt.yHgl) / 2 + 3 * k} font-size={10.5 * k}>
-          −{u.p(pt.lossPsi, 1)} {u.pressure}
-        </text>
-      {/if}
     {/each}
   {/if}
 </g>
 
 <style>
   .xray-overlay { pointer-events: none; }
-  .friction-wedge { fill: var(--friction); fill-opacity: 0.16; }
+  .friction-wedge { fill: var(--friction); fill-opacity: 0.13; }
+  .friction-wedge-hatch { opacity: 0.5; }
+  .hatch-line { stroke: color-mix(in srgb, var(--friction) 60%, transparent); }
   .static-hgl { stroke: var(--muted); opacity: 0.75; }
   .static-label {
     font-family: var(--font-mono);
     font-weight: 700;
     fill: var(--muted);
-    paint-order: stroke;
-    stroke: var(--surface);
-    stroke-width: calc(3px * var(--k, 1));
-    stroke-linejoin: round;
+    font-variant-numeric: tabular-nums;
   }
+  .hgl-note rect { fill: color-mix(in srgb, var(--surface) 92%, transparent); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hgl-note .static-label { paint-order: normal; stroke: none; fill: var(--ink); }
+  .hgl-note .sep { fill: var(--muted); }
+  .hgl-note .loss-tspan { fill: var(--friction); }
   .live-hgl { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }
-  .stem { stroke: var(--water); opacity: 0.45; }
+  .stem { stroke: var(--water); opacity: 0.4; }
   .stem.low { stroke: var(--warn); opacity: 0.85; }
   .hgl-node { fill: var(--water); stroke: var(--surface); }
   .hgl-node.low { fill: var(--warn); }
-  .loss-label {
-    font-family: var(--font-mono);
-    font-weight: 700;
-    fill: var(--friction);
-    paint-order: stroke;
-    stroke: var(--surface);
-    stroke-width: calc(3px * var(--k, 1));
-    stroke-linejoin: round;
-  }
+  .note-swatch { stroke: var(--muted); opacity: 0.75; }
   .ghost-hgl { fill: none; stroke: var(--elevation); opacity: 0.8; stroke-linecap: round; stroke-linejoin: round; }
   .ghost-stream { fill: none; stroke: var(--elevation); opacity: 0.65; stroke-linecap: round; }
   .ghost-tick { stroke: var(--elevation); opacity: 0.85; }

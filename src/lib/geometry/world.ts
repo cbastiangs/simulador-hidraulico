@@ -155,15 +155,19 @@ const axis = (deg: number): Point => {
 
 /**
  * The hose's drawn contour: sampled points from `a` to `b` that hang as a sag
- * when there is slack in the air, and rise as smooth schematic arches where
- * the hose lies on the floor. Visual only: never a hydraulic number, and never
- * a hard switch — sag and arches blend continuously.
+ * when there is slack in the air, and drape as a low serpentine where the hose
+ * lies on the floor. Visual only: never a hydraulic number, and never a hard
+ * switch — sag and drape blend continuously.
  *
  * The hanging sag is the shallow-curve formula capped by the floor beneath the
- * hose; whatever slack the sag can't use feeds floor arches whose height fades
- * to nothing about 2 m above the floor. As the horizontal run vanishes the
- * contour blends into compact schematic coils, so a zero-run hose never divides
- * by its chord, never jumps shape, and reads as a short stack, not a tall ring.
+ * hose; whatever slack the sag can't use feeds floor folds. The drape is a
+ * smooth serpentine, not a bounce: its profile stays low near the pavement
+ * (a stack of folded hose, never a spring coil), one fold per stretch of
+ * chord, more folds only when the slack demands them; the folds' arc stands
+ * for the slack it shows (c + (π·A·N)²/c ≈ c + slack). As the horizontal run
+ * vanishes the contour blends into compact schematic coils, so a zero-run
+ * hose never divides by its chord, never jumps shape, and reads as a short
+ * stack, not a tall ring.
  */
 function buildContour(a: Point, b: Point, slackPx: number, floorY: number) {
   const dx = b.x - a.x;
@@ -187,9 +191,15 @@ function buildContour(a: Point, b: Point, slackPx: number, floorY: number) {
   const sagPx = Math.max(0, Math.min(desiredSagPx, floorSagPx));
 
   const used = desiredSagPx > 1e-6 ? (sagPx / desiredSagPx) ** 2 : 0;
-  const remainingSlackPx = Math.max(0, slackPx * (1 - used));
-  const waves = Math.min(12, Math.max(1, lengthM / 6));
-  const amplitudePx = Math.min(4, Math.sqrt((remainingSlackPx / PX_PER_M) * Math.max(chordM, 1) / (waves * waves) * 0.3)) * PX_PER_M;
+  const remainingSlackM = Math.max(0, slackPx * (1 - used)) / PX_PER_M;
+  // The low ground drape: folds as long as the chord wants (one per ~6 m),
+  // more only when the remaining slack demands them, with the profile capped
+  // near the pavement so even extreme slack reads as closely folded hose.
+  // Drawing choices, not a hose's physical fold length or bend radius.
+  const DRAPE_CAP_M = 0.9;
+  const spanM = Math.max(chordM, 0.5);
+  const waves = Math.min(12, Math.max(1, Math.round(spanM / 6), Math.ceil(Math.sqrt(remainingSlackM * spanM) / (Math.PI * DRAPE_CAP_M))));
+  const amplitudePx = Math.min(DRAPE_CAP_M, Math.sqrt(remainingSlackM * spanM) / (Math.PI * waves)) * PX_PER_M;
 
   // Neither sag nor floor slack: two exact endpoints, drawn straight.
   if (sagPx <= 0.01 && amplitudePx <= 0.01) return { points: [a, b], sagPx: 0, amplitudePx: 0, loopWeight: 0 };
@@ -202,7 +212,7 @@ function buildContour(a: Point, b: Point, slackPx: number, floorY: number) {
   const loopWeight = 1 - smoothstep(0, 0.5, chordM);
   const coilRadius = Math.min(0.75 * PX_PER_M, slackPx / (2 * Math.PI));
   const turns = coilRadius > 1e-9 ? Math.min(8, slackPx / (2 * Math.PI * coilRadius)) : 1;
-  const baseCount = Math.max(24, Math.ceil(waves * 8));
+  const baseCount = Math.max(24, Math.ceil(waves * 10));
   const n = loopWeight > 0 ? Math.min(128, Math.max(baseCount, Math.ceil(turns * 16))) : baseCount;
   const edge = Math.min(0.25, Math.max(0.04, 1 / Math.max(lengthM, 1)));
   const floorFadePx = 2 * PX_PER_M;

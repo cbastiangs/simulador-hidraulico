@@ -25,6 +25,7 @@
       {@const axis = 'M4 13 C12 13 12 9 19 10 S26 13 32 12'}
       <path class="outline" d={axis} stroke-width={w + 1.8} />
       <path class="hose" d={axis} stroke-width={w} />
+      <path class="sheen" d={axis} stroke-width={Math.max(1, w * 0.16)} transform="translate(0 -1.6)" />
       {#each [4, 32] as x}
         <rect class="steel" x={x-2.5} y={(x === 4 ? 13 : 12) - w / 2 - 2} width="5" height={w + 4} rx="1" />
       {/each}
@@ -75,21 +76,26 @@
 </div>
 
 <style>
-  .strip { display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; width: 78px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-2); }
+  /* The desktop column (2026-12-18): a compact two-column grid, so all seven
+     pieces stay fully visible beside a short drawing (they used to clip past
+     "Neblina" at 1024×768). Targets keep their 44 px minimum. */
+  .strip { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 6px 5px; width: 118px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-2); align-content: start; }
+  .title { grid-column: 1 / -1; font-size: 9.5px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); text-align: center; padding: 1px 0 3px; }
   /* The phone's tray: every piece in one row, no scrolling (390 px fits seven). */
   .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); background: var(--surface-2); }
   .row .piece { min-width: 0; font-size: 10px; padding: 4px 0; }
   .row svg { width: 32px; }
-  .title { font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); text-align: center; padding: 2px 0 4px; }
-  .piece { display: grid; justify-items: center; gap: 2px; min-height: 52px; min-width: 68px; padding: 4px 2px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 11px; font-weight: 650; cursor: pointer; flex: none; }
+  .piece { display: grid; justify-items: center; gap: 2px; min-height: 44px; min-width: 0; padding: 4px 2px 3px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 10.5px; font-weight: 650; cursor: pointer; }
   .piece:hover { background: var(--surface); border-color: var(--line); }
   .piece.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: 0 1px 2px rgba(24, 95, 209, 0.14); }
   .piece.eraser { color: var(--warn); }
   .piece.eraser.on { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
   .piece:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .hose { stroke: var(--hose); fill: none; stroke-linecap: butt; }
   svg { stroke-linejoin: round; }
+  .strip:not(.row) svg { width: 34px; height: 22px; }
+  .hose { stroke: var(--hose); fill: none; stroke-linecap: butt; }
   .outline { fill: none; stroke: var(--equipment-edge); }
+  .sheen { fill: none; stroke: #fff; stroke-opacity: 0.35; stroke-width: 1.4; }
   .steel { fill: var(--equipment-metal); stroke: var(--equipment-edge); stroke-width: 1.1; }
   .rubber { fill: var(--equipment-rubber); stroke: var(--equipment-metal); stroke-width: 1; }
   .handle { stroke: var(--equipment-paint); stroke-width: 2.1; stroke-linecap: round; }

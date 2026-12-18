@@ -34,9 +34,14 @@
 </script>
 
 {#if peeked}<path class="peek-outline" {d} stroke-width={width + 6 * k} />{/if}
+<!-- Tubular depth (UX.md §5): a soft contact shadow below, a crisp dark rim,
+     a shaded underside and an off-centre specular above, so a flat stroke
+     reads as a hose lying on pavement. Offsets are shares of the width. -->
+<path class="hose-shadow" {d} stroke-width={width * 1.22} transform={`translate(0 ${width * 0.5})`} />
 <path class="hose-outline" {d} stroke-width={width + 2 * border * k} />
 <path class="hose" class:idle={idle} {d} stroke-width={width} />
-<path class="hose-sheen" class:idle={idle} {d} stroke-width={Math.max(1.2 * k, width * 0.28)} />
+<path class="hose-shade" class:idle={idle} {d} stroke-width={Math.max(1.2 * k, width * 0.34)} transform={`translate(0 ${width * 0.14})`} />
+<path class="hose-sheen" class:idle={idle} {d} stroke-width={Math.max(1.1 * k, width * 0.17)} transform={`translate(0 ${-width * 0.17})`} />
 {#if particle}
   <path class="particles" {d} stroke-width={particle.width} stroke-dasharray={particle.dasharray} use:waterPhase={particle.motion} />
 {/if}
@@ -49,8 +54,11 @@
 <style>
   .hose { stroke: var(--hose); stroke-linecap: butt; fill: none; }
   .hose.idle { opacity: 0.55; }
-  .hose-sheen { stroke: #fff; stroke-opacity: 0.22; stroke-linecap: butt; fill: none; pointer-events: none; }
-  .hose-sheen.idle { stroke-opacity: 0.08; }
+  .hose-shade { stroke: color-mix(in srgb, var(--hose) 55%, #241a16); stroke-opacity: 0.5; stroke-linecap: butt; fill: none; pointer-events: none; }
+  .hose-shade.idle { stroke-opacity: 0.22; }
+  .hose-sheen { stroke: #fff; stroke-opacity: 0.3; stroke-linecap: butt; fill: none; pointer-events: none; }
+  .hose-sheen.idle { stroke-opacity: 0.1; }
+  .hose-shadow { stroke: color-mix(in srgb, var(--ink) 60%, transparent); stroke-opacity: 0.13; stroke-linecap: butt; fill: none; pointer-events: none; }
   .hose-outline { stroke: var(--equipment-edge); stroke-linecap: butt; fill: none; pointer-events: none; }
   .peek-outline { fill: none; stroke: var(--accent); opacity: 0.55; pointer-events: none; }
   .particles { fill: none; stroke: #fff; stroke-opacity: 0.95; stroke-linecap: round; pointer-events: none; }

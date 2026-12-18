@@ -1581,9 +1581,11 @@ These are schematic indicators; tapping the truck opens the existing pump
 controls. Full names, sizes and gates remain in Descargas. The source drawing
 reserves screen space and keeps a readable size when zooming.
 
-Mark the symbol “ESQUEMA”: M11-5's actual outlets are distributed around
-the vehicle, not all on its rear. Leaders connect to the existing hydraulic
+Mark the symbol “ESQUEMA”: M11-5's actual outlets are distributed around the
+vehicle, not all on its rear. Leaders connect to the existing hydraulic
 origin and do not represent hose length, internal piping or port elevation.
+*(The “ESQUEMA” stamp itself was removed by the 2026-12-18 2D profile visual
+overhaul; the schematic-leader rule stands.)*
 Hoses retain the side-view metre/elevation geometry. This is not the deferred
 realistic M11-5 pump-panel layout, nor a change to hydraulic inputs. Broader
 practice-layout and camera changes from the visual review remain separate.
@@ -1797,6 +1799,10 @@ the editor, with enough of the cab side visible to distinguish its windows
 and both wheels. Keep the numbered outlets at their usual size. Keep
 the rear face square to the numbered outlet strip, with the “ESQUEMA”
 plate on the tailboard beneath the chevrons.
+*(Superseded 2026-12-18 by the 2D profile visual overhaul: the truck is now
+drawn in the instrument shell's materials — crimson module, slate shutters,
+diamond-plate step — with no “ESQUEMA” plate; the numbered-outlet geometry
+contracts are unchanged.)*
 For hard suction, use a gentle bend, conspicuous transverse ribs and metal
 couplings at both ends. Review the artwork at `/boquillas?only=succion` in
 development before integrating it with a supply scenario.
@@ -2188,7 +2194,79 @@ labs:
   pump status badge, and active alert without mutating the saved v4 lay
   document. Responsive at 390 px and 1024 px with 44 px targets.
 
+### 2D profile visual overhaul (2026-12-18)
 
+**Why.** The `4d41b36` polish pass left the main `Tendida` profile reading as
+a sketch beside the new instrument shell: a spring-coil ground slack, a
+cream-and-tan "ESQUEMA" truck clashing with the slate drafting backdrop and
+the dark pump deck, faint dashed floor lines whose labels hid behind the
+truck, a blunt straight-cut spray cone next to a bending reach arc, and label
+collisions on branched lays (reach vs gauge flow readings). At 1024×768 the
+wrapped two-row toolbar also squeezed the drawing until the Piezas column
+clipped past "Neblina".
 
+**Decisions** (drawing only: no hydraulic number, document field, law or
+persistence changes):
 
+- **Ground slack drapes, never bounces** (`world.ts` `buildContour`). The
+  high-amplitude `sin²` arches are replaced by a low serpentine whose profile
+  is capped at 0.9 m above the pavement: one fold per ~6 m of chord, more
+  folds only as the remaining slack demands them, the folds' arc standing for
+  the slack they show (`c + (π·A·N)²/c ≈ c + slack`). Slack stays visible and
+  the label still says "holgura"; extreme slack reads as closely folded hose,
+  not a cartoon coil.
+- **Tubular hose** (`CanvasHose.svelte`). A flat stroke gains a soft contact
+  shadow, a shaded underside and an off-centre specular, keeping the crisp
+  dark rim and the phase-locked water streaks.
+- **Metal bevels on hardware** (`WyeDrawing.svelte`, Canvas fittings). Flat
+  two-tone bevels (no gradients): milled top edges on adapters, coupling
+  highlights, a brass inlet collar and ring accents on the wye, and a
+  quarter-turn lever with a fixed dark bar + light stripe legible on both
+  themes.
+- **Modern technical apparatus** (`RearTruck.svelte`). Redrawn as a crisp
+  side-elevation fire engine in the instrument shell's materials: continuous
+  steel chassis, sloped cab windshield and LED lightbar, recessed canvas-tan
+  hose bed with aluminum rail, brushed-aluminum roll-up compartment shutters,
+  NFPA reflective stripe, lugged alloy wheels, diamond-plate rear step, and a
+  flush dark-bezel discharge manifold panel matching `Panel de bomba` at the
+  exact `rearOutletY` contract, connected to node 0 with smooth curved leaders.
+  **Supersedes the 2026-11-22 truck artwork note and the 2026-11-13 "ESQUEMA"
+  plate**: leaders remain schematic indicators, not hose length or port
+  elevation.
+- **Architectural elevation cues** (Canvas). Floor lines are solid over a thin
+  slab band; the ground gains a curb face and a diagonal subsurface hatch
+  strip. Compact mono elevation pills (`P2 · 3 m`, `P3 · 6 m`, …) pin cleanly
+  to the visible right edge above `Piso 1 · 0 m`, forming one unified vertical
+  ruler that never obscures the apparatus. The top horizontal ruler gains
+  unlabelled minor ticks.
+- **Lock pills, not emoji** (Canvas hose captions). The 🔓/🔒 emoji prefix
+  becomes a snug inline SVG lock pill beside mono hose captions (open shackle
+  in accent = free, closed = fixed length); the toolbar button reads "Largo
+  libre / Largo fijo".
+- **Precision gauges & curved stream** (`Gauge.svelte`, `NozzleDrawing.svelte`).
+  Canvas gauges share `Panel de bomba`'s double bezel, major + minor ticks,
+  red 200–300 psi overpressure arc, tapered needle, and crisp instrument face
+  (clean light surface on light mode, dark bezel on dark mode). The near-tip
+  plume follows the jet arc's own curved cubic with a feathered mist gradient
+  (solid for smooth bores). Single-line reach pills (`Alcance ≈ 44.1 m`) ride
+  above the falling shoulder clear of the nozzle and gauges; branched lays use
+  compact colour-dotted pills (`● ≈ 44.8 m`), placing the upper stream's pill
+  above its arc and the lower stream's pill tucked inside its own arch so
+  neither crosses a stream or gauge on 390 px or 1024 px.
+- **X-Ray band note** (`XRayOverlay.svelte`). The static pump head and
+  pump→nozzle −ΔP loss form one compact single-line pill (`HGL · 132 psi ·
+  −23.2 psi`) pinned inside the visible sky clear of gauges and floor badges.
+  The friction wedge carries a subtle diagonal hatch; pressure stems are solid.
+- **Instrument-row toolbar and compact Piezas** (Canvas, `PieceStrip.svelte`).
+  At ≥1024 px the canvas toolbar stays one 43 px instrument row with zero
+  horizontal clipping (`Ángulo` slider flexes; test-angle hint moves to its
+  tooltip; zoom badge shows percentage only; missing-adapter notice may wrap).
+  The desktop Piezas column is a compact two-column grid (118 px, 44 px
+  targets) so all seven pieces stay visible at 1024×768.
 
+**Verification.** Visually inspected in Chromium Playwright screenshots at
+1024×768 (light & dark: `Línea básica`, `Ataque al 3.º piso + Rayos X` fitted
+and whole-lay, `Bifurcada` ± `Rayos X`) and 390×844 mobile (light & dark),
+confirming 43 px single-row desktop toolbar with zero overflow/clipping, all 7
+Piezas visible, zero label/gauge/arc overlaps, and zero horizontal overflow on
+mobile. `pnpm test` (198/198), `pnpm typecheck` (0/0), and `pnpm build` pass.

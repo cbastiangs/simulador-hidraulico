@@ -50,14 +50,20 @@
       <rect class="cap" x="23" y={-6 - 4 * n} width="3" height="12" rx="1" />
     {/if}
   {/each}
-  <!-- Inlet swivel with its rocker lugs. -->
+  <!-- Inlet swivel with its rocker lugs, a brass inlet collar and a milled
+       top bevel: two flat tones, no gradients (UX.md §5). -->
+  <rect class="collar" x="-22.5" y="-8" width="3.5" height="16" rx="1.2" />
   <rect class="swivel" x="-19" y="-9" width="10" height="18" rx="2.5" />
+  <rect class="swivel-hi" x="-17.4" y="-7.4" width="6.8" height="6.4" rx="2" />
   <rect class="lug" x="-16" y="-13.5" width="4" height="5" rx="1" />
   <rect class="lug" x="-16" y="8.5" width="4" height="5" rx="1" />
   <!-- The casting, then the near outlet in line with the hose. -->
   <ellipse class="casting" cx="1" cy="0" rx="11" ry="9.5" />
+  <ellipse class="casting-hi" cx="0.5" cy="-1.4" rx="8.4" ry="7" />
   <rect class="spout" x="7" y="-4" width="14" height="8" rx="2" />
+  <rect class="spout-hi" x="8.5" y="-3" width="11" height="2.4" rx="1.2" />
   <rect class="ring" x="19" y="-6" width="5" height="12" rx="1.5" />
+  <rect class="ring-brass" x="20.4" y="-4.6" width="2.2" height="9.2" rx="1" />
   {#each outlets as o, i (o.id)}
     <g
       class="valve"
@@ -75,6 +81,7 @@
       <rect class="nut" x="-2.5" y="-3" width="5" height="3.5" rx="0.8" />
       <g class="handle" style:transform={`scaleX(${o.open ? 1 : 0.2})`}>
         <rect class="bar" x="-1" y="-6" width="12" height="3.5" rx="1.75" />
+        <rect class="bar-hi" x="0" y="-5.4" width="9.5" height="1.2" rx="0.6" />
         <rect class="grip" x="6" y="-6.8" width="6" height="5" rx="2.2" />
       </g>
       <!-- Shut: the grip faces the eye. -->
@@ -85,12 +92,17 @@
 
 <style>
   .swivel, .lug, .casting, .spout, .ring, .nut { pointer-events: none; stroke: var(--equipment-edge); stroke-linejoin: round; }
+  .collar { pointer-events: none; fill: var(--brass, #b08d57); stroke: var(--equipment-edge); stroke-width: 1; }
   .swivel { fill: var(--equipment-seam); stroke-width: 1.5; }
+  .swivel-hi { pointer-events: none; fill: color-mix(in srgb, var(--equipment-metal) 55%, #fff); stroke: none; }
   .lug { fill: var(--equipment-edge); stroke: none; }
   .casting { fill: var(--equipment-metal); stroke-width: 1.5; }
+  .casting-hi { pointer-events: none; fill: color-mix(in srgb, var(--equipment-metal) 60%, #fff); stroke: none; }
   .spout { fill: var(--equipment-metal); stroke-width: 1.2; }
+  .spout-hi { pointer-events: none; fill: color-mix(in srgb, var(--equipment-metal) 55%, #fff); stroke: none; }
   .spout.far { fill: var(--equipment-seam); }
   .ring { fill: var(--equipment-seam); stroke-width: 1; }
+  .ring-brass { pointer-events: none; fill: var(--brass, #b08d57); stroke: none; }
   .ring.far { fill: #565e66; }
   .nut { fill: var(--equipment-seam); stroke-width: 0.8; }
   .cap { fill: var(--equipment-edge); pointer-events: none; }
@@ -99,8 +111,10 @@
   .valve { cursor: pointer; outline: none; }
   .hit { fill: transparent; }
   .handle { transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease; pointer-events: none; }
-  .bar { fill: #1b2128; }
-  .grip { fill: var(--equipment-paint); }
+  /* A fixed dark bar with a milled top stripe: the lever reads on light and dark alike. */
+  .bar { fill: #1b2128; stroke: color-mix(in srgb, #1b2128 60%, #fff); stroke-width: 0.7; }
+  .bar-hi { fill: color-mix(in srgb, #1b2128 45%, #fff); }
+  .grip { fill: var(--equipment-paint); stroke: color-mix(in srgb, var(--equipment-paint) 55%, #fff); stroke-width: 0.8; }
   .end { opacity: 0; transition: opacity 0.22s ease; pointer-events: none; stroke: var(--equipment-edge); stroke-width: 0.8; }
   .end.on { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .handle, .end { transition: none; } }
