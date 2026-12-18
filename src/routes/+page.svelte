@@ -53,6 +53,7 @@
   import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
   import NetworksLab from "$lib/components/NetworksLab.svelte";
   import FireLab from "$lib/components/FireLab.svelte";
+  import SpatialPlanLab from "$lib/components/SpatialPlanLab.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import type { DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
@@ -131,6 +132,9 @@
   let selection: Selection | null = $state(null);
   /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, GGA networks lab, or two-zone fire lab. */
   let workspaceView = $state<"lay" | "pump-panel" | "networks" | "fire">("lay");
+  /** Projection inside the main lay view: classic 2D side elevation ("profile") or 2D spatial building ("plan"). */
+  let layProjection = $state<"profile" | "plan">("profile");
+  let projectionBarHeight = $state(0);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
 
@@ -851,7 +855,7 @@
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
+<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:plan-mode={workspaceView === "lay" && layProjection === "plan"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
   <header class="top" bind:clientHeight={headerHeight}>
     <div class="scenario-heading">
       {#if compactHeader}
@@ -1033,8 +1037,26 @@
         <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
       </div>
     {/if}
+    {#if lineScenario.sections.length}
+      <div class="projection-bar" bind:clientHeight={projectionBarHeight} role="tablist" aria-label="Proyección de la tendida">
+        <button type="button" role="tab" aria-selected={layProjection === "profile"} class:on={layProjection === "profile"} onclick={() => (layProjection = "profile")}>
+          {phone ? "Perfil · elevación" : "Perfil · elevación y chorro"}
+        </button>
+        <button type="button" role="tab" aria-selected={layProjection === "plan"} class:on={layProjection === "plan"} onclick={() => (layProjection = "plan")}>
+          {phone ? "Planta 2D · edificio" : "Planta 2D · edificio y obstáculos"}
+        </button>
+      </div>
+    {/if}
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
+    {:else if layProjection === "plan" && lineScenario.sections.length}
+      <SpatialPlanLab
+        line={lineScenario}
+        path={view.path}
+        {result}
+        onIntent={runIntent}
+        onOpenFireLab={() => (workspaceView = "fire")}
+      />
     {:else}
     <Canvas
       scenario={lineScenario}
@@ -1050,7 +1072,7 @@
       visibleBottom={canvasBottom}
       headerHeightPx={headerHeight}
       bottomInsetPx={pressureDockHeight}
-      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0)}
+      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0) + (projectionBarHeight > 0 ? projectionBarHeight + 6 : 0)}
       floorM={scenario.floorHeightM}
       onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
       onFocusMissing={(joint) => {
@@ -1176,6 +1198,37 @@
 <style>
   .empty-summary { display: grid; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); font-size: 13px; }.empty-summary span { color: var(--muted); }
   .telemetry-wrap, .compare-wrap, .live-wrap { margin-bottom: 8px; }
+  .projection-bar {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 6px;
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--band);
+    border: 1px solid var(--line);
+  }
+  .projection-bar button {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 4px 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .projection-bar button.on {
+    background: var(--surface);
+    border-color: var(--line-strong);
+    color: var(--accent);
+    box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08);
+  }
   .app.phone .compare-wrap, .app.phone .live-wrap { margin-bottom: 4px; }
   .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
   .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--band); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -1406,6 +1459,20 @@
   }
   .app.phone.panel-mode {
     padding: 8px 8px 24px;
+  }
+  .app.phone.plan-mode,
+  .app.phone.short-portrait.plan-mode {
+    height: auto;
+    min-height: var(--viewport-height, 100dvh);
+    overflow: visible;
+    grid-template-rows: auto auto auto;
+    padding-bottom: calc(var(--sheet-closed) + 18px);
+  }
+  .app.phone.plan-mode.has-practice {
+    grid-template-rows: auto auto auto auto;
+  }
+  .app.phone.short-portrait.plan-mode .operating-header {
+    overflow: visible;
   }
   @media (max-width: 1023px) { .field input { font-size: 16px; } }
 </style>
