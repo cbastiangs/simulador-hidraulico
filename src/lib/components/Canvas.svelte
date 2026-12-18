@@ -84,6 +84,7 @@
     shortPortrait = false,
     wide = false,
     visibleBottom = Infinity,
+    headerHeightPx = 68,
     topInsetPx = 0,
     bottomInsetPx = 70,
     onTapEmpty,
@@ -130,6 +131,8 @@
     wide?: boolean;
     /** Viewport y-coordinate of the sheet’s top edge (UX.md §10.9). */
     visibleBottom?: number;
+    /** Measured top app header height so desktop canvas never slips beneath the bottom dock. */
+    headerHeightPx?: number;
     /** Space occupied by the compact practice summary above the desktop canvas. */
     topInsetPx?: number;
     /** Measured desktop pressure dock, including its wrapping legend. */
@@ -216,10 +219,10 @@
   let toolbarHeight = $state(82);
 
   // The canvas takes the height the window has (UX.md §2). Open space above
-  // the lay is available for raising a hose. On desktop, reserve the header and measured toolbar
-  // and pressure dock so wrapping controls never cover the drawing tools.
+  // the lay is available for raising a hose. On desktop, reserve the measured header,
+  // distance axis (40 px), toolbar, gaps, and pressure dock so wrapping controls never cover the drawing tools.
   const canvasHeight = $derived(
-    phone ? viewHeight : Math.max(260, wide ? windowHeight - 68 - toolbarHeight - 8 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
+    phone ? viewHeight : Math.max(240, wide ? windowHeight - headerHeightPx - 40 - toolbarHeight - 30 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
   );
   // Display-only ruler: the geometry remains in metres, including in feet mode.
   const horizontalTicks = $derived.by(() =>
@@ -1062,7 +1065,7 @@
       });
       let { bw, bh } = boxOf(w);
       const baseX = h.labelX * zoom - camX;
-      const labelY = (low ? layout.groundY : h.labelY) * zoom - camY + 32;
+      const labelY = (low ? layout.groundY : h.labelY) * zoom - camY + (low ? 38 : 32);
       // Horizontal SVG text is positioned by its baseline. Use the bottom row
       // in a shallow view so the hose caption stays below the nozzle flow.
       const bottomMargin = shortPortrait && angle === 0 ? 4 : 8;
@@ -1434,7 +1437,7 @@
              A tap makes that line the edited one; the edited line draws on top with its handles. -->
         <!-- What leaves each nozzle (owner, 2026-10-17): the header's gpm is the pump's total. -->
         {#snippet flowTag(at: { x: number; y: number }, r: SeriesResult, nozzle: Scenario["nozzle"])}
-          <text class="flow-tag" class:idle={r.flowGpm <= 0} x={at.x + 24 * nozzleK} y={at.y + 18 * nozzleK + 12 * k}>
+          <text class="flow-tag" class:idle={r.flowGpm <= 0} x={at.x + 30 * nozzleK} y={at.y + 16 * nozzleK + 11 * k}>
             {#if r.pump?.flowGpm === null}<title>{pumpLimitMessage(r.pump, u)}</title>{/if}
             {flowLabel(r, nozzle)}
           </text>
@@ -2064,7 +2067,7 @@
   .missing circle { fill: var(--warn); }
   .lane-coupling { pointer-events: none; }
   .gauge-dot { font-size: 13px; }
-  .flow-tag { font-size: calc(12px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--water); paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--k)); pointer-events: none; }
+  .flow-tag { font-size: calc(12px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--water); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3.5px * var(--k)); stroke-linejoin: round; pointer-events: none; }
   .flow-tag.idle { fill: var(--muted); font-weight: 600; }
   .gauge-tag { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
   .gauge-flow { fill: var(--water); font-size: 14px; }

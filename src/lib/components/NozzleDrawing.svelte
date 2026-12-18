@@ -120,19 +120,24 @@
   });
 
   /**
-   * The stream's label sits at the landing or, when that is off screen, where
-   * the arc leaves the canvas (owner, 2026-11-06: a phone never showed it).
+   * The stream's label sits cleanly above the arc's apex when it fits in view,
+   * or at the landing / canvas edge on flat or clipped streams (owner, 2026-11-06).
    * Icon units in the jet's own frame.
    */
   const labelAt = $derived.by(() => {
     if (!jet || !arc) return null;
-    const { r, px } = arc;
+    const { r, h, px } = arc;
     const angle = (aim * Math.PI) / 180;
     const right = view ? view.right - exit.x * Math.cos(angle) - 8 * px : r;
     const top = view ? view.top + exit.x * Math.sin(angle) + 14 * px : -Infinity;
-    const x = Math.min(r, Math.max(right, 0));
-    // The arc's height at that x: its Bézier (above) solved for s, since x grows with s.
     const xAt = (s: number) => r * s * (1.2 * (1 - s) ** 2 + 2.4 * s * (1 - s) + s * s);
+    const yAt = (s: number) => -h * s * (1 - s) * (1.2 * (1 - s) + 0.75 * s);
+    const peakX = xAt(0.5);
+    const peakY = yAt(0.5);
+    if (h > 10 * px && peakX <= right - 44 * px) {
+      return { x: peakX, y: Math.max(peakY - 12 * px, top), anchor: "middle" as const };
+    }
+    const x = Math.min(r, Math.max(right, 0));
     let lo = 0;
     let hi = 1;
     for (let i = 0; i < 20; i++) {
@@ -141,8 +146,8 @@
       else hi = s;
     }
     const s = (lo + hi) / 2;
-    const y = -arc.h * s * (1 - s) * (1.2 * (1 - s) + 0.75 * s);
-    return { x, y: Math.max(y - 12 * px, top) };
+    const y = yAt(s);
+    return { x, y: Math.max(y - 14 * px, top), anchor: "end" as const };
   });
 
   const shutoffLabel = $derived(
@@ -164,7 +169,7 @@
       {#if measureSpan && arc.r > 0}
         <path class="span-measure" d={`M 0 ${4 * arc.px} v ${8 * arc.px} M 0 ${8 * arc.px} H ${arc.r} M ${arc.r} ${4 * arc.px} v ${8 * arc.px}`} />
       {/if}
-      <text class="reach" class:fitted={jet.fitted} transform={`translate(${labelAt?.x ?? arc.r} ${labelAt?.y ?? 0}) scale(${arc.px})`}>{jet.label}</text>
+      <text class="reach" class:fitted={jet.fitted} text-anchor={labelAt?.anchor ?? "end"} transform={`translate(${labelAt?.x ?? arc.r} ${labelAt?.y ?? 0}) scale(${arc.px})`}>{jet.label}</text>
     </g>
   {/if}
   {#if stream.length > 1}
@@ -292,7 +297,7 @@
   .arc-soft { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.55; }
   .arc { fill: none; stroke: var(--water); stroke-linecap: round; opacity: 0.7; }
   .drops { fill: none; stroke: #fff; stroke-linecap: round; stroke-opacity: 0.95; }
-  .reach { font-size: 11px; font-weight: 600; text-anchor: end; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+  .reach { font-size: 11px; font-weight: 650; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
   .reach.fitted { fill: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .drops { display: none; } }
   .core { fill: var(--water); opacity: 0.6; }

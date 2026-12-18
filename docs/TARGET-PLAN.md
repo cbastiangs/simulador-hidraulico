@@ -60,6 +60,7 @@ Every currently open, deferred, or hidden item found across `QUALITY.md`,
 | Component tests for highest-risk UI (pump controls, wye, nozzle) | `QUALITY.md` P2 | Open | **Act I** (after UI shell stabilizes; stay within `AGENTS.md` test budget) |
 | Cloud saves / accounts (planned paid tier) & `fd-app` integration | `ROADMAP.md` §11.9–11 · `PLAN-simulador.md` §5 | Deferred | **Parked** (outside static offline simulator scope) |
 | Real-phone station walkthrough checklist | `docs/PHONE-WALKTHROUGH.md` · `ROADMAP.md` §10i | Deferred | **Run at Act I milestone** (non-blocking until then) |
+| Service Worker one-tap update banner ("Hay una versión nueva · Actualizar" via `postMessage` + `skipWaiting`) | Owner (2026-12-18) · `src/service-worker.ts` | Backlog | **Opportunistic / Pre-release** (avoids stale phone cache between preview/deploy updates) |
 
 ### 2.2 Open UX, Navigation & Visual Craft (`UX-AUDIT.md`, `UX.md`, `ROADMAP.md` §10e)
 

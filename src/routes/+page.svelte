@@ -178,7 +178,10 @@
   let closedSheetHeight = $state(CLOSED_PX);
   /** Viewport edge available to the drawing above the peek or closed sheet. */
   const shortPortrait = $derived(phone && !landscape && viewportHeight < 650);
+  /** Phones (portrait and landscape) use the compact scenario button and tucked undo/redo so the top bar stays lean. */
+  const compactHeader = $derived(phone);
   const canvasBottom = $derived(landscape ? Infinity : windowHeight - keyboardBottom - (sheet === "peek" ? sheetHeights(viewportHeight).peek : closedSheetHeight));
+  let headerHeight = $state(68);
   let pumpHeaderHeight = $state(0);
   let telemetryHeight = $state(0);
   let compareBarHeight = $state(0);
@@ -739,6 +742,7 @@
       <TargetFlowPlanner
         line={lineScenario}
         pump={scenario.source.pump}
+        currentPumpPsi={pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi}
         onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })}
       />
     {/if}
@@ -847,12 +851,12 @@
 {/snippet}
 
 <div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
-  <header class="top">
+  <header class="top" bind:clientHeight={headerHeight}>
     <div class="scenario-heading">
-      {#if shortPortrait}
+      {#if compactHeader}
         <h1><button type="button" class="compact-scenario" data-tour="escenario" aria-haspopup="dialog"
           aria-label={`Cambiar escenario: ${scenarioTitle}`} onclick={() => openPicker(activeDocument.exercise ? "practices" : "examples")}>
-          <span>{scenarioTitle}</span> ▾
+          <span>{scenarioTitle}</span> <em aria-hidden="true">▾</em>
         </button></h1>
       {:else}
         <div class="scenario-title">
@@ -863,28 +867,30 @@
           onclick={() => openPicker(activeDocument.exercise ? "practices" : "examples")}>Cambiar escenario</button>
       {/if}
     </div>
-    <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
-      <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
-      <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
-      <button type="button" role="tab" aria-selected={workspaceView === "networks"} class:on={workspaceView === "networks"} onclick={() => (workspaceView = "networks")}>Redes</button>
+    <div class="nav-group">
+      <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
+        <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
+        <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>{compactHeader ? "Bomba" : "Panel de bomba"}</button>
+        <button type="button" role="tab" aria-selected={workspaceView === "networks"} class:on={workspaceView === "networks"} onclick={() => (workspaceView = "networks")}>Redes</button>
+      </div>
+      <button
+        type="button"
+        class="drills-btn"
+        class:active={!!activeDrill || timeline.active}
+        aria-haspopup="dialog"
+        onclick={() => (drillsOpen = true)}
+      >
+        {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
+        Simulacros
+      </button>
     </div>
-    <button
-      type="button"
-      class="drills-btn"
-      class:active={!!activeDrill || timeline.active}
-      aria-haspopup="dialog"
-      onclick={() => (drillsOpen = true)}
-    >
-      {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
-      Simulacros
-    </button>
-    {#if !shortPortrait}{@render historyControls()}{/if}
+    {#if !compactHeader}{@render historyControls()}{/if}
     <details class="scenario" bind:this={scenarioMenu}>
       <summary aria-label="Opciones del escenario" title="Opciones del escenario" onclick={() => { if (helpMenu) helpMenu.open = false; }}>
         Opciones <span aria-hidden="true">▾</span>
       </summary>
       <div class="scenario-menu">
-        {#if shortPortrait}{@render historyControls()}{/if}
+        {#if compactHeader}{@render historyControls()}{/if}
         <button type="button" onclick={newLine}>Línea en blanco</button>
         <hr />
         <button type="button" onclick={() => { closeMenu(scenarioMenu); libraryOpen = true; }}>Mis líneas…</button>
@@ -1027,6 +1033,7 @@
       {shortPortrait}
       {wide}
       visibleBottom={canvasBottom}
+      headerHeightPx={headerHeight}
       bottomInsetPx={pressureDockHeight}
       topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0)}
       floorM={scenario.floorHeightM}
@@ -1196,9 +1203,10 @@
   .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px var(--gap) calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(10, 16, 24, 0.14); }
   .dock > :global(*) { max-width: 1976px; margin: 0 auto; }
   .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 6px 7px; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
-  .scenario-heading { display: flex; flex: 1 1 220px; min-width: 0; align-items: center; gap: 8px; }
+  .scenario-heading { display: flex; flex: 1 1 280px; min-width: 0; align-items: center; gap: 8px; }
+  .nav-group { display: contents; }
   .top h1 { margin: 0; font-size: clamp(16px, 1.8vw, 20px); font-weight: 750; letter-spacing: -0.015em; line-height: 1.15; overflow-wrap: anywhere; }
-  .switch-scenario { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 95, 209, 0.25); }
+  .switch-scenario { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 95, 209, 0.25); }
   .switch-scenario:hover { filter: brightness(1.06); }
   .view-switch { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--band); overflow: hidden; }
   .view-switch button { min-height: 44px; padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
@@ -1225,24 +1233,7 @@
   .drills-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
   .deck-stage { grid-area: deck; display: grid; gap: 10px; min-width: 0; align-content: start; }
-  .app.panel-mode, .app.wide.panel-mode {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "deck";
-    grid-template-rows: auto auto;
-    padding-bottom: 24px;
-  }
-  .app.phone.panel-mode {
-    height: auto;
-    min-height: var(--viewport-height, 100dvh);
-    overflow: visible;
-    padding: 8px 8px 24px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "deck";
-    grid-template-rows: auto auto;
-  }
-  .app.phone .view-switch { width: 100%; }
-  .app.phone .view-switch button { flex: 1 1 0; min-height: 44px; }
-  .scenario-heading .scenario-title { flex: 1; }
+  .scenario-heading .scenario-title { flex: 1 1 115px; min-width: 0; }
   .history { display: flex; gap: 0; margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
   .history button { height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; font-weight: 600; font-size: 13px; cursor: pointer; }
   .history button + button { border-left: 1px solid var(--line); }
@@ -1309,26 +1300,53 @@
   }
   .short-portrait .operating-header > * { flex: none; }
   .app.phone.short-portrait .scenario-heading { flex-basis: 0; }
-  .short-portrait h1 { min-width: 0; }
   .compact-scenario {
-    display: flex; align-items: center; gap: 4px; max-width: 100%; min-height: 44px; padding: 2px 6px;
-    border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: inherit; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; max-width: 100%; min-height: 44px; padding: 4px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer;
   }
-  .compact-scenario span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .compact-scenario span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2; }
+  .compact-scenario em { font-style: normal; color: var(--accent); flex: none; font-size: 12px; }
+  .app.phone:not(.landscape) .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .app.phone:not(.landscape) .scenario-heading { grid-row: 1; grid-column: 1; min-width: 0; }
+  .app.phone:not(.landscape) .scenario { grid-row: 1; grid-column: 2; }
+  .app.phone:not(.landscape) .help { grid-row: 1; grid-column: 3; }
+  .app.phone:not(.landscape) .top > .gear { grid-row: 1; grid-column: 4; }
+  .app.phone:not(.landscape) .scenario-heading h1 { width: 100%; min-width: 0; font-size: 14px; }
+  .app.phone:not(.landscape) .nav-group {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .app.phone:not(.landscape) .view-switch { flex: 1 1 0; min-width: 0; }
+  .app.phone:not(.landscape) .view-switch button { flex: 1 1 0; min-height: 44px; padding: 0 6px; font-size: 12.5px; }
+  .app.phone:not(.landscape) .drills-btn { flex: none; padding: 0 9px; font-size: 12.5px; }
+  .app.phone:not(.landscape) .scenario > summary { padding: 0 9px; font-size: 12.5px; }
+  @media (max-width: 1023.98px) {
+    .pump-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .app.phone .scenario-menu .history { margin: 0; }
   .app.phone .scenario-menu .history button { width: auto; padding: 0 8px; }
   .app.phone .scenario-menu .word { display: inline; }
-  .app.phone .top { gap: 6px 8px; padding: 6px 8px; }
-  .app.phone:not(.landscape):not(.short-portrait) .scenario-heading { flex-basis: 100%; }
   .app.phone:not(.landscape) .history { margin-left: 0; margin-right: auto; }
   .landscape .scenario-title h1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   .landscape .scenario-label { display: none; }
-  .app.phone .scenario > .scenario-menu { right: -60px; }
+  .app.phone .scenario > .scenario-menu { right: -96px; }
   /* Svelte trims a leading space inside the span, so the gap after the arrow is a margin. */
   .word { margin-left: 0.35em; }
   @media (min-width: 768px) and (max-width: 1149px) {
     .top .word { display: none; }
     .history button { min-width: 44px; }
+    .view-switch button { padding: 0 8px; font-size: 12.5px; }
+    .drills-btn { padding: 0 9px; font-size: 12.5px; }
   }
   .app.phone .word { display: none; }
   .app.phone .history button { min-width: 44px; padding: 0; font-size: 20px; }
@@ -1340,9 +1358,36 @@
     padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     grid-template-columns: minmax(0, 1fr) clamp(350px, 40vw, 380px);
     grid-template-areas: "top top" "canvas side";
-    grid-template-rows: 44px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
+  .app.phone.landscape .top { gap: 4px 6px; padding: 4px 8px; }
+  .app.phone.landscape .scenario-heading { flex: 1 1 160px; min-width: 120px; }
+  .app.phone.landscape .scenario-heading h1 { width: 100%; font-size: 13.5px; }
+  .app.phone.landscape .compact-scenario { min-height: 40px; font-size: 13px; padding: 2px 8px; }
+  .app.phone.landscape .view-switch button,
+  .app.phone.landscape .drills-btn,
+  .app.phone.landscape .switch-scenario,
+  .app.phone.landscape .scenario > summary { min-height: 40px; height: 40px; font-size: 12px; padding: 0 8px; }
+  .app.phone.landscape .gear,
+  .app.phone.landscape .history button { width: 40px; height: 40px; min-width: 40px; }
   .landscape-panel { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--radius); scroll-padding-top: var(--pump-height); }
   .landscape-pump { position: sticky; top: 0; z-index: 8; background: var(--bg); }
+  /* Panel-mode views (Panel de bomba / Redes) must always override portrait, short-portrait, and landscape lay grids. */
+  .app.panel-mode,
+  .app.wide.panel-mode,
+  .app.phone.panel-mode,
+  .app.phone.short-portrait.panel-mode,
+  .app.phone.landscape.panel-mode {
+    height: auto;
+    min-height: var(--viewport-height, 100dvh);
+    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "deck";
+    grid-template-rows: auto auto;
+    padding-bottom: 24px;
+  }
+  .app.phone.panel-mode {
+    padding: 8px 8px 24px;
+  }
   @media (max-width: 1023px) { .field input { font-size: 16px; } }
 </style>

@@ -5,7 +5,7 @@
   /** Each state's height in a window this tall. */
   export const sheetHeights = (windowHeight: number): Record<SheetState, number> => ({
     closed: CLOSED_PX,
-    peek: Math.min(windowHeight * 0.5, 440),
+    peek: Math.min(windowHeight * 0.46, 390),
     full: windowHeight - 56,
   });
 </script>

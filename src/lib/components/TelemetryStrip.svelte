@@ -124,7 +124,7 @@
       {#if !hasLine || unavailable}—{:else}{u.p(frictionPsi, 1)} <small>{u.pressure}</small>{/if}
     </strong>
     <span class="sub">
-      {#if !hasLine}Sin tramos{:else if unavailable}Sin calcular{:else if !flowing}Sin flujo · 0 pérdida{:else if frictionPct !== null}{frictionPct} % de la presión de bomba{:else}Pérdida acumulada{/if}
+      {#if !hasLine}Sin tramos{:else if unavailable}Sin calcular{:else if !flowing}Sin flujo · 0 pérdida{:else if frictionPct !== null}{frictionPct} % de la descarga{:else}Pérdida acumulada{/if}
     </span>
   </button>
 
