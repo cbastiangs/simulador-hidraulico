@@ -199,9 +199,10 @@ hydraulics that lightweight tools cannot model.*
 - [x] Implemented pure-TS [transient.ts](../src/hydraulics/transient.ts) + analytical Joukowsky & slow-closure verification in [transient.test.mjs](../tests/transient.test.mjs).
 - [x] Built interactive [WaterHammerLab.svelte](../src/lib/components/WaterHammerLab.svelte) inside the **Redes** workspace (`Golpe de ariete` tab) with 1-tap `Cierre brusco (0,2 s)` vs `Cierre controlado (3,0 s)`, animated spatial travelling pressure wave $P(x, t)$, nozzle oscilloscope $P_{\text{pitón}}(t)$ with 3.0 s comparison ghost trace, time scrubber, and adjustable hose elasticity / steel pipe wave speed.
 
-#### Milestone II.4 — Integrated Aerial / PLT-11 Module (`src/aerial/`)
-- Plain TypeScript aerial engine coupled to `src/hydraulics/` (waterway friction + elevation + monitor nozzle reaction → overturning vs restoring moment).
-- Manufacturer load chart drawn as the authoritative envelope (explicitly labelled teaching model; calibrated once PLT-11 OEM manual/geometry/monitor specs are acquired).
+#### Milestone II.4 — Evidence-Only Aerial / PLT-11 Water-Tower Module ✅ (2026-12-18)
+- [x] *Model first (`MODEL.md` §9 `aerial.plt11`):* documented PLT-11 (Simon-Duplex / Simon-LTI **HT3S-85**, 85 ft class) strictly from on-unit placard photographs (`docs/reference/vehicles/plt11/handoff-v3/`) without fabricating unknown OEM geometry, outrigger spans, overturning moments, waterway friction curves, or monitor model numbers.
+- [x] Implemented pure-TS [plt11.ts](../src/model/plt11.ts) + verbatim CSV verification in [plt11.test.mjs](../tests/plt11.test.mjs): all 48 `plt11_load_chart.csv` rows (preserving the conservative `250 lb` water-tower platform limit on `−4..50°` and `conflictFlag: true`), all 4 `plt11_pump_rating_points.csv` points, envelope height/reach (`86.4 ft` / `80.7 ft` from `9.6 ft` heel pin), exact hydrostatic `EP` (`0.4335 psi/ft`), monitor parallel (`2000 gpm`) vs. 90° side-sweep (`1500 gpm`) structural limits, `< 30°` no-upward-nozzle interlock, and axial/lateral nozzle reaction decomposition.
+- [x] Built interactive [Plt11Lab.svelte](../src/lib/components/Plt11Lab.svelte) mounted as the **`PLT-11 · Torre`** tab inside **Redes**, featuring a live 2D side-elevation envelope SVG, 4 quick operational presets, highlighted verbatim 6-band load chart, on-unit pump rating plate table, and an explicit *Datos OEM pendientes* boundary register.
 
 ---
 

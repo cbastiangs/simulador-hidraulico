@@ -16,12 +16,14 @@
   } from "../../model/networks.ts";
 
   import WaterHammerLab from "./WaterHammerLab.svelte";
+  import Plt11Lab from "./Plt11Lab.svelte";
 
-  // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2)
-  // plus 1D Method-of-Characteristics Water-Hammer Lab (Act II.3).
+  // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2),
+  // 1D Method-of-Characteristics Water-Hammer Lab (Act II.3), and evidence-only PLT-11
+  // aerial platform / water-tower module (Act II.4).
   let { methodId = "physical" }: { methodId?: MethodId } = $props();
 
-  let activeLab = $state<NetworkLabKind | "hammer">("relay");
+  let activeLab = $state<NetworkLabKind | "hammer" | "plt11">("relay");
   let relay = $state<RelayConfig>({ ...DEFAULT_RELAY });
   let siamese = $state<SiameseConfig>({ ...DEFAULT_SIAMESE });
   let standpipe = $state<StandpipeConfig>({ ...DEFAULT_STANDPIPE });
@@ -80,8 +82,11 @@
         <button type="button" role="tab" aria-selected={activeLab === "hammer"} class:on={activeLab === "hammer"} onclick={() => (activeLab = "hammer")}>
           Golpe de ariete
         </button>
+        <button type="button" role="tab" aria-selected={activeLab === "plt11"} class:on={activeLab === "plt11"} onclick={() => (activeLab = "plt11")}>
+          PLT-11 · Torre
+        </button>
       </div>
-      {#if activeLab !== "hammer"}<button type="button" class="reset-btn" onclick={resetCurrent}>Restablecer</button>{/if}
+      {#if activeLab !== "hammer" && activeLab !== "plt11"}<button type="button" class="reset-btn" onclick={resetCurrent}>Restablecer</button>{/if}
     </div>
   </header>
 
@@ -336,6 +341,8 @@
 
   {:else if activeLab === "hammer"}
     <WaterHammerLab />
+  {:else if activeLab === "plt11"}
+    <Plt11Lab />
   {:else}
     <!-- STANDPIPE KPI STRIP -->
     <div class="kpi-strip">
