@@ -152,5 +152,24 @@
         "text": "El reloj del tanque ya no guarda cambios ni llena Deshacer; al recargar, reiniciar o abrir un enlace vuelve al nivel inicial."
       }
     ]
+  },
+  {
+    "id": "2026.12.19",
+    "date": "2026-12-19",
+    "published_at": "2026-12-19T00:41:35.614Z",
+    "items": [
+      {
+        "kind": "new",
+        "text": "Vista Perfil 2D unificada en tablero técnico oscuro a pantalla completa con grilla de elevación, corte de edificio en ataques en altura, opción de escala vertical V×2, mangueras más proporcionadas y más espacio visible para el tendido."
+      },
+      {
+        "kind": "new",
+        "text": "Rediseño visual del Perfil 2D con autobomba técnica de perfil, holgura de manguera más realista, manómetros de doble bisel, chorro curvado sin solapes de etiquetas y barra compacta de una fila en escritorio."
+      },
+      {
+        "kind": "fix",
+        "text": "Mejoras visuales en la vista Perfil 2D (manómetros más legibles, mangueras con volumen, chorro con punto de impacto y pitones automáticos diferenciados) y corrección del recorte inferior y de Rayos X en pantallas medianas."
+      }
+    ]
   }
 ]
