@@ -72,13 +72,14 @@ export function streamBounds(current: Bounds, sections: readonly Section[], stre
  * the world downward by that much before the height is topped up. Depends only
  * on the viewport, so it can't feed back into a drag.
  */
-export function fillViewport(bounds: Bounds, widthPx: number, heightPx: number, zoom: number, bottomPx = 0): Bounds {
-  const perM = PX_PER_M * zoom;
-  const minY = bounds.minY - bottomPx / perM;
-  const extraY = Math.max(0, heightPx / perM - (bounds.maxY - minY));
+export function fillViewport(bounds: Bounds, widthPx: number, heightPx: number, zoom: number, bottomPx = 0, vScale = 1): Bounds {
+  const perMX = PX_PER_M * zoom;
+  const perMY = PX_PER_M * vScale * zoom;
+  const minY = bounds.minY - bottomPx / perMY;
+  const extraY = Math.max(0, heightPx / perMY - (bounds.maxY - minY));
   return {
     minX: bounds.minX,
-    maxX: Math.max(bounds.maxX, bounds.minX + widthPx / perM),
+    maxX: Math.max(bounds.maxX, bounds.minX + widthPx / perMX),
     minY,
     maxY: bounds.maxY + extraY,
   };
@@ -132,8 +133,8 @@ export type WorldLayout = {
   elevationAt: (y: number) => number;
 };
 
-/** Drawn hose thickness per inch of diameter (world px). */
-const PX_PER_INCH = 4;
+/** Drawn hose thickness per inch of diameter (world px): ~7× real size so flow streaks stay legible without chunky tubes. */
+const PX_PER_INCH = 2.5;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smoothstep = (edge0: number, edge1: number, x: number) => {
@@ -196,7 +197,7 @@ function buildContour(a: Point, b: Point, slackPx: number, floorY: number) {
   // more only when the remaining slack demands them, with the profile capped
   // near the pavement so even extreme slack reads as closely folded hose.
   // Drawing choices, not a hose's physical fold length or bend radius.
-  const DRAPE_CAP_M = 0.9;
+  const DRAPE_CAP_M = 0.55;
   const spanM = Math.max(chordM, 0.5);
   const waves = Math.min(12, Math.max(1, Math.round(spanM / 6), Math.ceil(Math.sqrt(remainingSlackM * spanM) / (Math.PI * DRAPE_CAP_M))));
   const amplitudePx = Math.min(DRAPE_CAP_M, Math.sqrt(remainingSlackM * spanM) / (Math.PI * waves)) * PX_PER_M;
@@ -475,9 +476,12 @@ export function layoutWorld(
   floorM: number,
   /** Floor lines stop here (the world's own top); above is plain sky added to fill the viewport. */
   floorTopM: number = bounds.maxY,
+  /** Optional labelled vertical scale multiplier (1 = 1:1 true scale; 2 = 2× vertical exaggeration). */
+  vScale: number = 1,
 ): WorldLayout {
+  const pyPerM = PX_PER_M * vScale;
   const xAt = (d: number) => (d - bounds.minX) * PX_PER_M;
-  const yAt = (h: number) => (bounds.maxY - h) * PX_PER_M;
+  const yAt = (h: number) => (bounds.maxY - h) * pyPerM;
   const runs = runsOf(sections);
   const distances = runs.reduce((acc, r) => [...acc, acc[acc.length - 1] + r], [0]);
   const elevations = [0, ...sections.map((s) => s.endElevationM)];
@@ -531,7 +535,7 @@ export function layoutWorld(
 
   return {
     widthPx: (bounds.maxX - bounds.minX) * PX_PER_M,
-    heightPx: (bounds.maxY - bounds.minY) * PX_PER_M,
+    heightPx: (bounds.maxY - bounds.minY) * pyPerM,
     groundY: yAt(0),
     nodes,
     hoses,
@@ -539,7 +543,7 @@ export function layoutWorld(
     xAt,
     yAt,
     distanceAt: (x) => x / PX_PER_M + bounds.minX,
-    elevationAt: (y) => bounds.maxY - y / PX_PER_M,
+    elevationAt: (y) => bounds.maxY - y / pyPerM,
   };
 }
 

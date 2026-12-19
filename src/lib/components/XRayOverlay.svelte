@@ -13,6 +13,7 @@
     xAt,
     groundY,
     k,
+    vScale = 1,
     pinnedA = null,
     pin,
   }: {
@@ -22,6 +23,7 @@
     xAt: (distanceM: number) => number;
     groundY: number;
     k: number;
+    vScale?: number;
     pinnedA?: PinnedSnapshot | null;
     /** The visible canvas's left edge, centre and top edge in world px, where the pinned band note lives. */
     pin?: { left: number; center: number; top: number } | null;
@@ -78,7 +80,7 @@
   const ghostStream = $derived.by(() => {
     if (!pinnedA || pinnedA.reachM === null || pinnedA.reachM <= 0.2) return null;
     const x0 = xAt(pinnedA.nozzleDistanceM);
-    const y0 = groundY - pinnedA.nozzleElevationM * PX_PER_M;
+    const y0 = groundY - pinnedA.nozzleElevationM * PX_PER_M * vScale;
     const spanPx = pinnedA.reachM * PX_PER_M;
     const x1 = x0 + spanPx;
     const rad = (Math.max(5, Math.min(82, pinnedA.aimDeg)) * Math.PI) / 180;

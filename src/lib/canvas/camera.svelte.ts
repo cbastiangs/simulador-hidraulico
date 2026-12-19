@@ -33,6 +33,8 @@ export type CameraDeps = {
   frozenZoom(): number | null;
   /** The floor height, for the smallest readable zoom. */
   floorM(): number;
+  /** Optional vertical exaggeration multiplier (1 = 1:1 uniform scale). */
+  vScale?: () => number;
   reducedMotion(): boolean;
   viewRect(): DOMRect;
   resetKey(): string;
@@ -58,12 +60,13 @@ export function createCanvasCamera(deps: CameraDeps) {
   /** "Ver todo" and a double tap show the whole lay instead of a readable floor. */
   let showAll = $state(false);
 
+  const vs = $derived(deps.vScale?.() ?? 1);
   const fitZoom = $derived.by(() => {
     const view = deps.fitViewport();
     if (view.width === 0) return 1;
     const bounds = deps.fitBounds();
     const w = bounds.maxX * PX_PER_M;
-    const h = (bounds.maxY - bounds.minY) * PX_PER_M;
+    const h = (bounds.maxY - bounds.minY) * PX_PER_M * vs;
     return Math.min(2.2, Math.max(MIN_FIT_ZOOM, Math.min(Math.max(80, view.width - 140) / w, view.height / h)));
   });
 
@@ -73,7 +76,7 @@ export function createCanvasCamera(deps: CameraDeps) {
    * tall); the lay then reads from the truck and the rest is a pan away.
    * "Ver todo" and a double tap show the whole lay instead.
    */
-  const autoZoom = $derived(showAll ? fitZoom : Math.min(2.2, Math.max(fitZoom, 24 / (deps.floorM() * PX_PER_M))));
+  const autoZoom = $derived(showAll ? fitZoom : Math.min(2.2, Math.max(fitZoom, 24 / (deps.floorM() * PX_PER_M * vs))));
   const zoom = $derived(deps.frozenZoom() ?? manualZoom ?? autoZoom);
 
   /**
@@ -165,7 +168,7 @@ export function createCanvasCamera(deps: CameraDeps) {
     const py = clientY - rect.top;
     return {
       x: filled.minX + (x + px) / (PX_PER_M * zoom),
-      y: filled.maxY - (y + py) / (PX_PER_M * zoom),
+      y: filled.maxY - (y + py) / (PX_PER_M * vs * zoom),
       px,
       py,
     };
@@ -175,7 +178,7 @@ export function createCanvasCamera(deps: CameraDeps) {
     setManualZoom(z);
     await tick();
     const filled = deps.filled();
-    moveCamera((anchor.x - filled.minX) * PX_PER_M * zoom - anchor.px, (filled.maxY - anchor.y) * PX_PER_M * zoom - anchor.py);
+    moveCamera((anchor.x - filled.minX) * PX_PER_M * zoom - anchor.px, (filled.maxY - anchor.y) * PX_PER_M * vs * zoom - anchor.py);
   }
 
   /** The rendered stage transform is captured before a press, so interrupting a glide cannot jump. */

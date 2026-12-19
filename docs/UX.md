@@ -2270,3 +2270,46 @@ and whole-lay, `Bifurcada` ± `Rayos X`) and 390×844 mobile (light & dark),
 confirming 43 px single-row desktop toolbar with zero overflow/clipping, all 7
 Piezas visible, zero label/gauge/arc overlaps, and zero horizontal overflow on
 mobile. `pnpm test` (198/198), `pnpm typecheck` (0/0), and `pnpm build` pass.
+
+### Canvas-first Dark CAD `Perfil` stage & elevation scale (2026-12-19)
+
+**Why.** Even after the 2026-12-18 visual cleanup, `Perfil · elevación` still
+felt cramped (~215 px tall at 1024×768 behind stacked chrome), visually
+disconnected from the dark CAD/instrument language of `Panel de bomba`,
+`Planta 2D`, and `Corte 3D`, showed an awkward cut-off floor grid over blank
+sky, and compressed multi-floor climbs to ~30 px at whole-lay 1:1 zoom while
+the constant-size truck towered over them.
+
+**Decisions** (presentation only; zero hydraulic, schema, or persistence changes):
+
+- **Unified Dark CAD stage** (`Canvas.svelte`, `PieceStrip.svelte`). `Perfil`
+  now renders on the same deep navy drafting stage (`#0f1722`) and dark street
+  plane (`#162130`) as `Panel de bomba`, `Planta 2D`, and `Corte 3D` across
+  both light and dark OS themes, with dark-bezel canvas gauges (`Gauge dark`)
+  grounded to their couplings by thin vertical leader stems.
+- **Full-bleed infinite blueprint grid & building cutaway** (`Canvas.svelte`).
+  The minor (1 m) and major (5 m / floor-interval) engineering grid and floor
+  guides fill 100 % of the viewable viewport instead of stopping at
+  `hoseBounds.maxY`. Elevated lays draw a subtle architectural building cutaway
+  (`EDIFICIO · N PISOS`, structural floor slabs, window bays, roof parapet)
+  behind the climbing sections while keeping the street open around the engine.
+- **Proportional truck scale & labelled `V×2` vertical scale** (`world.ts`,
+  `camera.svelte.ts`, `Canvas.svelte`, `XRayOverlay.svelte`). The fire engine
+  scales gently down below 55 % zoom (`truckK`) so 100 m overviews stay
+  proportional. An optional, explicitly labelled **`V×2`** toolbar toggle
+  (mobile: `Vista → Escala vertical ×2`) doubles vertical elevation display
+  scale (`vScale = 2`, default `1:1`) for multi-floor clarity without changing
+  any hydraulic calculation or stored geometry.
+- **Reclaimed canvas viewport (+64 % height at 1024×768)** (`TelemetryStrip`,
+  `GuideCard`, `+page.svelte`, `Canvas.svelte`, `PieceStrip.svelte`). Compact
+  40 px desktop telemetry cells with concise non-truncating sub-labels, a
+  single-line collapsed desktop guide card, slimmer desktop projection tabs, a
+  24 px integrated dark distance ruler, a unified dark-bezel desktop canvas
+  toolbar (43 px, zero overflow even with `V×2` active), a 72 px single-column
+  dark `Piezas` rail (all 7 pieces visible with 44 px targets, zero scroll),
+  and a compact single-row editable `Línea` name field in the right panel so
+  `Partes` surfaces above the fold.
+- **Refined hose proportions** (`world.ts`, `Canvas.svelte`). Default visual
+  hose thickness tightens from 11× to ~7× (`PX_PER_INCH = 2.5`, 0.75 px rim)
+  and ground-slack drape caps at 0.55 m above pavement, keeping diameter ratios
+  and water streaks legible without bulky tubes.

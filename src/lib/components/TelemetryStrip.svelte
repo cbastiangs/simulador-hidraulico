@@ -63,15 +63,15 @@
     if (result.state === "no-pressure") return "Sin presión suficiente";
     if (result.state === "nozzle-closed") return nozzlePsi === null ? "Pitón cerrado" : `Cerrado · ${u.p(nozzlePsi, 0)} ${u.pressure}`;
     if (result.state === "unbalanced") return "Sin equilibrio exacto";
-    return nozzlePsi === null ? "—" : `${u.p(nozzlePsi, 0)} ${u.pressure} ${openEnd ? "en punta" : "en pitón"}`;
+    return nozzlePsi === null ? "—" : `${u.p(nozzlePsi, 0)} ${u.pressure}`;
   });
 
   const pumpStateLabel = $derived.by(() => {
     if (pumpResult.pump?.status === "empty") return "Tanque vacío";
     if (unavailable) return "Fuera de curva / límite";
     if (pumpResult.pump?.status === "stopped") return "Bomba detenida";
-    if (pumpResult.pump?.status === "limited") return `${u.p(pumpPsi, 0)} ${u.pressure} · límite de giro`;
-    return `${u.p(pumpPsi, 0)} ${u.pressure} descarga`;
+    if (pumpResult.pump?.status === "limited") return `${u.p(pumpPsi, 0)} ${u.pressure} · límite`;
+    return `${u.p(pumpPsi, 0)} ${u.pressure}`;
   });
 
   const pumpWarn = $derived(unavailable || pumpResult.pump?.status === "limited" || pumpResult.pump?.status === "empty");
@@ -124,7 +124,7 @@
       {#if !hasLine || unavailable}—{:else}{u.p(frictionPsi, 1)} <small>{u.pressure}</small>{/if}
     </strong>
     <span class="sub">
-      {#if !hasLine}Sin tramos{:else if unavailable}Sin calcular{:else if !flowing}Sin flujo · 0 pérdida{:else if frictionPct !== null}{frictionPct} % de la descarga{:else}Pérdida acumulada{/if}
+      {#if !hasLine}Sin tramos{:else if unavailable}Sin calcular{:else if !flowing}Sin flujo{:else if frictionPct !== null}{frictionPct}% bomba{:else}Acumulada{/if}
     </span>
   </button>
 
@@ -154,7 +154,7 @@
         {#if !reaction || !flowing}0 <small>lbf</small>{:else}{fmtInt(reaction.lbf)} <small>lbf</small>{/if}
       </strong>
       <span class="sub">
-        {#if !hasLine}Sin pitón{:else if unavailable}Sin calcular{:else if !flowing || !reaction}0 kgf · sin chorro{:else}{fmtInt(reaction.kgf)} kgf en manos{/if}
+        {#if !hasLine}Sin pitón{:else if unavailable}Sin calcular{:else if !flowing || !reaction}0 kgf{:else}{fmtInt(reaction.kgf)} kgf{/if}
       </span>
     </button>
   {/if}
@@ -169,11 +169,15 @@
   .cell {
     position: relative;
     display: grid;
-    gap: 1px;
-    min-height: 54px;
-    padding: 6px 9px 6px 11px;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 6px;
+    row-gap: 0;
+    align-items: baseline;
+    min-height: 40px;
+    padding: 4px 8px 4px 10px;
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-radius: var(--radius-sm);
     background: var(--surface);
     box-shadow: 0 1px 2px rgba(15, 23, 34, 0.05);
     text-align: left;
@@ -209,11 +213,12 @@
     cursor: default;
   }
   .kicker {
+    grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    font-size: 11px;
+    font-size: 9.5px;
     font-weight: 700;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--muted);
     white-space: nowrap;
@@ -222,7 +227,7 @@
   }
   .value {
     font-family: var(--font-mono);
-    font-size: 20px;
+    font-size: 15.5px;
     font-weight: 800;
     line-height: 1.15;
     color: var(--ink);
@@ -230,12 +235,12 @@
   }
   .value small {
     font-family: var(--font-ui);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--muted);
   }
   .sub {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
@@ -246,9 +251,9 @@
     font-weight: 600;
   }
   @media (max-width: 1180px) {
-    .value { font-size: 17px; }
-    .kicker { font-size: 10px; }
-    .sub { font-size: 11px; }
+    .value { font-size: 14.5px; }
+    .kicker { font-size: 9px; }
+    .sub { font-size: 10.5px; }
   }
   @media (max-width: 900px) {
     .telemetry { grid-template-columns: repeat(2, minmax(0, 1fr)); }

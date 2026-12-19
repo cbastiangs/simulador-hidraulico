@@ -54,8 +54,13 @@
   .head { display: grid; grid-template-columns: minmax(0, 1fr) max-content 44px; align-items: center; gap: 6px; padding: 0 0 0 12px; }
   .purpose { margin: 6px 0; padding: 0; font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
   /* Closed, the card stays small on a phone: two lines, the rest with the steps.
-     No padding inside the clamped box: padding would show part of a third line. */
+     On wide desktop, collapse to a single compact line to give the canvas vertical breathing room. */
   .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  @media (min-width: 1024px) {
+    .clamped { -webkit-line-clamp: 1; line-clamp: 1; }
+    .purpose { margin: 4px 0; font-size: 12.5px; }
+    .head button { min-height: 34px; }
+  }
   button { min-height: 44px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .toggle { padding: 0 8px; }
   .hide { min-width: 44px; color: var(--muted); }

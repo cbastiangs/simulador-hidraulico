@@ -76,32 +76,45 @@
 </div>
 
 <style>
-  /* The desktop column (2026-12-18): a compact two-column grid, so all seven
-     pieces stay fully visible beside a short drawing (they used to clip past
-     "Neblina" at 1024×768). Targets keep their 44 px minimum. */
-  .strip { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 6px 5px; width: 118px; flex: none; overflow-y: auto; border-right: 1px solid var(--line); background: var(--surface-2); align-content: start; }
-  .title { grid-column: 1 / -1; font-size: 9.5px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); text-align: center; padding: 1px 0 3px; }
+  /* Desktop CAD rail: sleek single-column dark-bezel strip matching Panel de bomba
+     and the dark Perfil stage, reclaiming +44 px of horizontal drawing width while
+     fitting all seven 44 px pieces without clipping. */
+  .strip {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 4px;
+    width: 72px;
+    flex: none;
+    overflow-y: auto;
+    border-right: 1px solid #263445;
+    background: #131c28;
+    color: #e2e8f0;
+  }
+  .title { font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.08em; color: #8da0b5; text-align: center; padding: 1px 0 3px; }
   /* The phone's tray: every piece in one row, no scrolling (390 px fits seven). */
-  .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); background: var(--surface-2); }
-  .row .piece { min-width: 0; font-size: 10px; padding: 4px 0; }
+  .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }
+  .row .piece { min-width: 0; font-size: 10px; padding: 4px 0; color: var(--ink); }
+  .row .piece:hover { background: var(--surface); border-color: var(--line); }
   .row svg { width: 32px; }
-  .piece { display: grid; justify-items: center; gap: 2px; min-height: 44px; min-width: 0; padding: 4px 2px 3px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: var(--ink); font-size: 10.5px; font-weight: 650; cursor: pointer; }
-  .piece:hover { background: var(--surface); border-color: var(--line); }
-  .piece.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); box-shadow: 0 1px 2px rgba(24, 95, 209, 0.14); }
-  .piece.eraser { color: var(--warn); }
-  .piece.eraser.on { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
-  .piece:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .piece { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 44px; min-width: 0; padding: 3px 2px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: #dbe5f0; font-size: 10px; font-weight: 650; cursor: pointer; flex: none; }
+  .piece:hover { background: #1c2838; border-color: #33465c; }
+  .piece.on { border-color: #4c9aff; background: rgba(76, 154, 255, 0.16); color: #7db8ff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+  .piece.eraser { color: #f87171; }
+  .piece.eraser.on { border-color: #f87171; background: rgba(248, 113, 113, 0.16); }
+  .piece:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px; }
   svg { stroke-linejoin: round; }
-  .strip:not(.row) svg { width: 34px; height: 22px; }
-  .hose { stroke: var(--hose); fill: none; stroke-linecap: butt; }
-  .outline { fill: none; stroke: var(--equipment-edge); }
+  .strip:not(.row) svg { width: 32px; height: 20px; }
+  .hose { stroke: #e06d53; fill: none; stroke-linecap: butt; }
+  .outline { fill: none; stroke: #0d131a; }
   .sheen { fill: none; stroke: #fff; stroke-opacity: 0.35; stroke-width: 1.4; }
-  .steel { fill: var(--equipment-metal); stroke: var(--equipment-edge); stroke-width: 1.1; }
-  .rubber { fill: var(--equipment-rubber); stroke: var(--equipment-metal); stroke-width: 1; }
-  .handle { stroke: var(--equipment-paint); stroke-width: 2.1; stroke-linecap: round; }
-  .bale { fill: none; stroke: var(--ink); stroke-width: 1.8; }
-  .spray { fill: var(--water); opacity: 0.6; }
-  .jet { stroke: var(--water); stroke-width: 3; stroke-linecap: round; }
-  .erase { fill: none; stroke: var(--warn); stroke-width: 2; }
-  .erase-x { stroke: var(--warn); stroke-width: 2.4; stroke-linecap: round; }
+  .steel { fill: #9fb0c2; stroke: #23303f; stroke-width: 1.1; }
+  .rubber { fill: #334150; stroke: #9fb0c2; stroke-width: 1; }
+  .handle { stroke: #e06d53; stroke-width: 2.1; stroke-linecap: round; }
+  .bale { fill: none; stroke: #e2e8f0; stroke-width: 1.8; }
+  .row .bale { stroke: var(--ink); }
+  .spray { fill: #38bdf8; opacity: 0.65; }
+  .jet { stroke: #38bdf8; stroke-width: 3; stroke-linecap: round; }
+  .erase { fill: none; stroke: #f87171; stroke-width: 2; }
+  .erase-x { stroke: #f87171; stroke-width: 2.4; stroke-linecap: round; }
 </style>

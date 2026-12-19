@@ -763,10 +763,9 @@
 {#snippet line()}
   <section class="line-tools" aria-label="Línea">
     {#if nfa}<button type="button" class="practice-entry" onclick={openPractice}>Continuar práctica NFA</button>{/if}
-    <h2>Línea</h2>
-    <label class="field">
-      <span>Nombre</span>
-      <input type="text" value={scenario.name} maxlength="80" oninput={(e) => runIntent({ kind: "set-name", name: e.currentTarget.value })} />
+    <label class="field line-name-field">
+      <span>Línea</span>
+      <input type="text" value={scenario.name} maxlength="80" aria-label="Nombre de la línea" oninput={(e) => runIntent({ kind: "set-name", name: e.currentTarget.value })} />
     </label>
   </section>
 {/snippet}
@@ -1304,6 +1303,11 @@
     color: var(--accent);
     box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08);
   }
+  @media (min-width: 1024px) {
+    .telemetry-wrap { margin-bottom: 5px; }
+    .projection-bar { margin-bottom: 5px; padding: 2px; }
+    .projection-bar button { min-height: 32px; padding: 2px 8px; font-size: 12px; }
+  }
   .app.phone .compare-wrap, .app.phone .live-wrap { margin-bottom: 4px; }
   .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
   .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--band); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -1407,10 +1411,13 @@
   .scenario-menu button:disabled { opacity: 0.45; cursor: default; }
   .scenario-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
   .pump { grid-area: pump; display: grid; gap: var(--gap); align-content: start; }
-  .line-tools { display: grid; gap: 8px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
+  .line-tools { display: grid; gap: 6px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 8px 10px; }
   .field { display: grid; gap: 6px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-  .field input { height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); padding: 0 10px; font-size: 15px; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; }
-  .line-tools h2 { margin: 0; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .line-name-field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+  .field input { height: 44px; min-width: 0; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); padding: 0 10px; font-size: 14px; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; }
+  @media (min-width: 1024px) {
+    .line-name-field input { height: 34px; font-size: 13.5px; }
+  }
   .canvas { grid-area: canvas; min-width: 0; }
   .side { grid-area: side; display: grid; gap: var(--gap); align-content: start; }
   .results { grid-area: results; display: grid; gap: var(--gap); min-width: 0; }

@@ -198,16 +198,22 @@
     return () => mq.removeEventListener("change", on);
   });
 
-  /** Drawn thickness over real thickness: the default exaggerates so a 1½″ hose is visible at a fitted zoom. */
-  const EXAGGERATION = Math.round(4 / (0.0254 * PX_PER_M));
+  /** Drawn thickness over real thickness: ~7× exaggeration so a 1½″ hose shows water streaks cleanly without looking chunky. */
+  const EXAGGERATION = Math.round(2.5 / (0.0254 * PX_PER_M));
   const hoseWidth = (thicknessPx: number, diameterIn: number) =>
-    trueScale ? Math.max(diameterIn * 0.0254 * PX_PER_M, k) : Math.max(thicknessPx, 3 * k);
+    trueScale ? Math.max(diameterIn * 0.0254 * PX_PER_M, k) : Math.max(thicknessPx, 2.4 * k);
 
-  /** A thin black outline around every hose (screen px) so stacked lays read apart. */
-  const HOSE_BORDER = 1;
+  /** A crisp dark rim around every hose (screen px) so stacked lays read apart. */
+  const HOSE_BORDER = 0.75;
 
-  /** Unique id for this canvas's subsurface hatch pattern (several canvases can share a page). */
-  const hatchId = `ground-hatch-${Math.random().toString(36).slice(2, 7)}`;
+  /** Unique ids for this canvas's SVG patterns (several canvases can share a page). */
+  const patternSalt = Math.random().toString(36).slice(2, 7);
+  const hatchId = `ground-hatch-${patternSalt}`;
+  const gridMinorId = `cad-minor-${patternSalt}`;
+  const gridMajorId = `cad-major-${patternSalt}`;
+
+  /** Optional labelled vertical scale exaggeration (1 = 1:1 true scale; 2 = 2× vertical for multi-floor clarity). */
+  let vScale = $state<1 | 2>(1);
 
   // A gauge tapped for its reading (Inspect, UX.md §10.1): read-only.
   let inspected = $state<number | null>(null);
@@ -268,10 +274,11 @@
     cover: () => coverPx,
     fitBounds: () => fitted,
     // Fit inside the usable height: the bottom inset keeps the ground caption clear.
-    fitViewport: () => ({ width: viewWidth, height: Math.max(80, (phone ? canvasHeight : canvasHeight - 40) - groundInset) }),
+    fitViewport: () => ({ width: viewWidth, height: Math.max(80, (phone ? canvasHeight : canvasHeight - 24) - groundInset) }),
     filled: () => filled,
     frozenZoom: () => frozen?.zoom ?? null,
     floorM: () => floorM,
+    vScale: () => vScale,
     reducedMotion: () => reducedMotion,
     viewRect: () => scroller!.getBoundingClientRect(),
     resetKey: () => resetKey,
@@ -293,6 +300,11 @@
    */
   const gaugeK = $derived(k * Math.min(1, Math.max(0.75, zoom / 0.8)));
   /**
+   * Truck scales gently down below 55 % zoom so a 100 m overview doesn't render
+   * a fire engine taller than a 3-story building while staying crisp at normal zoom.
+   */
+  const truckK = $derived(k * Math.min(1, Math.max(0.64, zoom / 0.55)));
+  /**
    * Nozzles shrink further, to 30 %, from zoom 1.2 down (owner, 2026-10-17: "comically big" zoomed
    * out): a drawing, not a control. Their handles keep full size, so they stay
    * as easy to grab.
@@ -300,9 +312,9 @@
   const nozzleK = $derived(k * Math.min(1, Math.max(0.3, zoom / 1.2)));
   /** Under 70 % of full size the bale's target is under 31 px: too small for a finger (UX.md §8.1). */
   const nozzleSmall = $derived(nozzleK * zoom < 0.7);
-  /** Floor labels are constant-size: every Nth floor is named so two labels are never under 22 px apart. */
+  /** Floor labels are constant-size: every Nth floor is named so right-edge pills stay airy (≥32 px apart). */
   const labelEvery = $derived.by(() => {
-    const need = Math.ceil(22 / (floorM * PX_PER_M * zoom));
+    const need = Math.ceil(32 / (floorM * PX_PER_M * vScale * zoom));
     return [1, 2, 5, 10, 20, 50].find((n) => n >= need) ?? 100;
   });
 
@@ -314,7 +326,7 @@
     if (frozen) return frozen.filled;
     // Reserve screen space for the schematic source without changing hose coordinates.
     const sourceBounds = { ...bounds, minX: Math.min(bounds.minX, -116 / (PX_PER_M * zoom)) };
-    const f = fillViewport(sourceBounds, viewWidth, viewHeight, zoom, groundInset);
+    const f = fillViewport(sourceBounds, viewWidth, viewHeight, zoom, groundInset, vScale);
     return { ...f, maxX: Math.max(f.maxX, bounds.maxX + viewWidth / (2 * PX_PER_M * zoom)) };
   });
   const layout = $derived(
@@ -323,7 +335,8 @@
       layoutPressures(scenario, result, readings.hoses),
       filled,
       floorM,
-      hoseBounds.maxY,
+      filled.maxY,
+      vScale,
     ),
   );
   const last = $derived(layout.nodes.length - 1);
@@ -340,8 +353,8 @@
   const pumpJunction = $derived(view.junctions.find((j) => j.pump));
   const truckPorts = $derived(pumpJunction?.outlets ?? [{ name: 'Salida', open: true, active: true, empty: false }]);
   const truckHeight = $derived(rearTruckHeight(truckPorts.length));
-  const truckX = $derived(layout.nodes[0].x - 89 * k);
-  const truckY = $derived(layout.groundY - (truckHeight + 3) * k);
+  const truckX = $derived(layout.nodes[0].x - 89 * truckK);
+  const truckY = $derived(layout.groundY - (truckHeight + 3) * truckK);
   const junctions = $derived(view.junctions.filter((j) => !j.pump));
   const junctionAtJoint = (i: number) => view.junctions.find((j) => !j.pump && j.joint === i);
   // The other lines of a branched lay, each laid out like the edited one: the
@@ -350,8 +363,40 @@
   // 2026-10-17). What hides behind is reached by hover (desktop), a second
   // tap on the same spot, the long-press list, or the "×2" badge.
   const otherLines = $derived(
-    others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.view.line.sections, layoutPressures(o.view.line, o.result, readings.hoses), filled, floorM, hoseBounds.maxY) })),
+    others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.view.line.sections, layoutPressures(o.view.line, o.result, readings.hoses), filled, floorM, filled.maxY, vScale) })),
   );
+  /** Subtle architectural building cutaway behind elevated sections (street stays open around the truck). */
+  const buildingCutaway = $derived.by(() => {
+    const allNodes = [...layout.nodes, ...otherLines.flatMap((o) => o.layout.nodes)];
+    const elevated = allNodes.filter((n) => n.elevationM > 0.5);
+    if (!elevated.length) return null;
+    const maxElevM = Math.max(...elevated.map((n) => n.elevationM));
+    // Start the façade at the base of the first climbing section (keeping the street/apparatus clear).
+    const climbStarts: number[] = [];
+    for (const lay of [layout, ...otherLines.map((o) => o.layout)]) {
+      for (let i = 1; i < lay.nodes.length; i++) {
+        if (lay.nodes[i].elevationM > 0.5 && lay.nodes[i - 1].elevationM <= 0.5) {
+          climbStarts.push(lay.nodes[i - 1].distanceM);
+        }
+      }
+    }
+    const minStartM = climbStarts.length ? Math.min(...climbStarts) : Math.min(...elevated.map((n) => n.distanceM)) - 4;
+    const maxEndM = Math.max(...elevated.map((n) => n.distanceM));
+    const startM = Math.max(4, minStartM - 1.5);
+    const endM = Math.max(startM + 14, maxEndM + 6);
+    const stories = Math.max(2, Math.ceil(maxElevM / floorM) + 1);
+    const topM = stories * floorM;
+    const x = layout.xAt(startM);
+    const w = layout.xAt(endM) - x;
+    const topY = layout.yAt(topM);
+    const h = layout.groundY - topY;
+    const bayStepM = 5;
+    const bayCount = Math.max(2, Math.floor((endM - startM - 2) / bayStepM));
+    const bays = Array.from({ length: bayCount }, (_, i) => layout.xAt(startM + 1.5 + i * ((endM - startM - 3) / bayCount)));
+    const bayW = Math.max(1.8 * PX_PER_M, ((endM - startM - 3) / bayCount) * 0.52 * PX_PER_M);
+    const floorYs = Array.from({ length: stories }, (_, i) => layout.yAt((i + 1) * floorM));
+    return { x, w, topY, h, stories, bays, bayW, floorYs };
+  });
   const editedKey = $derived(pathKey(editedPath));
   const lineOrder = $derived(linePaths.map((p) => pathKey(p)));
   /** A line's colour dot (line-colors.ts), by its place in outlet order. */
@@ -679,7 +724,7 @@
     const run = Math.max(0, Math.round((press.runM + dx / (press.zoom * PX_PER_M)) * 2) / 2);
     // The upper reach is the visible canvas (many floors above), not the fitted bounds.
     const height = snapHeightM(
-      Math.max(press.bounds.minY, Math.min(press.filled.maxY, press.elevationM - dy / (press.zoom * PX_PER_M))),
+      Math.max(press.bounds.minY, Math.min(press.filled.maxY, press.elevationM - dy / (press.zoom * PX_PER_M * vScale))),
       floorM,
     );
     // A locked hose can't reach past its own length from its upstream coupling.
@@ -888,8 +933,8 @@
   const gauges = $derived.by(() => {
     const truckTop = truckY;
     const at = layout.nodes.map((n, i) => {
-      const x = i === 0 ? truckX + 10 * k : n.x;
-      let y = i === 0 ? Math.min(layout.groundY - 4.6 * PX_PER_M, truckTop - 42 * gaugeK) : n.y - GAUGE_RISE * gaugeK;
+      const x = i === 0 ? truckX + 12 * truckK : n.x;
+      let y = i === 0 ? Math.min(layout.groundY - 4.4 * PX_PER_M * vScale, truckTop - 38 * gaugeK) : n.y - GAUGE_RISE * gaugeK;
       // The nozzle gauge clears the bale above it (§10.8).
       if (i === last) y = n.y - nozzleGaugeRise * gaugeK;
       return { x, y };
@@ -1243,9 +1288,9 @@
     if (spot.kind === "outlet") {
       if (spot.joint === 0 && pumpJunction) {
         const index = pumpJunction.outlets.findIndex(o => pathKey(o.path) === pathKey(spot.path));
-        const y = truckY + rearOutletY(Math.max(0, index)) * k;
+        const y = truckY + rearOutletY(Math.max(0, index)) * truckK;
         return { x: layout.nodes[0].x + 28 * k, y: layout.groundY - (24 + Math.max(0, index) * 44) * k,
-          from: { x: truckX + 68 * k, y } };
+          from: { x: truckX + 70 * truckK, y } };
       }
       // Above and ahead of its far spout, clear of the wye's own spot.
       const spout = local(jd, 24, -4 * spot.slot);
@@ -1399,12 +1444,12 @@
   <div class="body" style:height={phone ? undefined : `${canvasHeight}px`}>
   {#if !phone}<PieceStrip {armed} onPick={pick} />{/if}
   <div class="drawing">
-  <div class="distance-axis" class:compact-axis={shortPortrait} role="img" aria-label={`Distancia horizontal en ${u.length}; cero en la salida de la bomba`}>
-    <span title="Cero en la salida de la bomba">{shortPortrait ? `Dist. (${u.length})` : `Horizontal · ${u.length} · 0 = salida de bomba`}</span>
+  <div class="distance-axis compact-axis" role="img" aria-label={`Distancia horizontal en ${u.length}; cero en la salida de la bomba`}>
+    <span title="Cero en la salida de la bomba">{shortPortrait ? `Dist. (${u.length})` : `Dist. (${u.length}) · 0=bomba`}</span>
     <svg width="100%" height="24" aria-hidden="true">
       <line x1="0" y1="23" x2="100%" y2="23" />
       {#each horizontalTicks as tick (tick.value)}
-        <g transform={`translate(${tick.x} 0)`}><line class:minor={tick.minor} y1={tick.minor ? 20.5 : 18} y2="24" />{#if !tick.minor && (!shortPortrait || tick.x > 68)}<text y="13" text-anchor="middle">{tick.label}</text>{/if}</g>
+        <g transform={`translate(${tick.x} 0)`}><line class:minor={tick.minor} y1={tick.minor ? 19.5 : 17} y2="24" />{#if !tick.minor && tick.x > (shortPortrait ? 68 : 114)}<text y="13" text-anchor="middle">{tick.label}</text>{/if}</g>
       {/each}
     </svg>
   </div>
@@ -1413,7 +1458,7 @@
     class:grabbing={gestures.grabbing}
     role="group"
     aria-label="Lienzo: un dedo o arrastrar desplaza, dos dedos acercan"
-    style:height={phone ? undefined : `${canvasHeight - 40}px`}
+    style:height={phone ? undefined : `${canvasHeight - 24}px`}
     style:--ground-screen={`${layout.groundY * zoom - camY}px`}
     bind:this={scroller}
     bind:clientWidth={viewWidth}
@@ -1450,23 +1495,57 @@
           <pattern id={hatchId} width={7 * k} height={7 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <line class="hatch-line" x1="0" y1="0" x2="0" y2={7 * k} stroke-width={1.1 * k} />
           </pattern>
+          <!-- Full-bleed CAD engineering grid anchored to (0 m, groundY) so it fills 100% of viewable sky. -->
+          <pattern id={gridMinorId} x={layout.xAt(0)} y={layout.groundY} width={PX_PER_M} height={PX_PER_M * vScale} patternUnits="userSpaceOnUse">
+            <path class="cad-grid-minor" d={`M ${PX_PER_M} 0 L 0 0 0 ${PX_PER_M * vScale}`} stroke-width={0.8 * k} />
+          </pattern>
+          <pattern id={gridMajorId} x={layout.xAt(0)} y={layout.groundY} width={5 * PX_PER_M} height={floorM * PX_PER_M * vScale} patternUnits="userSpaceOnUse">
+            <line class="cad-grid-major" x1="0" y1="0" x2="0" y2={floorM * PX_PER_M * vScale} stroke-width={1 * k} />
+          </pattern>
         </defs>
-        <!-- Floors: bands, slabs, lines, labels -->
+        <!-- Full-viewport dark CAD drafting grid across the entire sky -->
+        <rect class="cad-sky" x="0" y="0" width={layout.widthPx} height={layout.groundY} />
+        {#if PX_PER_M * zoom >= 7}
+          <rect x="0" y="0" width={layout.widthPx} height={layout.groundY} fill={`url(#${gridMinorId})`} />
+        {/if}
+        <rect x="0" y="0" width={layout.widthPx} height={layout.groundY} fill={`url(#${gridMajorId})`} />
+        <!-- Floors: full-bleed subtle bands & lines across 100% of viewable sky -->
         {#each layout.floors as f (f.elevationM)}
           {#if f.above > 0 && f.above % 2 === 0}
-            <rect class="band" x="0" y={f.y} width={layout.widthPx} height={floorM * PX_PER_M} />
+            <rect class="band" x="0" y={f.y} width={layout.widthPx} height={floorM * PX_PER_M * vScale} />
           {/if}
         {/each}
+        <!-- Architectural building cutaway behind elevated sections (keeps street open around apparatus) -->
+        {#if buildingCutaway}
+          <g class="building-cutaway" aria-hidden="true">
+            <rect class="bldg-shell" x={buildingCutaway.x} y={buildingCutaway.topY} width={buildingCutaway.w} height={buildingCutaway.h} stroke-width={1.4 * k} />
+            <line class="bldg-roof" x1={buildingCutaway.x - 3 * k} y1={buildingCutaway.topY} x2={buildingCutaway.x + buildingCutaway.w + 3 * k} y2={buildingCutaway.topY} stroke-width={2.6 * k} />
+            {#each buildingCutaway.floorYs as fy, fi (fi)}
+              {#if fi < buildingCutaway.stories - 1}
+                <rect class="bldg-slab" x={buildingCutaway.x} y={fy} width={buildingCutaway.w} height={Math.max(2 * k, 0.28 * PX_PER_M * vScale)} />
+              {/if}
+              {#each buildingCutaway.bays as bx (bx)}
+                {@const winH = floorM * PX_PER_M * vScale * 0.44}
+                {@const winY = fy + floorM * PX_PER_M * vScale * 0.22}
+                {#if winY + winH < layout.groundY - 2 * k}
+                  <rect class="bldg-window" x={bx} y={winY} width={buildingCutaway.bayW} height={winH} rx={1.5 * k} stroke-width={0.9 * k} />
+                {/if}
+              {/each}
+            {/each}
+            {#if buildingCutaway.w * zoom >= 90}
+              <text class="bldg-tag" x={buildingCutaway.x + buildingCutaway.w - 6 * k} y={buildingCutaway.topY - 5 * k} text-anchor="end">EDIFICIO · {buildingCutaway.stories} PISOS</text>
+            {/if}
+          </g>
+        {/if}
         <rect class="ground" x="0" y={layout.groundY} width={layout.widthPx} height={layout.heightPx - layout.groundY} />
-        <rect class="subsurface" x="0" y={layout.groundY + 0.3 * PX_PER_M} width={layout.widthPx} height={0.95 * PX_PER_M} fill={`url(#${hatchId})`} />
+        <rect class="subsurface" x="0" y={layout.groundY + 0.32 * PX_PER_M * vScale} width={layout.widthPx} height={0.9 * PX_PER_M * vScale} fill={`url(#${hatchId})`} />
         {#each layout.floors as f (f.elevationM)}
           {#if f.above > 0}
-            <rect class="slab" x="0" y={f.y} width={layout.widthPx} height={0.34 * PX_PER_M} />
-            <line class="floor" x1="0" x2={layout.widthPx} y1={f.y} y2={f.y} stroke-width={1.4 * k} />
+            <line class="floor" x1="0" x2={layout.widthPx} y1={f.y} y2={f.y} stroke-width={1.1 * k} />
           {/if}
         {/each}
         <line class="ground-line" x1="0" x2={layout.widthPx} y1={layout.groundY} y2={layout.groundY} stroke-width={2 * k} />
-        <line class="curb" x1="0" x2={layout.widthPx} y1={layout.groundY + 0.3 * PX_PER_M} y2={layout.groundY + 0.3 * PX_PER_M} stroke-width={1.1 * k} />
+        <line class="curb" x1="0" x2={layout.widthPx} y1={layout.groundY + 0.32 * PX_PER_M * vScale} y2={layout.groundY + 0.32 * PX_PER_M * vScale} stroke-width={1 * k} />
         <!-- The ground caption sits on its own lance, pinned near the visible right edge (§10.8). -->
         <text
           class="floor-label caption"
@@ -1486,22 +1565,22 @@
           oncontextmenu={(e) => openMenu(e, { kind: "pump" })}
           onpointerdown={(e) => holdStart(e, { kind: "pump" })}
         >
-          <g transform={`translate(${truckX} ${truckY}) scale(${k})`}>
+          <g transform={`translate(${truckX} ${truckY}) scale(${truckK})`}>
             <rect class="truck-hit" x="-28" y="-4" width="100" height={truckHeight + 12} rx="8" />
             <RearTruck ports={truckPorts} selected={selection?.kind === "pump"} />
           </g>
         </g>
         <!-- Connections are smooth manifold leaders from discharge stub to node 0. -->
         {#each truckPorts as port, i}
-          {@const sy = truckY + rearOutletY(i) * k}
-          {@const sx = truckX + 71 * k}
+          {@const sy = truckY + rearOutletY(i) * truckK}
+          {@const sx = truckX + 71 * truckK}
           {@const nx = layout.nodes[0].x}
           {@const ny = layout.nodes[0].y}
           <path class="source-link" class:active={port.active} class:closed={!port.open}
-            d={port.empty ? `M ${sx} ${sy} h ${10 * k}` : `M ${sx} ${sy} C ${sx + 9 * k} ${sy} ${nx - 9 * k} ${ny} ${nx} ${ny}`}
+            d={port.empty ? `M ${sx} ${sy} h ${10 * truckK}` : `M ${sx} ${sy} C ${sx + 9 * truckK} ${sy} ${nx - 9 * truckK} ${ny} ${nx} ${ny}`}
             stroke-width={(port.active ? 2.6 : 1.2) * k} />
         {/each}
-        <text class="tag" x={truckX + 10 * k} y={layout.groundY + 16 * k}>Bomba</text>
+        <text class="tag" x={truckX + 12 * truckK} y={layout.groundY + 15 * k}>Bomba</text>
 
         <!-- The other lines (owner, 2026-10-17): hoses, couplings and nozzle at their true height.
              A tap makes that line the edited one; the edited line draws on top with its handles. -->
@@ -1632,7 +1711,7 @@
         {#each otherLines.filter((o) => o.key === peek?.key) as o (o.key)}{@render otherLine(o, true)}{/each}
 
         {#if showXRay || pinnedA}
-          <XRayOverlay showHgl={showXRay} profile={hgl} nodes={layout.nodes} xAt={layout.xAt} groundY={layout.groundY} {k} {pinnedA} pin={xrayPin} />
+          <XRayOverlay showHgl={showXRay} profile={hgl} nodes={layout.nodes} xAt={layout.xAt} groundY={layout.groundY} {k} {vScale} {pinnedA} pin={xrayPin} />
         {/if}
 
         <!-- Couplings and their fittings (MODEL.md §3.10): adapters where coupling sizes differ, valves -->
@@ -1748,7 +1827,7 @@
         <!-- The elevation axis: compact right-edge architectural pills above "Piso 1 · 0 m",
              forming one unified vertical ruler that never obscures the fire apparatus. -->
         {#each layout.floors as f (f.elevationM)}
-          {#if f.above > 0 && f.above % labelEvery === 0}
+          {#if f.above > 0 && f.above % labelEvery === 0 && f.y * zoom - camY >= 14}
             {@const elevVal = u.to(f.elevationM, "m")}
             {@const elevStr = Math.abs(elevVal - Math.round(elevVal)) < 0.05 ? String(Math.round(elevVal)) : u.l(f.elevationM, 1)}
             {@const label = `P${f.above + 1} · ${elevStr} ${u.length}`}
@@ -1816,10 +1895,17 @@
           />
         </g>
         {#if !otherLines.length || result.flowGpm <= 0 || !Number.isFinite(result.nodes[last]?.pressurePsi)}{@render flowTag(layout.nodes[last], result, scenario.nozzle)}{/if}
-        {#snippet gaugeReading(g: {x: number; y: number}, psi: number | null, mark: number | undefined, name: string, key: string, flow: string)}
+        {#snippet gaugeReading(g: {x: number; y: number}, anchor: {x: number; y: number} | null, psi: number | null, mark: number | undefined, name: string, key: string, flow: string)}
           {#if showGauges || flow}
+            {#if showGauges && anchor}
+              {@const stemY = g.y + (flow ? 58 : 42) * gaugeK}
+              {#if anchor.y - stemY > 4 * k}
+                <line class="gauge-stem" x1={g.x} y1={stemY} x2={anchor.x} y2={anchor.y} stroke-width={1 * k} stroke-dasharray={`${2.5 * k} ${2.5 * k}`} />
+                <circle class="gauge-anchor" cx={anchor.x} cy={anchor.y} r={2.3 * k} />
+              {/if}
+            {/if}
             <g class="gauge" transform={`translate(${g.x} ${g.y}) scale(${gaugeK})`}>
-              {#if showGauges}<Gauge {psi} {mark} />{/if}
+              {#if showGauges}<Gauge {psi} {mark} dark />{/if}
               {#if name}<text class="gauge-tag" y={showGauges ? -32 : 12}><tspan class="gauge-dot" fill={colorOf(key)}>●</tspan> {name}</text>{/if}
               {#if flow}<text class="gauge-tag gauge-flow" y={showGauges ? 53 : 30}>{flow}</text>{/if}
             </g>
@@ -1828,7 +1914,7 @@
         <!-- Keep the branch name, pressure and flow together above the streams. -->
         {#each layout.nodes as n, i (i)}
           {#if n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
-            {@render gaugeReading(gaugeAt(i), n.pressurePsi,
+            {@render gaugeReading(gaugeAt(i), i > 0 && !showXRay ? n : null, n.pressurePsi,
               i === last && scenario.nozzle.design !== "open-end" ? scenario.nozzle.ratedPressurePsi : undefined,
               i > firstWye ? editedName : "", editedKey,
               i === last && otherLines.length && result.flowGpm > 0 ? flowLabel(result, scenario.nozzle) : "")}
@@ -1838,7 +1924,7 @@
           {#each otherGauges[li] as g, i (i)}
             {#if g}
               {@const end = i === o.layout.nodes.length - 1}
-              {@render gaugeReading(g, o.layout.nodes[i].pressurePsi,
+              {@render gaugeReading(g, o.layout.nodes[i], o.layout.nodes[i].pressurePsi,
                 end && o.view.line.nozzle.design !== "open-end" ? o.view.line.nozzle.ratedPressurePsi : undefined,
                 o.name, o.key, end && o.result.flowGpm > 0 ? flowLabel(o.result, o.view.line.nozzle) : "")}
             {/if}
@@ -2044,8 +2130,9 @@
     {#if onPinA}
       <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A ✓" : "Fijar A"}</button>
     {/if}
+    <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} title="Escala vertical ×2 para leer mejor ataques en altura (solo dibujo, no altera la hidráulica)" onclick={() => (vScale = vScale === 1 ? 2 : 1)}>V×2</button>
   {/if}
-  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%</span>{/if}
+  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${vScale === 2 ? " · escala vertical ×2" : " · 1:1"}${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
     <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
@@ -2069,6 +2156,7 @@
           {#if onPinA}
             <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} onclick={() => { onPinA(); viewDialog?.close(); }}>{pinnedA ? "Quitar ref. A" : "Fijar ref. A"}</button>
           {/if}
+          <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} onclick={() => { vScale = vScale === 1 ? 2 : 1; viewDialog?.close(); }}>Escala vertical ×2</button>
         </div>
       {/if}
       <div class="zoom">{@render cameraButtons()}</div>
@@ -2083,6 +2171,36 @@
 <style>
   .canvas { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); overflow: hidden; }
   /* Background sky/ground continue behind the stage when the camera pans (§10.8). */
+  /* Unified Dark CAD instrument stage (matching Panel de bomba, Planta 2D, and Corte 3D)
+     in both light and dark OS themes, with full-viewport blueprint grid and crisp contrast. */
+  .drawing {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    --bg: #0f1722;
+    --surface: #141f2d;
+    --surface-2: #111a26;
+    --band: rgba(148, 163, 184, 0.045);
+    --ground: #162130;
+    --line: #27374b;
+    --line-strong: #3c516b;
+    --ink: #e2e8f0;
+    --muted: #94a3b8;
+    --water: #38bdf8;
+    --water-soft: #1b4d78;
+    --hose: #e06d53;
+    --friction: #fb923c;
+    --elevation: #a78bfa;
+    --fitting: #22d3ee;
+    --accent: #4c9aff;
+    --accent-soft: #152b4a;
+    --equipment-edge: #0c1219;
+    --equipment-metal: #9fb0c2;
+    --equipment-seam: #5b6d80;
+    --equipment-rubber: #2d3845;
+  }
   .scroller {
     position: relative;
     width: 100%;
@@ -2093,26 +2211,23 @@
     cursor: grab;
     background: linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--accent) 4%, var(--surface)) 0,
-      var(--surface) var(--ground-screen, 100%),
-      color-mix(in srgb, var(--ink) 6%, var(--ground)) var(--ground-screen, 100%),
-      var(--ground) 100%
+      #0c1420 0,
+      #0f1722 var(--ground-screen, 100%),
+      #162130 var(--ground-screen, 100%),
+      #111924 100%
     );
   }
   .scroller.grabbing { cursor: grabbing; }
-  .ground-back { position: absolute; left: 0; right: 0; top: var(--ground-screen, 0px); height: 2px; background: linear-gradient(to bottom, color-mix(in srgb, var(--ink) 45%, transparent), transparent); pointer-events: none; }
+  .ground-back { position: absolute; left: 0; right: 0; top: var(--ground-screen, 0px); height: 2px; background: linear-gradient(to bottom, rgba(56, 189, 248, 0.25), transparent); pointer-events: none; }
   .canvas.phone { height: 100%; display: flex; flex-direction: column; }
   .body { display: flex; min-width: 0; }
-  .drawing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .body .scroller { flex: 1; min-width: 0; min-height: 0; }
-  .distance-axis { height: 40px; flex: none; overflow: hidden; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--muted); pointer-events: none; }
-  .distance-axis span { display: block; height: 16px; padding: 0 8px; font-size: 10.5px; font-weight: 650; letter-spacing: 0.02em; line-height: 16px; }
-  .compact-axis { position: relative; height: 24px; }
-  .compact-axis span { position: absolute; top: 0; left: 0; }
+  .distance-axis { position: relative; height: 24px; flex: none; overflow: hidden; background: #101824; border-bottom: 1px solid #243347; color: #94a3b8; pointer-events: none; }
+  .distance-axis span { position: absolute; top: 0; left: 0; z-index: 1; display: block; height: 23px; padding: 0 8px; background: linear-gradient(to right, #101824 82%, transparent); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; line-height: 23px; color: #8da2b8; }
   .distance-axis svg { display: block; }
-  .distance-axis line { stroke: var(--line-strong); }
-  .distance-axis line.minor { stroke: var(--line); }
-  .distance-axis text { fill: var(--ink); font-family: var(--font-mono); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .distance-axis line { stroke: #475e78; }
+  .distance-axis line.minor { stroke: #27374b; }
+  .distance-axis text { fill: #cbd5e1; font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
   .canvas.phone .body { flex: 1; min-height: 0; }
   .spot { cursor: pointer; outline: none; }
   .spot-hit { fill: transparent; }
@@ -2130,9 +2245,9 @@
   .armed.erase { background: var(--warn); }
   .armed button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .reach-control { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-  .xray-toggle, .pin-toggle { min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+  .xray-toggle, .pin-toggle, .vscale-toggle { min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
   .xray-toggle.on { border-color: var(--water); background: color-mix(in srgb, var(--water) 14%, var(--surface)); color: var(--water); }
-  .pin-toggle.on { border-color: var(--elevation); background: color-mix(in srgb, var(--elevation) 14%, var(--surface)); color: var(--elevation); }
+  .pin-toggle.on, .vscale-toggle.on { border-color: var(--elevation); background: color-mix(in srgb, var(--elevation) 14%, var(--surface)); color: var(--elevation); }
   .view-xray { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .canvas-aim { display: grid; align-content: center; min-height: 44px; width: 96px; flex: none; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
   .canvas-aim small { font-size: 10px; line-height: 1.1; color: var(--muted); }
@@ -2144,15 +2259,25 @@
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .band { fill: var(--band); opacity: 0.5; }
-  .ground { fill: var(--ground); }
-  /* Crisp architectural slabs: a solid floor line over its slab band (replaces the dashed hairline). */
-  .floor { stroke: color-mix(in srgb, var(--ink) 38%, transparent); }
-  .slab { fill: color-mix(in srgb, var(--ink) 9%, transparent); }
-  .hatch-line { stroke: color-mix(in srgb, var(--ink) 24%, transparent); }
-  .subsurface { opacity: 0.8; }
-  .curb { stroke: color-mix(in srgb, var(--ink) 34%, transparent); }
-  .ground-line { stroke: color-mix(in srgb, var(--ink) 62%, transparent); }
+  .cad-sky { fill: #0f1722; }
+  .cad-grid-minor { fill: none; stroke: rgba(148, 163, 184, 0.065); }
+  .cad-grid-major { stroke: rgba(148, 163, 184, 0.14); }
+  .band { fill: rgba(148, 163, 184, 0.032); }
+  .building-cutaway { pointer-events: none; }
+  .bldg-shell { fill: #152233; stroke: #2c425c; }
+  .bldg-roof { stroke: #4b6787; stroke-linecap: square; }
+  .bldg-slab { fill: #23374f; }
+  .bldg-window { fill: #1c314a; stroke: #2f4968; }
+  .bldg-tag { font-family: var(--font-mono); font-size: calc(9px * var(--k)); font-weight: 700; letter-spacing: 0.06em; fill: #7c96b2; }
+  .ground { fill: #162130; }
+  /* Crisp architectural elevation lines across the dark blueprint grid */
+  .floor { stroke: rgba(148, 163, 184, 0.22); }
+  .hatch-line { stroke: rgba(148, 163, 184, 0.16); }
+  .subsurface { opacity: 0.75; }
+  .curb { stroke: rgba(148, 163, 184, 0.28); }
+  .ground-line { stroke: #4c647e; }
+  .gauge-stem { stroke: rgba(148, 163, 184, 0.42); pointer-events: none; }
+  .gauge-anchor { fill: #94a3b8; stroke: #0f1722; stroke-width: calc(1px * var(--k)); pointer-events: none; }
   .floor-badge rect { fill: color-mix(in srgb, var(--surface) 84%, transparent); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .floor-badge .badge-tick { fill: var(--elevation); opacity: 0.85; stroke: none; }
   .floor-badge .floor-label { font-family: var(--font-mono); font-size: calc(9.5px * var(--k)); font-weight: 650; fill: var(--ink); stroke: none; }
@@ -2229,6 +2354,56 @@
   .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
+  /* Unified Dark CAD instrument footer on desktop: matches Piezas rail, top ruler, and Panel de bomba. */
+  .canvas:not(.phone) .toolbar {
+    background: #111a26;
+    border-top: 1px solid #243347;
+    color: #dbe5f0;
+  }
+  .canvas:not(.phone) .toolbar .reach-control {
+    background: #172334;
+    border-color: #2d425c;
+    color: #7dd3fc;
+  }
+  .canvas:not(.phone) .toolbar .reach-control:hover {
+    background: #1d2d42;
+    border-color: #38bdf8;
+  }
+  .canvas:not(.phone) .toolbar .xray-toggle,
+  .canvas:not(.phone) .toolbar .pin-toggle,
+  .canvas:not(.phone) .toolbar .vscale-toggle,
+  .canvas:not(.phone) .toolbar .zoom button {
+    background: #172231;
+    border-color: #2b3c52;
+    color: #e2e8f0;
+  }
+  .canvas:not(.phone) .toolbar .xray-toggle:hover,
+  .canvas:not(.phone) .toolbar .pin-toggle:hover,
+  .canvas:not(.phone) .toolbar .vscale-toggle:hover,
+  .canvas:not(.phone) .toolbar .zoom button:hover:not(:disabled) {
+    background: #1f2e42;
+    border-color: #476282;
+    color: #ffffff;
+  }
+  .canvas:not(.phone) .toolbar .xray-toggle.on {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+  }
+  .canvas:not(.phone) .toolbar .pin-toggle.on,
+  .canvas:not(.phone) .toolbar .vscale-toggle.on {
+    border-color: #a78bfa;
+    background: rgba(167, 139, 250, 0.18);
+    color: #c4b5fd;
+  }
+  .canvas:not(.phone) .toolbar .camera-lock.on {
+    border-color: #4c9aff;
+    background: rgba(76, 154, 255, 0.2);
+    color: #93c5fd;
+  }
+  .canvas:not(.phone) .toolbar .canvas-aim { color: #cbd5e1; }
+  .canvas:not(.phone) .toolbar .canvas-aim input { accent-color: #38bdf8; }
+  .canvas:not(.phone) .toolbar .badge { color: #8da2b8; }
   /* Desktop (≥1024 px): one compact instrument row that fits inside 1024 px without
      clipping any button (2026-12-18). Missing-adapter notice still wraps cleanly. */
   @media (min-width: 1024px) {
@@ -2236,7 +2411,8 @@
     .canvas:not(.phone) .toolbar:not(.compact) > * { flex: none; }
     .canvas:not(.phone) .toolbar:not(.compact) .reach-control,
     .canvas:not(.phone) .toolbar:not(.compact) .xray-toggle,
-    .canvas:not(.phone) .toolbar:not(.compact) .pin-toggle { min-height: 32px; padding: 0 7px; font-size: 11.5px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .pin-toggle,
+    .canvas:not(.phone) .toolbar:not(.compact) .vscale-toggle { min-height: 32px; padding: 0 6px; font-size: 11px; }
     .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim { flex: 1 1 58px; min-width: 56px; max-width: 104px; width: auto; min-height: 32px; align-content: center; gap: 1px; }
     .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim small { display: none; }
     .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim .aim-name { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
@@ -2257,7 +2433,8 @@
   .zoom button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
   .canvas:not(.phone) .reach-control,
   .canvas:not(.phone) .xray-toggle,
-  .canvas:not(.phone) .pin-toggle { min-height: 36px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+  .canvas:not(.phone) .pin-toggle,
+  .canvas:not(.phone) .vscale-toggle { min-height: 36px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
   .canvas:not(.phone) .canvas-aim { min-height: 36px; width: 88px; font-size: 11px; }
   .canvas.phone .zoom button { min-width: 44px; height: 44px; font-size: 13px; }
   .bar-remove { justify-self: center; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
