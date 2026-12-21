@@ -33,6 +33,7 @@
     onIntent,
     onToggleClock,
     onViewLine,
+    onOpenManual,
   }: {
     scenario: Scenario;
     result: SeriesResult;
@@ -45,6 +46,7 @@
     onIntent: (intent: Intent) => void;
     onToggleClock: () => void;
     onViewLine: (path: string[]) => void;
+    onOpenManual?: () => void;
   } = $props();
 
   const source = $derived(scenario.source);
@@ -167,6 +169,64 @@
   }
 
   const editHydrant = (changes: Partial<HydrantSupply>) => onIntent({ kind: "set-hydrant", changes });
+
+  type HelpTopicId = "governor" | "compound" | "priming" | "ideal-cx" | "siamese";
+  const HELP_TOPICS: Record<HelpTopicId, { title: string; text: string }> = {
+    "ideal-cx": {
+      title: "Bomba ideal vs. Waterous CX",
+      text: "La bomba ideal sostiene cualquier presión sin límite de motor. La curva Waterous CX aplica el techo real de giro (2600–5000 rpm) y permite calcular admisión desde hidrante o piscina.",
+    },
+    compound: {
+      title: "Admisión compuesta (VAC / residual)",
+      text: "A la derecha del cero mide presión positiva residual de hidrante; a la izquierda (VAC, inHg) mide vacío al aspirar de piscina. Mantén ≥ 20 psi residual en hidrante para evitar colapso.",
+    },
+    governor: {
+      title: "Gobernador vs. RPM fijas",
+      text: "El gobernador ajusta el acelerador automáticamente para sostener la presión pedida hasta el tope de la curva. En RPM fijas el motor mantiene velocidad constante y la presión varía al abrir o cerrar descargas.",
+    },
+    priming: {
+      title: "Cebado y succión de piscina",
+      text: "Asume bomba ya cebada con agua fría al nivel del mar (Waterous F-2093, 250–1000 gpm). Mayor altura de aspiración o succión de 5″ reduce el margen de vacío disponible.",
+    },
+    siamese: {
+      title: "Siamesa / red de hidrante",
+      text: "Conectar 2 líneas en entradas separadas reduce a un cuarto la fricción de abastecimiento y evita la pérdida extra de la siamesa al caudal total.",
+    },
+  };
+  let openHelp = $state<HelpTopicId | null>(null);
+  function toggleHelp(topic: HelpTopicId) {
+    openHelp = openHelp === topic ? null : topic;
+  }
+
+  let transitionNote = $state<string | null>(null);
+  function selectWaterSource(next: "tank" | "hydrant" | "pool") {
+    if ((next === "hydrant" || next === "pool") && !source.pump) {
+      transitionNote =
+        next === "hydrant"
+          ? "Se activó automáticamente la curva Waterous CX para modelar la admisión del hidrante."
+          : "Se activó automáticamente la curva Waterous CX para modelar la aspiración de piscina.";
+    } else {
+      transitionNote = null;
+    }
+    onIntent({ kind: "set-water-source", source: next });
+  }
+  function togglePumpCurve() {
+    if (source.pump && (supplyKind === "hydrant" || supplyKind === "pool")) {
+      transitionNote = "Volver a bomba ideal desconecta hidrante/piscina y regresa el abastecimiento a tanque.";
+    } else if (!source.pump) {
+      transitionNote = "Curva Waterous CX activada: ahora la descarga respeta el tope de giro y admite hidrante/piscina.";
+    } else {
+      transitionNote = null;
+    }
+    onIntent({ kind: "set-pump-installed", installed: !source.pump });
+  }
+
+  const disabledApparatusHints = $derived(
+    BUILTIN_APPARATUS.map((app) => ({
+      name: app.id === M11_5_APPARATUS.id ? "M11-5" : "Genérico",
+      problem: scenario.apparatusName === app.name ? null : apparatusIssue(app),
+    })).filter((x): x is { name: string; problem: string } => x.problem !== null),
+  );
 </script>
 
 <section class="deck" aria-label="Panel de bomba interactivo">
@@ -197,179 +257,79 @@
       <button
         type="button"
         class="plate-btn"
-        onclick={() => onIntent({ kind: "set-pump-installed", installed: !source.pump })}
+        onclick={togglePumpCurve}
       >
         {source.pump ? "Usar bomba ideal" : "Instalar curva CX"}
       </button>
+      <button
+        type="button"
+        class="help-dot"
+        aria-label="Ayuda sobre bomba ideal vs. Waterous CX"
+        aria-expanded={openHelp === "ideal-cx"}
+        onclick={() => toggleHelp("ideal-cx")}
+      >?</button>
+      {#if onOpenManual}
+        <button type="button" class="plate-btn manual-link" onclick={onOpenManual}>? Manual</button>
+      {/if}
     </div>
   </header>
 
-  <!-- Master Instrument Cluster -->
-  <div class="deck-master">
-    <!-- 1. Compound Intake Gauge -->
-    <section class="instrument intake-box" aria-label="Manómetro compuesto de admisión">
-      <div class="inst-kicker">Admisión · compuesto</div>
-      <div class="compound-wrap">
-        <svg class="compound" width="118" height="118" viewBox="-59 -59 118 118" aria-hidden="true">
-          <circle class="c-face" r="54" />
-          <circle class="c-bezel" r="50" />
-          <!-- Vacuum zone (-135° to -45°) -->
-          <path class="c-vac-arc" d="M -33.2 33.2 A 47 47 0 0 1 -33.2 -33.2" />
-          <!-- Positive pressure zone (-45° to +135°) -->
-          <path class="c-pos-arc" d="M -33.2 -33.2 A 47 47 0 1 1 33.2 33.2" />
-          {#each [-135, -90, -45, 0, 45, 90, 135] as deg (deg)}
-            <line class="c-tick" x1="0" y1="-48" x2="0" y2="-40" transform={`rotate(${deg})`} />
-          {/each}
-          <text class="c-zero" x="-27" y="-23">0</text>
-          <text class="c-vac-lbl" x="-30" y="18">VAC</text>
-          <text class="c-pos-lbl" x="24" y="18">PSI</text>
-          {#if intakePsi !== null}
-            <path class="c-needle" class:vac={intakePsi < 0} d="M 0 -42 L 2.2 0 L 1.1 7 L -1.1 7 L -2.2 0 Z" transform={`rotate(${intakeAngle})`} />
-            <circle class="c-hub" r="4.5" />
-          {:else}
-            <text class="c-na" text-anchor="middle" dominant-baseline="central">—</text>
-          {/if}
-        </svg>
-        <div class="compound-readout">
-          {#if vacuumInHg !== null}
-            <div class="big-num warn">−{vacuumInHg.toFixed(1)} <small>inHg</small></div>
-            <div class="sub-num">{u.p(intakePsi, 1)} {u.pressure} (aspiración)</div>
-          {:else if operation}
-            <div class="big-num">{u.p(intakePsi, 1)} <small>{u.pressure}</small></div>
-            <div class="sub-num">{supplyKind === "hydrant" ? "Residual en entrada" : supplyKind === "pool" ? "Piscina en reposo" : "Desde tanque"}</div>
-          {:else}
-            <div class="big-num">0 <small>{u.pressure}</small></div>
-            <div class="sub-num">Tanque · sin curva de admisión</div>
-          {/if}
-        </div>
+  <!-- 1-line water-flow operating sequence strip -->
+  <p class="flow-strip" aria-label="Secuencia operativa">
+    <span><strong>1.</strong> Elige fuente</span>
+    <span aria-hidden="true">→</span>
+    <span><strong>2.</strong> Revisa admisión</span>
+    <span aria-hidden="true">→</span>
+    <span><strong>3.</strong> Fija presión o RPM</span>
+    <span aria-hidden="true">→</span>
+    <span><strong>4.</strong> Regula descargas</span>
+  </p>
+
+  {#if transitionNote}
+    <div class="transition-note" role="status">
+      <span>{transitionNote}</span>
+      <button type="button" class="note-close" aria-label="Ocultar aviso" onclick={() => (transitionNote = null)}>×</button>
+    </div>
+  {/if}
+
+  {#if openHelp}
+    <div class="help-pop" role="region" aria-label={HELP_TOPICS[openHelp].title}>
+      <div>
+        <strong>{HELP_TOPICS[openHelp].title}</strong>
+        <p>{HELP_TOPICS[openHelp].text}</p>
       </div>
+      <button type="button" class="note-close" aria-label="Cerrar ayuda contextual" onclick={() => (openHelp = null)}>×</button>
+    </div>
+  {/if}
 
-      {#if operation}
-        <dl class="mini-dl">
-          {#if source.hydrant}
-            <div><dt>Hidrante</dt><dd>{u.p(operation.hydrantPsi, 1)} {u.pressure}</dd></div>
-          {/if}
-          <div><dt>Aporte bomba</dt><dd>{u.p(pumpAddedPsi, 1)} {u.pressure}</dd></div>
-        </dl>
-      {/if}
-      {#if operation?.poolLimit}
-        <p class="inst-alert" role="status">{poolRangeMessage(u)}</p>
-      {:else if operation?.hydrantLimit}
-        <p class="inst-alert" role="status">{hydrantLimitMessage(operation.hydrantLimit, u)}</p>
-      {/if}
-    </section>
+  {#if disabledApparatusHints.length > 0}
+    <p class="disabled-hint">
+      {#each disabledApparatusHints as item, i (item.name)}
+        {#if i > 0} · {/if}<strong>{item.name}:</strong> {item.problem}
+      {/each}
+    </p>
+  {/if}
 
-    <!-- 2. Master Discharge Gauge & Governor / Throttle -->
-    <section class="instrument master-box" aria-label="Descarga maestra y acelerador">
-      <div class="master-top">
-        <div class="inst-kicker">Descarga maestra</div>
-        {#if source.pump}
-          <div class="mode-seg" role="radiogroup" aria-label="Modo de control de bomba">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!rpmMode}
-              class:on={!rpmMode}
-              onclick={() => onIntent({ kind: "set-pump-mode", mode: "pressure" })}
-            >Gobernador (PSI)</button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={rpmMode}
-              class:on={rpmMode}
-              onclick={() => onIntent({ kind: "set-pump-mode", mode: "rpm" })}
-            >RPM fijas</button>
-          </div>
+  <!-- Master Instrument Cluster (left-to-right water flow: Supply -> Intake -> Master Discharge) -->
+  <div class="deck-master">
+    <!-- 1. Supply Changeover Bay -->
+    <section class="instrument supply-box" aria-label="Cambio de abastecimiento">
+      <div class="inst-head">
+        <div class="inst-kicker">1 · Abastecimiento</div>
+        {#if supplyKind === "hydrant"}
+          <button type="button" class="help-dot" aria-label="Ayuda sobre siamesa y red de hidrante" aria-expanded={openHelp === "siamese"} onclick={() => toggleHelp("siamese")}>?</button>
+        {:else if supplyKind === "pool"}
+          <button type="button" class="help-dot" aria-label="Ayuda sobre cebado y piscina" aria-expanded={openHelp === "priming"} onclick={() => toggleHelp("priming")}>?</button>
         {/if}
       </div>
-
-      <div class="master-gauges">
-        <svg class="dial" width="94" height="94" viewBox="-47 -47 94 94" aria-hidden="true">
-          <Gauge psi={actualPsi} r={43} dark label={false} {mark} markTitle="Presión ideal" />
-        </svg>
-        <div class="master-readouts" aria-live="polite">
-          <div class="master-pair">
-            <div>
-              <span class="m-lbl">Presión real</span>
-              <div class="big-num">{u.p(actualPsi, 0)} <small>{u.pressure}</small></div>
-            </div>
-            <div>
-              <span class="m-lbl">Caudal total</span>
-              <div class="big-num flow">{u.q(deliveredFlow(pumpResult), 0)} <small>{u.flow}</small></div>
-            </div>
-          </div>
-          <p class="status-line" class:warn={statusWarn}>{statusText}</p>
-        </div>
-      </div>
-
-      <div class="throttle">
-        <Tape
-          label={rpmMode ? "Giro del eje de bomba, deslizar" : "Presión solicitada, deslizar"}
-          value={shown}
-          min={tape.min}
-          max={tape.max}
-          step={tape.step}
-          major={tape.major}
-          px={tape.px}
-          dark
-          format={tapeText}
-          onchange={(v) => setControl(fromShown(v))}
-        />
-        <div class="presets" role="group" aria-label={rpmMode ? "Giros de bomba" : "Presiones de bomba"}>
-          {#if !rpmMode && !branched && rated && required !== null}
-            <button
-              class="chip ideal"
-              class:at={atIdeal}
-              type="button"
-              onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: required })}
-            >
-              {atIdeal ? "✓ Ideal" : "Ideal"} {u.p(required, 0)}
-            </button>
-          {/if}
-          {#each tape.presets as v (v)}
-            <button
-              class="chip"
-              type="button"
-              aria-pressed={Math.abs(shown - v) < tape.step / 2}
-              onclick={() => setControl(fromShown(v))}
-            >
-              {tapeText(v)}
-            </button>
-          {/each}
-        </div>
-        <div class="throttle-row">
-          <NumberField
-            label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
-            hideLabel
-            dark
-            compact
-            value={controlValue}
-            unit={rpmMode ? "rpm" : "psi"}
-            step={rpmMode ? 50 : 1}
-            onchange={setControl}
-          />
-          {#if idling && resume !== null}
-            <button class="chip kill back" type="button" onclick={idle}>Volver a {resumeText}</button>
-          {:else}
-            <button class="chip kill" type="button" disabled={idling} onclick={idle}>
-              {operation ? "Detener bomba" : "Ralentí (0)"}
-            </button>
-          {/if}
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. Supply Changeover Bay -->
-    <section class="instrument supply-box" aria-label="Cambio de abastecimiento">
-      <div class="inst-kicker">Abastecimiento · válvula de cambio</div>
       <div class="supply-seg" role="radiogroup" aria-label="Fuente de agua">
-        <button type="button" role="radio" aria-checked={supplyKind === "tank"} class:on={supplyKind === "tank"} onclick={() => onIntent({ kind: "set-water-source", source: "tank" })}>
+        <button type="button" role="radio" aria-checked={supplyKind === "tank"} class:on={supplyKind === "tank"} onclick={() => selectWaterSource("tank")}>
           Tanque
         </button>
-        <button type="button" role="radio" aria-checked={supplyKind === "hydrant"} class:on={supplyKind === "hydrant"} onclick={() => onIntent({ kind: "set-water-source", source: "hydrant" })}>
+        <button type="button" role="radio" aria-checked={supplyKind === "hydrant"} class:on={supplyKind === "hydrant"} onclick={() => selectWaterSource("hydrant")}>
           Hidrante
         </button>
-        <button type="button" role="radio" aria-checked={supplyKind === "pool"} class:on={supplyKind === "pool"} onclick={() => onIntent({ kind: "set-water-source", source: "pool" })}>
+        <button type="button" role="radio" aria-checked={supplyKind === "pool"} class:on={supplyKind === "pool"} onclick={() => selectWaterSource("pool")}>
           Piscina
         </button>
       </div>
@@ -458,6 +418,165 @@
         </div>
         <p class="supply-note">Bomba cebada · agua fría al nivel del mar ({u.q(POOL.minGpm, 0)}–{u.q(POOL.maxGpm, 0)} {u.flow}).</p>
       {/if}
+    </section>
+
+    <!-- 2. Compound Intake Gauge -->
+    <section class="instrument intake-box" aria-label="Manómetro compuesto de admisión">
+      <div class="inst-head">
+        <div class="inst-kicker">2 · Admisión · compuesto</div>
+        <button type="button" class="help-dot" aria-label="Ayuda sobre admisión compuesta" aria-expanded={openHelp === "compound"} onclick={() => toggleHelp("compound")}>?</button>
+      </div>
+      <div class="compound-wrap">
+        <svg class="compound" width="118" height="118" viewBox="-59 -59 118 118" aria-hidden="true">
+          <circle class="c-face" r="54" />
+          <circle class="c-bezel" r="50" />
+          <!-- Vacuum zone (-135° to -45°) -->
+          <path class="c-vac-arc" d="M -33.2 33.2 A 47 47 0 0 1 -33.2 -33.2" />
+          <!-- Positive pressure zone (-45° to +135°) -->
+          <path class="c-pos-arc" d="M -33.2 -33.2 A 47 47 0 1 1 33.2 33.2" />
+          {#each [-135, -90, -45, 0, 45, 90, 135] as deg (deg)}
+            <line class="c-tick" x1="0" y1="-48" x2="0" y2="-40" transform={`rotate(${deg})`} />
+          {/each}
+          <text class="c-zero" x="-27" y="-23">0</text>
+          <text class="c-vac-lbl" x="-30" y="18">VAC</text>
+          <text class="c-pos-lbl" x="24" y="18">{u.pressure === "psi" ? "PSI" : "bar"}</text>
+          {#if intakePsi !== null}
+            <path class="c-needle" class:vac={intakePsi < 0} d="M 0 -42 L 2.2 0 L 1.1 7 L -1.1 7 L -2.2 0 Z" transform={`rotate(${intakeAngle})`} />
+            <circle class="c-hub" r="4.5" />
+          {:else}
+            <text class="c-na" text-anchor="middle" dominant-baseline="central">—</text>
+          {/if}
+        </svg>
+        <div class="compound-readout">
+          {#if vacuumInHg !== null}
+            <div class="big-num warn">−{vacuumInHg.toFixed(1)} <small>inHg</small></div>
+            <div class="sub-num">{u.p(intakePsi, 1)} {u.pressure} (aspiración)</div>
+          {:else if operation}
+            <div class="big-num">{u.p(intakePsi, 1)} <small>{u.pressure}</small></div>
+            <div class="sub-num">{supplyKind === "hydrant" ? "Residual en entrada" : supplyKind === "pool" ? "Piscina en reposo" : "Desde tanque"}</div>
+          {:else}
+            <div class="big-num">0 <small>{u.pressure}</small></div>
+            <div class="sub-num">Tanque · sin curva de admisión</div>
+          {/if}
+        </div>
+      </div>
+
+      {#if operation}
+        <dl class="mini-dl">
+          {#if source.hydrant}
+            <div><dt>Hidrante</dt><dd>{u.p(operation.hydrantPsi, 1)} {u.pressure}</dd></div>
+          {/if}
+          <div><dt>Aporte bomba</dt><dd>{u.p(pumpAddedPsi, 1)} {u.pressure}</dd></div>
+        </dl>
+      {/if}
+      {#if operation?.poolLimit}
+        <p class="inst-alert" role="status">{poolRangeMessage(u)}</p>
+      {:else if operation?.hydrantLimit}
+        <p class="inst-alert" role="status">{hydrantLimitMessage(operation.hydrantLimit, u)}</p>
+      {/if}
+    </section>
+
+    <!-- 3. Master Discharge Gauge & Governor / Throttle -->
+    <section class="instrument master-box" aria-label="Descarga maestra y acelerador">
+      <div class="master-top">
+        <div class="inst-head">
+          <div class="inst-kicker">3 · Descarga maestra</div>
+          <button type="button" class="help-dot" aria-label="Ayuda sobre gobernador vs. RPM fijas" aria-expanded={openHelp === "governor"} onclick={() => toggleHelp("governor")}>?</button>
+        </div>
+        {#if source.pump}
+          <div class="mode-seg" role="radiogroup" aria-label="Modo de control de bomba">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={!rpmMode}
+              class:on={!rpmMode}
+              onclick={() => onIntent({ kind: "set-pump-mode", mode: "pressure" })}
+            >Gobernador ({u.pressure === "psi" ? "PSI" : "bar"})</button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={rpmMode}
+              class:on={rpmMode}
+              onclick={() => onIntent({ kind: "set-pump-mode", mode: "rpm" })}
+            >RPM fijas</button>
+          </div>
+        {/if}
+      </div>
+
+      <div class="master-gauges">
+        <svg class="dial" width="94" height="94" viewBox="-47 -47 94 94" aria-hidden="true">
+          <Gauge psi={actualPsi} r={43} dark label={false} {mark} markTitle="Presión ideal" />
+        </svg>
+        <div class="master-readouts" aria-live="polite">
+          <div class="master-pair">
+            <div>
+              <span class="m-lbl">Presión real</span>
+              <div class="big-num">{u.p(actualPsi, 0)} <small>{u.pressure}</small></div>
+            </div>
+            <div>
+              <span class="m-lbl">Caudal total</span>
+              <div class="big-num flow">{u.q(deliveredFlow(pumpResult), 0)} <small>{u.flow}</small></div>
+            </div>
+          </div>
+          <p class="status-line" class:warn={statusWarn}>{statusText}</p>
+        </div>
+      </div>
+
+      <div class="throttle">
+        <Tape
+          label={rpmMode ? "Giro del eje de bomba, deslizar" : "Presión solicitada, deslizar"}
+          value={shown}
+          min={tape.min}
+          max={tape.max}
+          step={tape.step}
+          major={tape.major}
+          px={tape.px}
+          dark
+          format={tapeText}
+          onchange={(v) => setControl(fromShown(v))}
+        />
+        <div class="presets" role="group" aria-label={rpmMode ? "Giros de bomba" : "Presiones de bomba"}>
+          {#if !rpmMode && !branched && rated && required !== null}
+            <button
+              class="chip ideal"
+              class:at={atIdeal}
+              type="button"
+              onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: required })}
+            >
+              {atIdeal ? "✓ Ideal" : "Ideal"} {u.p(required, 0)}
+            </button>
+          {/if}
+          {#each tape.presets as v (v)}
+            <button
+              class="chip"
+              type="button"
+              aria-pressed={Math.abs(shown - v) < tape.step / 2}
+              onclick={() => setControl(fromShown(v))}
+            >
+              {tapeText(v)}
+            </button>
+          {/each}
+        </div>
+        <div class="throttle-row">
+          <NumberField
+            label={rpmMode ? "Giro del eje de bomba" : operation ? "Presión solicitada" : "Presión de descarga"}
+            hideLabel
+            dark
+            compact
+            value={controlValue}
+            unit={rpmMode ? "rpm" : "psi"}
+            step={rpmMode ? 50 : 1}
+            onchange={setControl}
+          />
+          {#if idling && resume !== null}
+            <button class="chip kill back" type="button" onclick={idle}>Volver a {resumeText}</button>
+          {:else}
+            <button class="chip kill" type="button" disabled={idling} onclick={idle}>
+              {operation ? "Detener bomba" : "Ralentí (0)"}
+            </button>
+          {/if}
+        </div>
+      </div>
     </section>
   </div>
 
@@ -692,7 +811,7 @@
 
   .deck-master {
     display: grid;
-    grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.45fr) minmax(240px, 1fr);
+    grid-template-columns: minmax(240px, 1fr) minmax(220px, 0.9fr) minmax(300px, 1.45fr);
     gap: 12px;
   }
   @media (max-width: 980px) {
@@ -700,6 +819,87 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  .flow-strip {
+    margin: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: var(--panel-well);
+    border: 1px solid var(--panel-line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    font-size: 12px;
+    color: var(--panel-muted);
+  }
+  .flow-strip strong { color: #7dd3fc; }
+  .transition-note,
+  .help-pop {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .transition-note {
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: #bae6fd;
+  }
+  .help-pop {
+    background: var(--panel-well);
+    border: 1px solid var(--accent);
+    color: var(--panel-ink);
+  }
+  .help-pop strong { display: block; color: #7dd3fc; margin-bottom: 2px; }
+  .help-pop p { margin: 0; color: var(--panel-muted); }
+  .note-close {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -8px -8px -8px 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--panel-muted);
+    font-size: 18px;
+    cursor: pointer;
+  }
+  .note-close:hover { color: #fff; }
+  .disabled-hint {
+    margin: -4px 0 0;
+    font-size: 12px;
+    color: var(--panel-muted);
+  }
+  .inst-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .help-dot {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 8px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-well);
+    color: #7dd3fc;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 750;
+    cursor: pointer;
+  }
+  .help-dot:hover,
+  .help-dot[aria-expanded="true"] {
+    border-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.18);
+    color: #fff;
+  }
+  .manual-link { color: #7dd3fc; }
 
   .instrument {
     display: grid;

@@ -9,6 +9,12 @@
     <link rel="apple-touch-icon" href="%sveltekit.assets%/icon-192.png" />
     <meta name="robots" content="noai, noimageai" />
     <title>Simulador hidráulico</title>
+    <script>
+      try {
+        var t = localStorage.getItem("view.theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch {}
+    </script>
     <style>
       /* Splash until the app mounts (+layout.ts: no server render). Colours from app.css tokens. */
       body { margin: 0; background: #e6ebf0; }
@@ -20,12 +26,17 @@
       @keyframes slide { from { transform: translateX(-10%); } to { transform: translateX(160%); } }
       @media (prefers-reduced-motion: reduce) { #splash .bar::after { animation: none; width: 100%; opacity: 0.4; } }
       @media (prefers-color-scheme: dark) {
-        body { background: #0d1217; }
-        #splash { color: #93a3b4; }
-        #splash strong { color: #eaf0f6; }
-        #splash .bar { background: #2a3542; }
-        #splash .bar::after { background: #4c9aff; }
+        html:not([data-theme="light"]) body { background: #0d1217; }
+        html:not([data-theme="light"]) #splash { color: #93a3b4; }
+        html:not([data-theme="light"]) #splash strong { color: #eaf0f6; }
+        html:not([data-theme="light"]) #splash .bar { background: #2a3542; }
+        html:not([data-theme="light"]) #splash .bar::after { background: #4c9aff; }
       }
+      html[data-theme="dark"] body { background: #0d1217; }
+      html[data-theme="dark"] #splash { color: #93a3b4; }
+      html[data-theme="dark"] #splash strong { color: #eaf0f6; }
+      html[data-theme="dark"] #splash .bar { background: #2a3542; }
+      html[data-theme="dark"] #splash .bar::after { background: #4c9aff; }
       body:has(.app, .about-page) #splash { display: none; }
     </style>
     %sveltekit.head%

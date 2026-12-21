@@ -1,7 +1,7 @@
 /* Design tokens (docs/UX.md §5 & Act I.1), light and dark. Components use only these. */
 :root {
-  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* Drafting slate backdrop and precision instrument surfaces */
   --bg: #e6ebf0;
@@ -70,8 +70,12 @@
   color-scheme: light dark;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d1217;
     --surface: #151c24;
     --surface-2: #1b242e;
@@ -89,6 +93,12 @@
     --water-soft: #1c4a73;
     --warn: #ff6b6b;
     --needle: #ff6b6b;
+    --friction: #ffa94d;
+    --elevation: #9775fa;
+    --fitting: #3bc9db;
+    --equipment-edge: #4b5a68;
+    --equipment-rubber: #4d5863;
+    --equipment-seam: #7c9099;
     --equipment-paper: #2c353d;
     --water-bar: #4dabf7;
     --on-water: #0d1217;
@@ -102,6 +112,45 @@
     --shadow-panel: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.55);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1217;
+  --surface: #151c24;
+  --surface-2: #1b242e;
+  --band: #1a222b;
+  --ground: #12181f;
+  --line: #2a3542;
+  --line-strong: #3b4a5b;
+  --ink: #eaf0f6;
+  --muted: #93a3b4;
+  --accent: #4c9aff;
+  --accent-soft: #142742;
+  --signal: #ff7a2f;
+  --hose: #e0735a;
+  --water: #4dabf7;
+  --water-soft: #1c4a73;
+  --warn: #ff6b6b;
+  --needle: #ff6b6b;
+  --friction: #ffa94d;
+  --elevation: #9775fa;
+  --fitting: #3bc9db;
+  --equipment-edge: #4b5a68;
+  --equipment-rubber: #4d5863;
+  --equipment-seam: #7c9099;
+  --equipment-paper: #2c353d;
+  --water-bar: #4dabf7;
+  --on-water: #0d1217;
+  --line-1: #69db7c;
+  --line-2: #f783ac;
+  --line-3: #ffd43b;
+  --line-4: #66d9e8;
+  --line-5: #d8a47f;
+  --line-6: #ced4da;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--line);
+  --shadow-panel: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.55);
 }
 
 /* A line's colour (line-colors.ts): a dot before its name. */

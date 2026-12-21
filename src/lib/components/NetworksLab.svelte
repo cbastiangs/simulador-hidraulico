@@ -23,7 +23,13 @@
   // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2),
   // 1D Method-of-Characteristics Water-Hammer Lab (Act II.3), and evidence-only PLT-11
   // aerial platform / water-tower module (Act II.4).
-  let { methodId = "physical" }: { methodId?: MethodId } = $props();
+  let {
+    methodId = "physical",
+    onOpenManual,
+  }: {
+    methodId?: MethodId;
+    onOpenManual?: () => void;
+  } = $props();
 
   let activeLab = $state<NetworkLabKind | "hammer" | "plt11">("relay");
 
@@ -56,6 +62,7 @@
   function statusLabel(status: string): string {
     if (status === "holding") return "Gobernador";
     if (status === "limited") return "Tope de giro";
+    if (status === "below-inlet") return "Paso directo";
     if (status === "curve") return "Activa";
     if (status === "check-closed") return "Retención cerrada";
     if (status === "outside-curve") return "Fuera de curva";
@@ -74,6 +81,7 @@
     <div class="lab-title">
       <span class="badge">Redes · Solver GGA</span>
       <h2>Relevos, siamesas y columnas en altura</h2>
+      <span class="independent-pill">Laboratorio independiente · no modifica tu tendida</span>
     </div>
     <div class="lab-nav">
       <div class="lab-seg" role="tablist" aria-label="Tipo de red">
@@ -94,6 +102,7 @@
         </button>
       </div>
       {#if activeLab !== "hammer" && activeLab !== "plt11"}<button type="button" class="reset-btn" onclick={resetCurrent}>Restablecer</button>{/if}
+      {#if onOpenManual}<button type="button" class="reset-btn manual-link" onclick={onOpenManual}>? Manual</button>{/if}
     </div>
   </header>
 
@@ -106,7 +115,7 @@
         <span>Admisión Camión 2</span>
         <strong>{u.p(relayRes.engine2IntakePsi, 1)} <small>{u.pressure}</small></strong>
       </div>
-      <div class="kpi"><span>Descarga Camión 2 ({statusLabel(relayRes.engine2Status)})</span><strong>{u.p(relayRes.engine2DischargePsi, 0)} <small>{u.pressure}</small></strong></div>
+      <div class="kpi" class:warn={relayRes.belowInletWarning}><span>Descarga Camión 2 ({statusLabel(relayRes.engine2Status)})</span><strong>{u.p(relayRes.engine2DischargePsi, 0)} <small>{u.pressure}</small></strong></div>
     </div>
 
     {#if relayRes.collapseWarning}
@@ -115,7 +124,11 @@
       </p>
     {:else if relayRes.lowIntakeWarning}
       <p class="alert warn" role="status">
-        ⚠ Admisión residual baja en Camión 2 ({u.p(relayRes.engine2IntakePsi, 1)} {u.pressure}, debajo del margen operativo de 20 psi). Aumenta RPM en Camión 1 o tiende una segunda LDH en paralelo.
+        ⚠ Admisión residual baja en Camión 2 ({u.p(relayRes.engine2IntakePsi, 1)} {u.pressure}, debajo del margen operativo de {u.p(20, 0)} {u.pressure}). Aumenta RPM en Camión 1 o tiende una segunda LDH en paralelo.
+      </p>
+    {:else if relayRes.belowInletWarning}
+      <p class="alert warn" role="status">
+        ⚠ Admisión superior a la meta del gobernador ({u.p(relayRes.engine2IntakePsi, 1)} {u.pressure} &gt; {u.p(relay.engine2TargetPsi, 0)} {u.pressure}): una bomba centrífuga no puede reducir la presión por debajo de su admisión, por lo que cae a ralentí y deja pasar el agua a {u.p(relayRes.engine2DischargePsi, 0)} {u.pressure} (límite inferior estacionario). En operación real, el ralentí puede sumar presión residual y los cortes/retornos bruscos del suministro positivo pueden generar picos antes de que el gobernador reaccione; se requiere válvula de alivio de admisión o estrangulamiento manual.
       </p>
     {/if}
 
@@ -129,11 +142,11 @@
           <path d="M 248 112 C 310 78, 390 78, 452 112" fill="none" stroke={pipeColor(relayRes.engine2IntakePsi)} stroke-width="6" />
           <path d="M 248 138 C 310 172, 390 172, 452 138" fill="none" stroke={pipeColor(relayRes.engine2IntakePsi)} stroke-width="6" />
           <text x="350" y="76" class="svg-sub" text-anchor="middle">2 × {relay.ldhSizeId}″ LDH · {u.l(relay.ldhLengthM, 0)} {u.length}</text>
-          <text x="350" y="186" class="svg-sub" text-anchor="middle">ΔP {u.p(relayRes.ldhFrictionPsi, 1)} {u.pressure} · Δz {relay.elevationM >= 0 ? `+${relay.elevationM}` : relay.elevationM} m</text>
+          <text x="350" y="186" class="svg-sub" text-anchor="middle">ΔP {u.p(relayRes.ldhFrictionPsi, 1)} {u.pressure} · Δz {relay.elevationM >= 0 ? `+${u.l(relay.elevationM, 0)}` : u.l(relay.elevationM, 0)} {u.length}</text>
         {:else}
           <line x1="248" y1="125" x2="452" y2="125" stroke={pipeColor(relayRes.engine2IntakePsi)} stroke-width="8" />
           <text x="350" y="106" class="svg-sub" text-anchor="middle">1 × {relay.ldhSizeId}″ LDH · {u.l(relay.ldhLengthM, 0)} {u.length}</text>
-          <text x="350" y="148" class="svg-sub" text-anchor="middle">ΔP {u.p(relayRes.ldhFrictionPsi, 1)} {u.pressure} · Δz {relay.elevationM >= 0 ? `+${relay.elevationM}` : relay.elevationM} m</text>
+          <text x="350" y="148" class="svg-sub" text-anchor="middle">ΔP {u.p(relayRes.ldhFrictionPsi, 1)} {u.pressure} · Δz {relay.elevationM >= 0 ? `+${u.l(relay.elevationM, 0)}` : u.l(relay.elevationM, 0)} {u.length}</text>
         {/if}
         <!-- Attack lines from Engine 2 -->
         <path d="M 530 112 L 625 68" fill="none" stroke={relay.attack1Open ? "#38bdf8" : "#475569"} stroke-width="5" stroke-dasharray={relay.attack1Open ? undefined : "5 5"} />
@@ -169,7 +182,7 @@
 
         <!-- Nozzle 2 -->
         <rect x="622" y="154" width="122" height="58" rx="8" class="node-box" />
-        <text x="683" y="174" class="svg-kicker" text-anchor="middle">ATAQUE 2 · {relay.attack2RatingGpm}</text>
+        <text x="683" y="174" class="svg-kicker" text-anchor="middle">ATAQUE 2 · {u.q(relay.attack2RatingGpm, 0)}</text>
         <text x="683" y="195" class="svg-val" text-anchor="middle">{relay.attack2Open ? `${u.q(relayRes.attack2FlowGpm, 0)} ${u.flow} · ${u.p(relayRes.attack2Psi, 0)}` : "Cerrada"}</text>
       </svg>
     </div>
@@ -202,7 +215,7 @@
           <input type="range" min="100" max="600" step="30" bind:value={relay.ldhLengthM} />
         </label>
         <label class="slider-field">
-          <span>Desnivel a Camión 2 · <b>{relay.elevationM >= 0 ? `+${relay.elevationM}` : relay.elevationM} m</b></span>
+          <span>Desnivel a Camión 2 · <b>{relay.elevationM >= 0 ? `+${u.l(relay.elevationM, 0)}` : u.l(relay.elevationM, 0)} {u.length}</b></span>
           <input type="range" min="-15" max="30" step="3" bind:value={relay.elevationM} />
         </label>
       </div>
@@ -226,13 +239,13 @@
         {/if}
         <div class="btn-row">
           <button type="button" class:on={relay.attack1Open} onclick={() => (relay.attack1Open = !relay.attack1Open)}>
-            L1 (250): {relay.attack1Open ? "Abierta" : "Cerrada"}
+            L1 ({u.q(250, 0)}): {relay.attack1Open ? "Abierta" : "Cerrada"}
           </button>
           <button type="button" class:on={relay.attack2Open} onclick={() => (relay.attack2Open = !relay.attack2Open)}>
-            L2 ({relay.attack2RatingGpm}): {relay.attack2Open ? "Abierta" : "Cerrada"}
+            L2 ({u.q(relay.attack2RatingGpm, 0)}): {relay.attack2Open ? "Abierta" : "Cerrada"}
           </button>
           <button type="button" onclick={() => (relay.attack2RatingGpm = relay.attack2RatingGpm === 500 ? 250 : 500)}>
-            L2 → {relay.attack2RatingGpm === 500 ? "250" : "500"} gpm
+            L2 → {u.q(relay.attack2RatingGpm === 500 ? 250 : 500, 0)} {u.flow}
           </button>
         </div>
       </div>
@@ -276,7 +289,7 @@
 
         <!-- Monitor Node -->
         <rect x="604" y="76" width="136" height="78" rx="10" class="pump-box" />
-        <text x="672" y="98" class="svg-kicker" text-anchor="middle">MONITOR ({siamese.monitorGpm})</text>
+        <text x="672" y="98" class="svg-kicker" text-anchor="middle">MONITOR ({u.q(siamese.monitorGpm, 0)})</text>
         <text x="672" y="120" class="svg-val" text-anchor="middle">{u.q(siameseRes.monitorFlowGpm, 0)} {u.flow}</text>
         <text x="672" y="140" class="svg-sub" text-anchor="middle">{u.p(siameseRes.monitorPsi, 1)} {u.pressure} en boquilla</text>
       </svg>
@@ -301,7 +314,7 @@
         <div class="btn-row">
           {#each [500, 750, 1000] as q (q)}
             <button type="button" class:on={siamese.monitorGpm === q} onclick={() => (siamese.monitorGpm = q as 500 | 750 | 1000)}>
-              {q} gpm
+              {u.q(q, 0)} {u.flow}
             </button>
           {/each}
         </div>
@@ -379,7 +392,7 @@
 
     {#if standpipeRes.engine2Status === "check-closed"}
       <p class="alert warn" role="status">
-        ⚠ Retención cerrada en Camión 2: Camión 1 ({standpipe.engine1Rpm} rpm) presuriza la FDC por encima de la curva de Camión 2 ({standpipe.engine2Rpm} rpm), por lo que Camión 2 entrega 0 gpm. Iguala los giros para repartir carga 50/50.
+        ⚠ Retención cerrada en Camión 2: Camión 1 ({standpipe.engine1Rpm} rpm) presuriza la FDC por encima de la curva de Camión 2 ({standpipe.engine2Rpm} rpm), por lo que Camión 2 entrega 0 {u.flow}. Iguala los giros para repartir carga 50/50.
       </p>
     {:else if standpipeRes.prvStatus === "regulating"}
       <p class="alert ok" role="status">
@@ -396,7 +409,7 @@
         <!-- Riser (FDC -> Floor) -->
         <line x1="298" y1="125" x2="432" y2="125" stroke="#38bdf8" stroke-width="9" />
         <text x="365" y="102" class="svg-sub" text-anchor="middle">Acero {standpipe.riserDiameterIn}″ · C={standpipe.riserWet ? 120 : 100}</text>
-        <text x="365" y="150" class="svg-sub" text-anchor="middle">Piso {standpipe.floorNumber} (+{standpipeRes.elevationM} m)</text>
+        <text x="365" y="150" class="svg-sub" text-anchor="middle">Piso {standpipe.floorNumber} (+{u.l(standpipeRes.elevationM, 0)} {u.length})</text>
         <!-- PRV to Attack lines -->
         <path d="M 526 112 L 616 68" fill="none" stroke={standpipe.attack1Open ? "#38bdf8" : "#475569"} stroke-width="5" stroke-dasharray={standpipe.attack1Open ? undefined : "5 5"} />
         <path d="M 526 138 L 616 182" fill="none" stroke={standpipe.attack2Open ? "#38bdf8" : "#475569"} stroke-width="5" stroke-dasharray={standpipe.attack2Open ? undefined : "5 5"} />
@@ -427,12 +440,12 @@
 
         <!-- Attack 1 -->
         <rect x="614" y="34" width="130" height="62" rx="8" class="node-box" />
-        <text x="679" y="54" class="svg-kicker" text-anchor="middle">SÓLIDO 15/16″ (50)</text>
+        <text x="679" y="54" class="svg-kicker" text-anchor="middle">SÓLIDO 15/16″ ({u.p(50, 0)})</text>
         <text x="679" y="76" class="svg-val" text-anchor="middle">{standpipe.attack1Open ? `${u.q(standpipeRes.attack1FlowGpm, 0)} ${u.flow} · ${u.p(standpipeRes.attack1Psi, 0)}` : "Cerrada"}</text>
 
         <!-- Attack 2 -->
         <rect x="614" y="154" width="130" height="62" rx="8" class="node-box" />
-        <text x="679" y="174" class="svg-kicker" text-anchor="middle">NEBLINA 75 PSI</text>
+        <text x="679" y="174" class="svg-kicker" text-anchor="middle">NEBLINA {u.p(75, 0)} {u.pressure.toUpperCase()}</text>
         <text x="679" y="196" class="svg-val" text-anchor="middle">{standpipe.attack2Open ? `${u.q(standpipeRes.attack2FlowGpm, 0)} ${u.flow} · ${u.p(standpipeRes.attack2Psi, 0)}` : "Cerrada"}</text>
       </svg>
     </div>
@@ -461,7 +474,7 @@
       <div class="ctrl-card">
         <h3>Montante de acero (Hazen–Williams)</h3>
         <label class="slider-field">
-          <span>Piso del incendio · <b>Piso {standpipe.floorNumber} (+{standpipeRes.elevationM} m)</b></span>
+          <span>Piso del incendio · <b>Piso {standpipe.floorNumber} (+{u.l(standpipeRes.elevationM, 0)} {u.length})</b></span>
           <input type="range" min="2" max="25" step="1" bind:value={standpipe.floorNumber} />
         </label>
         <div class="btn-row">
@@ -482,7 +495,7 @@
           {#if standpipe.prvEnabled}
             {#each [100, 125, 150, 175] as p (p)}
               <button type="button" class:on={standpipe.prvSetPsi === p} onclick={() => (standpipe.prvSetPsi = p)}>
-                {p}
+                {u.p(p, 0)}
               </button>
             {/each}
           {/if}
@@ -492,7 +505,7 @@
             Sólido 15/16″: {standpipe.attack1Open ? "Abierta" : "Cerrada"}
           </button>
           <button type="button" class:on={standpipe.attack2Open} onclick={() => (standpipe.attack2Open = !standpipe.attack2Open)}>
-            Neblina 75: {standpipe.attack2Open ? "Abierta" : "Cerrada"}
+            Neblina {u.p(75, 0)}: {standpipe.attack2Open ? "Abierta" : "Cerrada"}
           </button>
         </div>
       </div>
@@ -533,6 +546,15 @@
     text-transform: uppercase;
   }
   .lab-title h2 { margin: 0; font-size: 17px; color: #fff; }
+  .independent-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-well);
+    color: var(--panel-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
   .lab-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .lab-seg {
     display: flex;

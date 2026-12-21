@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { DOCUMENT_VERSION } from "../src/model/document.ts";
+import { parseLibraryRows, serializeLibraryRows } from "../src/model/library.ts";
 import {
   STORAGE_KEYS,
   StorageError,
@@ -43,6 +44,7 @@ test("storage keys keep the names older app versions wrote", () => {
       compare: "view.compare",
       gauges: "view.gauges",
       hoseScale: "view.hose-scale",
+      theme: "view.theme",
       releasesSeen: "novedades.seen.v1",
       tourSeen: "tour.seen",
     },
@@ -102,6 +104,7 @@ test("text preferences are written verbatim rather than JSON-wrapped", () => {
     compare: "none",
     gauges: "off",
     hoseScale: "true",
+    theme: "dark",
     releasesSeen: "2026.11.26",
     tourSeen: "1",
   };
@@ -172,4 +175,27 @@ test("corrupt saved data is a typed decode error that names the old key", () => 
       return true;
     },
   );
+});
+
+test("parseLibraryRows quarantines bad rows while keeping valid lays and preserving quarantined raw entries on save", () => {
+  const badRow = { id: "bad-1", name: "Futura", updatedAt: "2026-12-20T00:00:00Z", scenario: { version: 999 } };
+  const brokenMeta = { broken: true };
+  const mixed = [library.value[0], badRow, brokenMeta];
+
+  const snap = parseLibraryRows(mixed);
+  assert.equal(snap.rows.length, 1);
+  assert.equal(snap.rows[0].id, library.value[0].id);
+  assert.equal(snap.quarantined.length, 2);
+  assert.equal(snap.quarantined[0].label, "Futura");
+  assert.deepEqual(snap.quarantined[0].raw, badRow);
+  assert.deepEqual(snap.quarantined[1].raw, brokenMeta);
+
+  // Saving valid rows preserves quarantined entries untouched
+  const out = serializeLibraryRows(snap.rows, snap.quarantined);
+  assert.equal(out.length, 3);
+  assert.deepEqual(out[1], badRow);
+  assert.deepEqual(out[2], brokenMeta);
+
+  // Non-array container still throws so callers refuse to overwrite
+  assert.throws(() => parseLibraryRows({ not: "an array" }));
 });

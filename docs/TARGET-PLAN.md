@@ -254,16 +254,67 @@ Items still open for Phase 2 (require owner approval or external evidence):
 
 ---
 
-## 5. Phase 1 Completion & Phase 2 Starting Queue
+## 5. Completed Milestones & Phase 2 Queue
 
-Phase 1 (`TARGET-PLAN.md`) is closed out as of `v2026.12.18` + `2991683` (Vercel PWA cache headers + −30% code-splitting) + `4d41b36` (2D `Perfil` visual/toolbar/X-Ray polish).
+Phase 1 (`TARGET-PLAN.md`) closed out at `v2026.12.18` + `2991683` (Vercel PWA cache headers + −30% code-splitting) + `4d41b36`.
 
-Recommended starting order for **Phase 2** (after live Vercel field testing on phones/tablets):
+**Phase 2 completed so far (2026-12-19, `cc1258f` + `4f24d28`, published as `v2026.12.19`):**
+- ✅ **2D `Perfil` Visual & Dark CAD Overhaul:** Unified `Tendida → Perfil` onto the dark precision CAD stage matching `Panel de bomba`, `Planta 2D`, and `Corte 3D`—full-viewport blueprint grid, architectural building cutaway behind elevated lays, side-elevation fire apparatus with flush discharge manifold and proportional zoom scaling, slimmer `~7×` hoses with `0.55 m` serpentine ground drape, dark-bezel double-ring gauges with vertical leader stems, curved feathered mist plume with zero-collision reach pills, labelled `V×2` vertical exaggeration toggle, compact zero-truncation telemetry, 72 px dark `Piezas` rail, 43 px single-row desktop toolbar, and +64% taller drawing viewport at `1024×768` (`UX.md` §"2D profile visual overhaul" & §"Canvas-first Dark CAD `Perfil` stage").
 
-| Priority | Scope | Trigger / Output |
+**Recommended Phase 2 Queue:**
+
+| Priority | Scope | Goal / Deliverable |
 | --- | --- | --- |
-| **1** | **Field-Test Polish Pass** | Collect real phone/tablet notes from live Vercel deploy (daylight readability, touch comfort, offline PWA update flow, classroom QR drills). |
-| **2** | **Deeper 2D Visual Overhaul (if needed)** | Decide after field test whether the main 2D `Perfil` illustration needs a larger artistic redesign beyond `4d41b36`. |
-| **3** | **`AppDocument` v5 + Wye-on-Outlet** | Schema v5 migration (`spatial` persistence across Undo, `Mis líneas`, share links, `.pack.json`) + `ROADMAP.md` §10e.0b. |
-| **4** | **Phase 2 Physics & Station Twins** | Calibrate M11-5 / M11-1 / PLT-11 from real station photos/tests; optionally add `hose.kink` in `MODEL.md` + `Planta 2D`/`Simulacros`. |
-| **5** | **Act I.4** | `SimulationRun` generalization → **Live Crew Events + Replay Scrubbing + Fault-Diagnosis Drills**. |
+| **1** | **Real-Phone Field-Test Polish Pass** | Test live `v2026.12.19` Vercel deploy on station phones/tablets (daylight readability on dark CAD stage, touch drag, `V×2`, offline PWA update banner, classroom QR drills) and fix any friction surfaced. |
+| **2** | **Pump Panel Clarity, In-App Field Manual & Contextual Help** | Split into focused sub-chunks **2A / 2B / 2C** below: `Panel de bomba` water-flow order, explicit pump/supply transitions and inline `?` help (2A); structured in-app **Manual de uso** + stale-copy cleanup (2B); cross-lab micro-UX fixes (2C). |
+| **3** | **Progressive Focus & Cross-Tab Polish** | Optional browser-local workspace focus preference (**Operar** = `Tendida` + `Panel de bomba` vs **Laboratorio completo** = `+ Redes, Fuego, Simulacros`) to keep first-load calm for station crews, plus matching visual/ergonomics polish on `Redes`, `Fuego`, and `Planta 2D` / `Corte 3D`. |
+| **4** | **`AppDocument` v5 (Spatial Persistence) + Wye-on-Outlet** | Additive `v4 → v5` migration persisting `Planta 2D` / `Corte 3D` waypoints, open/closed doors & windows, and NFA `%` across Undo, `Mis líneas`, share links, and `.pack.json`; plus `ROADMAP.md` §10e.0b (wye directly on pump outlet & all-empty wye, `MODEL.md` first). |
+| **5** | **Phase 2 Physics & Station Twins** | Calibrate real company profiles (M11-5 acceptance curve, M11-1 pump plate, measured station hose `C`, PLT-11 OEM specs) as evidence arrives; optionally add illustrative `hose.kink` in `MODEL.md` coupled to `Planta 2D` bends & `Simulacros`. |
+| **6** | **Code Health & Automated UI Smoke CI** | Decompose `Canvas.svelte` (~2,400 lines) and `+page.svelte` (~1,570 lines) (`ARCHITECTURE.md` §7), propagate `ParsedScenario` types, and add headless Playwright smoke/overflow checks to CI (`QUALITY.md` P1). |
+
+### Priority 2 detail — Pump Panel Clarity, In-App Field Manual & Contextual Help
+
+- [x] **Chunk 2A — `Panel de bomba` Clarity & Mental-Model Fixes** *(completed 2026-12-20)*
+  - Reordered master cluster left-to-right with water flow: **1 · Abastecimiento → 2 · Admisión → 3 · Descarga maestra → Descargas**, headed by a 1-line guided operating strip.
+  - Made `Bomba ideal ↔ Curva CX` and `Tanque / Hidrante / Piscina` transitions explicit with inline notices and visible disabled-apparatus hints.
+  - Added compact 44 px tap-friendly **`?` help popovers** for `Gobernador vs. RPM fijas`, `Admisión compuesta (VAC / residual)`, `Cebado y piscina`, `Bomba ideal vs. Waterous CX`, and `Siamesa / Red`.
+- [x] **Chunk 2B — In-App Field Manual (`? Ayuda → Manual de uso`)** *(completed 2026-12-20)*
+  - Added tabbed, searchable `FieldManualDialog.svelte` with plain-Spanish guides per module and a **Glosario** contrasting hose `C` vs. Hazen–Williams `C`, `η`, `HRR`, `zᵢ`, `PRV`, `FDC`, `VAC/inHg`, and `Modelo base` vs. `CGBVP 2019`.
+  - Added contextual `? Manual` buttons in `Panel de bomba`, `Planta 2D / Corte 3D`, `Redes`, and `Fuego`.
+  - *(Stale-copy cleanup in `Tour.svelte`, `Settings.svelte`, and `/acerca-de` remains in Chunk 2C below.)*
+- [x] **Chunk 2C — High-Signal Micro-UX Fixes Across Labs** *(completed 2026-12-20)*
+  - Added the `"Laboratorio independiente · no modifica tu tendida"` pill in `NetworksLab.svelte`, fixed `bar`-mode `PSI` labels in `OperatorDeck.svelte` and `NetworksLab.svelte`, hardened `LiveRunBar.svelte` marker `pointer-events`, fixed the `QR` count (`DRILLS.length`), and updated the stale water-hammer copy in `/acerca-de`.
+
+### Cross-cutting correctness & accessibility audit (2026-12-20)
+
+Validated source report: [QUALITY-AUDIT-2026-12-20.md](QUALITY-AUDIT-2026-12-20.md).
+
+- **Completed (2026-12-20):** drill autosave guard (working storage never
+  overwritten during drills), `powerSplit` automatic nozzles, GGA governor
+  below-inlet pass-through (`MODEL.md` §3.9 + `NetworksLab` warning),
+  pump-chart CSV escaping and smooth-bore resolved nozzle rating, X-ray
+  step-term feed flow, PLT-11 conservative angle floor and JSDoc, compartment
+  declared vs. effective cooling fields, transient input/truncation guards,
+  merged camera `fitSignal` effect, Canvas light-mode ink and constrained-ring
+  scale, `FireLab`/`NetworksLab` unit conversions, `AcademyDialog` pack-import
+  error catch and `DRILLS.length` count, `Gauge` reduced motion, pinch zero
+  guard, `CompareBar` `kgf` display, repo-wide `inputmode="decimal"` +
+  44 px touch-target sweep, saved-library row quarantine (`src/model/library.ts`),
+  target-flow downhill gravity excess + hydrant/pool intake semantics
+  (`MODEL.md` + `planning.ts`), dark semantic tokens + `view.theme` switcher
+  (`Auto / Claro / Oscuro`), Pump Panel 2A, Field Manual 2B, printable pump
+  chart + `exportPack()` dedupe, `WaterHammerLab` cavitation caveat,
+  `Inspector` SVG lock icon + `refill-tank` action, `service-worker.ts`
+  navigation/trailing-slash fallback, Chunk 2C micro-UX cleanup, drill undo
+  isolation, `Gauge` >300 psi overpressure state, `FireLab` effective cooling
+  KPI, `12 px` touch tap slop, and true **1:1 physical canvas default** with
+  opt-in `Nav` scaling (`UX.md`). Skipped/parked: 2 speculative perf items,
+  colour-blind line indices, PLT-11 OEM monitor modelling (pending OEM data),
+  and `SpatialWall.floorZ` (deferred to `AppDocument` v5 / Priority 4).
+- **Remaining open audit items:** none (all §2 and §3 items resolved or
+  explicitly parked).
+- **Roadmap / features (not defects):** `+page.svelte` decomposition, expanded
+  cross-solver invariants, visual-regression CI (conflicts with current
+  `AGENTS.md` test budget), two-stage pump/changeover, expanded fault
+  injection, station pump-curve library, foam/shuttle calculators, Exam mode,
+  Web Audio, and bilingual onboarding/i18n.

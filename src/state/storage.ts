@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   compare: { key: "view.compare", format: "text" },
   gauges: { key: "view.gauges", format: "text" },
   hoseScale: { key: "view.hose-scale", format: "text" },
+  theme: { key: "view.theme", format: "text" },
   releasesSeen: { key: "novedades.seen.v1", format: "text" },
   tourSeen: { key: "tour.seen", format: "text" },
 } as const satisfies Record<string, { key: string; format: StorageFormat }>;

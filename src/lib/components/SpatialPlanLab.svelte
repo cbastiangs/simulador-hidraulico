@@ -32,6 +32,7 @@
     mode = "plan",
     onIntent,
     onOpenFireLab,
+    onOpenManual,
   }: {
     line: LineData;
     path: BranchPath;
@@ -39,6 +40,7 @@
     mode?: "plan" | "3d";
     onIntent: (intent: Intent) => void;
     onOpenFireLab?: () => void;
+    onOpenManual?: () => void;
   } = $props();
 
   let presetId = $state<SpatialPresetId>("casa-1piso");
@@ -336,6 +338,9 @@
           {p.id === "casa-1piso" ? "Casa 1 piso" : p.id === "comercio-pasillos" ? "Comercio · pasillos" : "Edificio 2.º piso"}
         </button>
       {/each}
+      {#if onOpenManual}
+        <button type="button" class="pill" onclick={onOpenManual}>? Manual</button>
+      {/if}
     </div>
   </header>
 
@@ -760,11 +765,11 @@
         <div class="guess-grid">
           <label class="num-field">
             <span>Tu área estimada (m²)</span>
-            <input type="number" min="0" step="1" placeholder="ej. 40" bind:value={guessAreaText} />
+            <input type="number" inputmode="decimal" min="0" step="1" placeholder="ej. 40" bind:value={guessAreaText} />
           </label>
           <label class="num-field">
             <span>Tu caudal NFA ({u.flow})</span>
-            <input type="number" min="0" step="10" placeholder="ej. 140" bind:value={guessFlowText} />
+            <input type="number" inputmode="decimal" min="0" step="10" placeholder="ej. 140" bind:value={guessFlowText} />
           </label>
         </div>
         <button type="button" class="btn primary" onclick={() => (revealed = true)}>
@@ -1023,7 +1028,7 @@
   .card h3 { margin: 0; font-size: 13px; font-weight: 750; color: var(--ink); }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .mini-toggle {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 9px;
     border-radius: 6px;
     border: 1px solid var(--line);

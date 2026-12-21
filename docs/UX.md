@@ -2313,3 +2313,64 @@ the constant-size truck towered over them.
   hose thickness tightens from 11× to ~7× (`PX_PER_INCH = 2.5`, 0.75 px rim)
   and ground-slack drape caps at 0.55 m above pavement, keeping diameter ratios
   and water streaks legible without bulky tubes.
+
+### Pump Panel 2A, Field Manual 2B & Theme System (2026-12-20)
+
+- **Pump Panel water-flow order & inline help** (`OperatorDeck.svelte`). The
+  master cluster reads left-to-right in physical water-flow order
+  (**1 · Abastecimiento → 2 · Admisión → 3 · Descarga maestra**) above
+  **Descargas y compuertas**, headed by a 1-line sequence strip. Source and
+  curve transitions (`Tanque ↔ Hidrante/Piscina`, `Bomba ideal ↔ Waterous CX`)
+  surface an explicit inline notice, disabled apparatus reasons render as
+  visible muted text rather than hover-only tooltips, and 44 px tap-friendly
+  `?` buttons open inline contextual cards (one open at a time) for
+  `Bomba ideal vs. Waterous CX`, `Admisión compuesta`, `Gobernador vs. RPM`,
+  `Cebado y piscina`, and `Siamesa / Red`.
+- **In-app Field Manual & Glossary** (`FieldManualDialog.svelte`). Opened from
+  `? Ayuda → Manual de uso y glosario` or via contextual `? Manual` buttons in
+  `Panel de bomba`, `Planta 2D / Corte 3D`, `Redes`, and `Fuego`. Provides
+  tabbed module guides, instant accent-insensitive search with empty state, and
+  a glossary contrasting hose `C` vs. Hazen–Williams `C`, `η`, `HRR`, `zᵢ`,
+  `PRV`, `FDC`, `VAC/inHg`, and `Modelo base` vs. `CGBVP 2019`.
+- **Theme preference & dark semantic tokens** (`src/state/storage.ts` key
+  `view.theme`, `src/state/prefs.svelte.ts`, `app.css`, `app.html`,
+  `Settings.svelte`). Users can choose **Auto / Claro / Oscuro** under
+  `Ajustes → Vista` (applied via `document.documentElement.dataset.theme` and
+  matched on splash pre-paint). Dark mode defines full semantic overrides for
+  `--friction`, `--elevation`, `--fitting`, `--equipment-edge`,
+  `--equipment-rubber`, and `--equipment-seam`, and drops unloaded `Inter` /
+  `JetBrains Mono` names from the font stack.
+- **Saved-library row quarantine** (`src/model/library.ts`, `SavedLays.svelte`,
+  `ScenarioPicker.svelte`, `AcademyDialog.svelte`). Persisted rows are parsed
+  individually so one unreadable or future-version row never hides valid lays;
+  quarantined raw entries are preserved on write until explicitly discarded and
+  can be downloaded as JSON backup.
+
+### True 1:1 Physical Scale Default & Audit Taste Decisions (2026-12-20)
+
+- **1:1 physical canvas default + opt-in navigation scaling** (`Canvas.svelte`,
+  `prefs.svelte.ts`, `Settings.svelte`). Rather than preemptively enlarging
+  equipment proportions, `Perfil` now starts at true **1:1 physical scale in
+  metres** (`view.hose-scale` defaults to `true`): the fire apparatus draws at
+  constant world scale (~3.1 m tall, fitting below Floor 2), nozzles draw at
+  compact physical scale (with a small screen-size marker dot when zoomed far
+  out, and full 44 px screen hit targets), and hoses draw at true physical
+  diameter with a thin diameter-ordered minimum screen hairline so lines never
+  disappear at 100 m overview. An explicit **`Nav`** toolbar toggle (mobile:
+  `Vista → Escala de navegación`; `Ajustes → Escala real 1:1`) switches on
+  opt-in ease-of-navigation enlargement alongside `V×2`.
+- **Gauge > 300 psi overpressure state** (`Gauge.svelte`). Preserves the
+  authentic 0–300 psi dial face for normal readability, pins the needle at 300,
+  and marks readings above 300 psi with warn-red bezel/pill styling, `▲`
+  prefix, and `+300` (or `+21` in bar) over-scale label.
+- **FireLab effective cooling primary KPI** (`FireLab.svelte`). Displays
+  `effectiveWaterCoolingKw` (matching the ODE subtraction) as the primary KPI
+  and curve, showing nominal full-vaporization capacity (`Nominal X,XX MW ·
+  < 105 °C`) underneath whenever the compartment is below the boiling
+  transition.
+- **Drill undo isolation & touch tap slop** (`workspace.svelte.ts`,
+  `gestures.svelte.ts`). Edits inside a drill remain undoable in an isolated
+  drill history stack, and exiting a drill restores the pre-drill undo/redo
+  stacks alongside the pre-drill document. Touch pointer slop is `12 px`
+  (`TOUCH_TAP_PX`) while mouse stays `6 px`, keeping single-tap empty deselect
+  instant.

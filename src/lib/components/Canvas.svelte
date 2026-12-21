@@ -96,11 +96,12 @@
     linePaths = [],
     outletFlows = {},
     showGauges = true,
-    trueScale = false,
+    trueScale = true,
     showXRay = false,
     pinnedA = null,
     onToggleXRay,
     onPinA,
+    onToggleScale,
   }: {
     scenario: LineData;
     /** The edited line as a view of `tree` (model/line.ts). */
@@ -163,6 +164,7 @@
     pinnedA?: PinnedSnapshot | null;
     onToggleXRay?: () => void;
     onPinA?: () => void;
+    onToggleScale?: () => void;
   } = $props();
 
   let viewWidth = $state(0);
@@ -198,10 +200,13 @@
     return () => mq.removeEventListener("change", on);
   });
 
-  /** Drawn thickness over real thickness: ~7× exaggeration so a 1½″ hose shows water streaks cleanly without looking chunky. */
+  /** Ease-of-navigation scaling: opt-in enlargement of truck, nozzle and hose thickness (~7×). Default is true 1:1 physical metres. */
+  const navScale = $derived(!trueScale);
   const EXAGGERATION = Math.round(2.5 / (0.0254 * PX_PER_M));
   const hoseWidth = (thicknessPx: number, diameterIn: number) =>
-    trueScale ? Math.max(diameterIn * 0.0254 * PX_PER_M, k) : Math.max(thicknessPx, 2.4 * k);
+    trueScale
+      ? Math.max(diameterIn * 0.0254 * PX_PER_M, (1.1 + diameterIn * 0.35) * k)
+      : Math.max(thicknessPx, 2.4 * k);
 
   /** A crisp dark rim around every hose (screen px) so stacked lays read apart. */
   const HOSE_BORDER = 0.75;
@@ -300,18 +305,19 @@
    */
   const gaugeK = $derived(k * Math.min(1, Math.max(0.75, zoom / 0.8)));
   /**
-   * Truck scales gently down below 55 % zoom so a 100 m overview doesn't render
-   * a fire engine taller than a 3-story building while staying crisp at normal zoom.
+   * True 1:1 physical scale in world metres (default):
+   * - Truck: 0.74 × 59.1 SVG units = 43.7 world units ≈ 3.12 m tall (matches a real urban pumper under a 3 m 2nd floor).
+   * - Nozzle: 0.25 × ~36 SVG units ≈ 0.64 m silhouette (stream reach stays 1:1 metres in both modes via unitsPerM = PX_PER_M / nozzleK).
+   * In opt-in navigation scaling (`navScale`), equipment enlarges toward screen size for scanning long lays.
    */
-  const truckK = $derived(k * Math.min(1, Math.max(0.64, zoom / 0.55)));
-  /**
-   * Nozzles shrink further, to 30 %, from zoom 1.2 down (owner, 2026-10-17: "comically big" zoomed
-   * out): a drawing, not a control. Their handles keep full size, so they stay
-   * as easy to grab.
-   */
-  const nozzleK = $derived(k * Math.min(1, Math.max(0.3, zoom / 1.2)));
+  const TRUCK_WORLD_SCALE = 0.74;
+  const NOZZLE_WORLD_SCALE = 0.25;
+  const truckK = $derived(trueScale ? TRUCK_WORLD_SCALE : k * Math.min(1, Math.max(0.64, zoom / 0.55)));
+  const nozzleK = $derived(trueScale ? NOZZLE_WORLD_SCALE : k * Math.min(1, Math.max(0.3, zoom / 1.2)));
   /** Under 70 % of full size the bale's target is under 31 px: too small for a finger (UX.md §8.1). */
   const nozzleSmall = $derived(nozzleK * zoom < 0.7);
+  /** When zoomed out in 1:1 mode so the physical nozzle is tiny, show a crisp screen-size marker dot. */
+  const nozzleTiny = $derived(nozzleK * zoom < 0.4);
   /** Floor labels are constant-size: every Nth floor is named so right-edge pills stay airy (≥32 px apart). */
   const labelEvery = $derived.by(() => {
     const need = Math.ceil(32 / (floorM * PX_PER_M * vScale * zoom));
@@ -324,8 +330,9 @@
   // view no longer fits a long lay) never shows the world's edge.
   const filled = $derived.by(() => {
     if (frozen) return frozen.filled;
-    // Reserve screen space for the schematic source without changing hose coordinates.
-    const sourceBounds = { ...bounds, minX: Math.min(bounds.minX, -116 / (PX_PER_M * zoom)) };
+    // Reserve space for the apparatus without shifting hose coordinates.
+    const truckMarginM = (116 * truckK) / PX_PER_M;
+    const sourceBounds = { ...bounds, minX: Math.min(bounds.minX, -truckMarginM) };
     const f = fillViewport(sourceBounds, viewWidth, viewHeight, zoom, groundInset, vScale);
     return { ...f, maxX: Math.max(f.maxX, bounds.maxX + viewWidth / (2 * PX_PER_M * zoom)) };
   });
@@ -1565,8 +1572,15 @@
           oncontextmenu={(e) => openMenu(e, { kind: "pump" })}
           onpointerdown={(e) => holdStart(e, { kind: "pump" })}
         >
+          <rect
+            class="truck-hit"
+            x={layout.nodes[0].x - Math.max(117 * truckK, 48 * k)}
+            y={layout.groundY - Math.max((truckHeight + 7) * truckK, 48 * k)}
+            width={Math.max(100 * truckK, 52 * k)}
+            height={Math.max((truckHeight + 12) * truckK, 48 * k)}
+            rx={6 * k}
+          />
           <g transform={`translate(${truckX} ${truckY}) scale(${truckK})`}>
-            <rect class="truck-hit" x="-28" y="-4" width="100" height={truckHeight + 12} rx="8" />
             <RearTruck ports={truckPorts} selected={selection?.kind === "pump"} />
           </g>
         </g>
@@ -1658,6 +1672,7 @@
                 onGrab={(e) => downOther(e, o, o.layout.nodes.length - 1)}
               />
             </g>
+            {#if nozzleTiny}<circle class="nozzle-pin" cx={end.x} cy={end.y} r={3.5 * k} style:fill={colorOf(o.key)} stroke-width={1.2 * k} />{/if}
             {#if o.result.flowGpm <= 0 || !Number.isFinite(o.result.nodes.at(-1)?.pressurePsi)}{@render flowTag(end, o.result, o.view.line.nozzle)}{/if}
           </g>
         {/snippet}
@@ -1894,6 +1909,7 @@
             onGrab={(e) => down(e, last, true)}
           />
         </g>
+        {#if nozzleTiny}<circle class="nozzle-pin" cx={layout.nodes[last].x} cy={layout.nodes[last].y} r={3.8 * k} style:fill={otherLines.length ? colorOf(editedKey) : "var(--water)"} stroke-width={1.2 * k} />{/if}
         {#if !otherLines.length || result.flowGpm <= 0 || !Number.isFinite(result.nodes[last]?.pressurePsi)}{@render flowTag(layout.nodes[last], result, scenario.nozzle)}{/if}
         {#snippet gaugeReading(g: {x: number; y: number}, anchor: {x: number; y: number} | null, psi: number | null, mark: number | undefined, name: string, key: string, flow: string)}
           {#if showGauges || flow}
@@ -2121,7 +2137,7 @@
     </button>
   {/if}
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
-  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText.replace("Alcance total ", "Alcance ")} ›`}</button>
+  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText.replace("Alcance total ", "Alc. ").replace("Alcance ", "Alc. ")} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
   {#if !phone}
     {#if onToggleXRay}
@@ -2130,9 +2146,12 @@
     {#if onPinA}
       <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A ✓" : "Fijar A"}</button>
     {/if}
+    {#if onToggleScale}
+      <button type="button" class="vscale-toggle" class:on={navScale} aria-pressed={navScale} title={navScale ? "Escala de navegación activa (equipo y mangueras ampliados). Tocar para volver a escala real 1:1" : "Escala real 1:1 en metros. Tocar para ampliar equipo y mangueras al navegar"} onclick={onToggleScale}>Nav</button>
+    {/if}
     <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} title="Escala vertical ×2 para leer mejor ataques en altura (solo dibujo, no altera la hidráulica)" onclick={() => (vScale = vScale === 1 ? 2 : 1)}>V×2</button>
   {/if}
-  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${vScale === 2 ? " · escala vertical ×2" : " · 1:1"}${trueScale ? "" : ` · grosor ×${EXAGGERATION}`}`}>{Math.round(zoom * 100)}%</span>{/if}
+  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? " · 1:1 real" : ` · escala de navegación (grosor ×${EXAGGERATION})`}${vScale === 2 ? " · vertical ×2" : ""}`}>{Math.round(zoom * 100)}%</span>{/if}
   {#if phone}
     <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
     <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
@@ -2155,6 +2174,9 @@
           {/if}
           {#if onPinA}
             <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} onclick={() => { onPinA(); viewDialog?.close(); }}>{pinnedA ? "Quitar ref. A" : "Fijar ref. A"}</button>
+          {/if}
+          {#if onToggleScale}
+            <button type="button" class="vscale-toggle" class:on={navScale} aria-pressed={navScale} onclick={() => { onToggleScale(); viewDialog?.close(); }}>Escala de navegación</button>
           {/if}
           <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} onclick={() => { vScale = vScale === 1 ? 2 : 1; viewDialog?.close(); }}>Escala vertical ×2</button>
         </div>
@@ -2188,6 +2210,7 @@
     --line-strong: #3c516b;
     --ink: #e2e8f0;
     --muted: #94a3b8;
+    color: var(--ink);
     --water: #38bdf8;
     --water-soft: #1b4d78;
     --hose: #e06d53;
@@ -2294,6 +2317,7 @@
   .lock-pill.free .lock-shackle { stroke: var(--accent); }
   .pump { cursor: pointer; outline: none; }
   .truck-hit { fill: transparent; }
+  .nozzle-pin { stroke: #0f1722; pointer-events: none; }
   .pump:focus-visible .truck-hit, .pump:hover .truck-hit { stroke: var(--accent); stroke-width: 2; }
   .source-link { fill: none; stroke: var(--steel); pointer-events: none; }
   .source-link.active { stroke: var(--water); }
@@ -2343,13 +2367,13 @@
   .handle.selected { stroke: var(--accent); stroke-opacity: 0.78; }
   .handle.active, .handle:focus-visible { stroke: var(--accent); stroke-opacity: 1; cursor: grabbing; }
   .handle.lane-handle { stroke: none; }
-  .handle.constrained { stroke: var(--warn); stroke-opacity: 1; stroke-width: 3px; }
+  .handle.constrained { stroke: var(--warn); stroke-opacity: 1; stroke-width: calc(3px * var(--k)); }
   .drag-label { font-size: calc(13px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--accent); pointer-events: none; }
   .drag-label.secondary { font-size: calc(11px * var(--k)); font-weight: 500; text-anchor: start; fill: var(--muted); }
   .drag-label.constrained { fill: var(--warn); }
   .hose-bar { position: absolute; display: grid; gap: 4px; justify-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); z-index: 2; }
   .chips { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; }
-  .chips button { min-height: 36px; min-width: 40px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
+  .chips button { min-height: 44px; min-width: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
   .chips button:disabled { opacity: 0.4; cursor: default; }
   .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
@@ -2407,24 +2431,24 @@
   /* Desktop (≥1024 px): one compact instrument row that fits inside 1024 px without
      clipping any button (2026-12-18). Missing-adapter notice still wraps cleanly. */
   @media (min-width: 1024px) {
-    .canvas:not(.phone) .toolbar:not(.compact):not(:has(.missing-note)) { flex-wrap: nowrap; gap: 4px; padding: 5px 6px; }
+    .canvas:not(.phone) .toolbar:not(.compact):not(:has(.missing-note)) { flex-wrap: nowrap; gap: 3px; padding: 5px 5px; }
     .canvas:not(.phone) .toolbar:not(.compact) > * { flex: none; }
     .canvas:not(.phone) .toolbar:not(.compact) .reach-control,
     .canvas:not(.phone) .toolbar:not(.compact) .xray-toggle,
     .canvas:not(.phone) .toolbar:not(.compact) .pin-toggle,
-    .canvas:not(.phone) .toolbar:not(.compact) .vscale-toggle { min-height: 32px; padding: 0 6px; font-size: 11px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim { flex: 1 1 58px; min-width: 56px; max-width: 104px; width: auto; min-height: 32px; align-content: center; gap: 1px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .vscale-toggle { min-height: 32px; padding: 0 5px; font-size: 11px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim { flex: 1 1 52px; min-width: 50px; max-width: 96px; width: auto; min-height: 32px; align-content: center; gap: 1px; }
     .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim small { display: none; }
     .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim .aim-name { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
-    .canvas:not(.phone) .toolbar:not(.compact) .badge { font-size: 10.5px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .badge { font-size: 10px; }
     .canvas:not(.phone) .toolbar:not(.compact) .zoom { gap: 2px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .zoom button { height: 32px; min-width: 26px; padding: 0 5px; font-size: 11.5px; }
+    .canvas:not(.phone) .toolbar:not(.compact) .zoom button { height: 32px; min-width: 24px; padding: 0 4px; font-size: 11px; }
   }
   .badge { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
   .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
   .joint-bar { justify-items: stretch; padding: 10px; }
-  .hose-bar { padding-right: 34px; }
-  .bar-close { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; color: var(--muted); cursor: pointer; }
+  .hose-bar { padding-right: 46px; }
+  .bar-close { position: absolute; top: 2px; right: 2px; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; color: var(--muted); cursor: pointer; }
   .bar-close:hover { background: var(--band); color: var(--ink); }
   .joint0 { cursor: pointer; }
   .lock.on { background: var(--surface); border-color: var(--accent); }
@@ -2437,7 +2461,7 @@
   .canvas:not(.phone) .vscale-toggle { min-height: 36px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
   .canvas:not(.phone) .canvas-aim { min-height: 36px; width: 88px; font-size: 11px; }
   .canvas.phone .zoom button { min-width: 44px; height: 44px; font-size: 13px; }
-  .bar-remove { justify-self: center; min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
+  .bar-remove { justify-self: center; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
   .bar-remove:hover:not(.blocked) { background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .bar-remove.blocked { opacity: 0.5; }
   .zoom button:disabled { opacity: 0.4; cursor: default; }

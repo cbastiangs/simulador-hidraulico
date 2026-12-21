@@ -60,6 +60,8 @@
   const spatialPlanLab = lazyComponent(() => import("$lib/components/SpatialPlanLab.svelte"));
   const drillsDialog = lazyComponent(() => import("$lib/components/DrillsDialog.svelte"));
   const academyDialog = lazyComponent(() => import("$lib/components/AcademyDialog.svelte"));
+  const fieldManualDialog = lazyComponent(() => import("$lib/components/FieldManualDialog.svelte"));
+  import type { ManualSection } from "$lib/components/FieldManualDialog.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import { drillById, type DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
@@ -79,7 +81,7 @@
   import type { ExerciseIntent } from "../model/commands/exercise.ts";
   import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
   import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
-  import { setCompare, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
+  import { setCompare, setTheme, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
 
   $effect(() => {
     if (workspaceView === "fire") fireLab.load();
@@ -94,6 +96,9 @@
   });
   $effect(() => {
     if (academyOpen) academyDialog.load();
+  });
+  $effect(() => {
+    if (manualOpen) fieldManualDialog.load();
   });
 
   // Built to docs/design/main-screen.html (UX.md §6).
@@ -135,6 +140,13 @@
   const timeline = $derived(workspace.timeline);
   let drillsOpen = $state(false);
   let academyOpen = $state(false);
+  let manualOpen = $state(false);
+  let manualSection = $state<ManualSection>("lay");
+  function openManual(section: ManualSection = "lay") {
+    closeMenu(helpMenu);
+    manualSection = section;
+    manualOpen = true;
+  }
   let liveBarHeight = $state(0);
   // The NFA practice (area → reference flow dialog and its summary strip) is
   // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
@@ -946,6 +958,7 @@
     <details class="help" bind:this={helpMenu}>
       <summary class="gear" data-tour="help" aria-label="Ayuda" title="Ayuda" onclick={() => { if (scenarioMenu) scenarioMenu.open = false; }}>?</summary>
       <div class="scenario-menu">
+        <button type="button" onclick={() => openManual(workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "networks" ? "networks" : workspaceView === "fire" ? "fire" : layProjection !== "profile" ? "spatial" : "lay")}>Manual de uso y glosario</button>
         <a href={resolve("/acerca-de")}>Acerca de · métodos y fuentes</a>
         <button type="button" onclick={startTour}>Ver recorrido</button>
         <button type="button" onclick={openNovedades}>Novedades</button>
@@ -969,6 +982,7 @@
           tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
           scenarioName={scenarioTitle}
           onReturnToLay={() => (workspaceView = "lay")}
+          onOpenManual={() => openManual("fire")}
         />
       {:else if fireLab.error}
         <div class="lazy-err" role="status"><span>{fireLab.error}</span><button type="button" onclick={() => fireLab.retry()}>Reintentar</button></div>
@@ -979,7 +993,7 @@
   {:else if workspaceView === "networks"}
     <main class="deck-stage">
       {#if networksLab.Component}
-        <networksLab.Component methodId={scenario.methodId} />
+        <networksLab.Component methodId={scenario.methodId} onOpenManual={() => openManual("networks")} />
       {:else if networksLab.error}
         <div class="lazy-err" role="status"><span>{networksLab.error}</span><button type="button" onclick={() => networksLab.retry()}>Reintentar</button></div>
       {:else}
@@ -1020,6 +1034,7 @@
           onIntent={runIntent}
           onToggleClock={toggleClock}
           onViewLine={openLineFromDeck}
+          onOpenManual={() => openManual("pump-panel")}
         />
       {:else if operatorDeck.error}
         <div class="lazy-err" role="status"><span>{operatorDeck.error}</span><button type="button" onclick={() => operatorDeck.retry()}>Reintentar</button></div>
@@ -1110,6 +1125,7 @@
           mode={layProjection === "3d" ? "3d" : "plan"}
           onIntent={runIntent}
           onOpenFireLab={() => (workspaceView = "fire")}
+          onOpenManual={() => openManual("spatial")}
         />
       {:else if spatialPlanLab.error}
         <div class="lazy-err" role="status"><span>{spatialPlanLab.error}</span><button type="button" onclick={() => spatialPlanLab.retry()}>Reintentar</button></div>
@@ -1166,6 +1182,7 @@
       {pinnedA}
       onToggleXRay={() => (showXRay = !showXRay)}
       onPinA={togglePinA}
+      onToggleScale={() => setViewPreference("scale", !trueScale)}
     />
     {/if}
   </div>
@@ -1233,6 +1250,14 @@
   />
 {/if}
 
+{#if fieldManualDialog.Component}
+  <fieldManualDialog.Component
+    open={manualOpen}
+    initialSection={manualSection}
+    onClose={() => (manualOpen = false)}
+  />
+{/if}
+
 <UpdateBanner />
 
 <Settings
@@ -1245,6 +1270,8 @@
   {showGauges}
   {trueScale}
   onView={setViewPreference}
+  theme={viewPrefs.theme}
+  onTheme={setTheme}
 />
 
 {#if workspaceView === "lay" && phone && !landscape}
@@ -1312,7 +1339,7 @@
   .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
   .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--band); border: 1px solid var(--line); border-radius: var(--radius); }
   .truck-name { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .pump-tabs button { flex: 1 1 auto; min-height: 40px; padding: 6px 8px; font: inherit; font-size: 12px; font-weight: 650; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
+  .pump-tabs button { flex: 1 1 auto; min-height: 44px; padding: 6px 8px; font: inherit; font-size: 12px; font-weight: 650; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
   .pump-tabs button:hover { color: var(--ink); }
   .pump-tabs button[aria-pressed=true] { background: var(--surface); border-color: var(--line-strong); color: var(--accent); box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08); }
   .file-input { display: none; }.save-status { padding: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); max-width: 310px; }

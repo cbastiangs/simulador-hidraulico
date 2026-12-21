@@ -27,6 +27,7 @@
     tankRemainingGal = null,
     scenarioName = "Tendida actual",
     onReturnToLay,
+    onOpenManual,
   }: {
     layFlowGpm: number;
     totalPumpFlowGpm: number;
@@ -36,6 +37,7 @@
     tankRemainingGal?: number | null;
     scenarioName?: string;
     onReturnToLay?: () => void;
+    onOpenManual?: () => void;
   } = $props();
 
   type FirePresetId = "bedroom-flashover" | "door-control" | "large-room-tank";
@@ -331,7 +333,7 @@
 
   const actualHrrPoints = $derived(sim.samples.map((s) => `${xOfT(s.tSec).toFixed(1)},${yOfMw(s.actualHrrKw).toFixed(1)}`).join(" "));
   const demandHrrPoints = $derived(sim.samples.map((s) => `${xOfT(s.tSec).toFixed(1)},${yOfMw(s.fuelDemandKw).toFixed(1)}`).join(" "));
-  const waterCoolingPoints = $derived(sim.samples.map((s) => `${xOfT(s.tSec).toFixed(1)},${yOfMw(s.waterCoolingKw).toFixed(1)}`).join(" "));
+  const waterCoolingPoints = $derived(sim.samples.map((s) => `${xOfT(s.tSec).toFixed(1)},${yOfMw(s.effectiveWaterCoolingKw).toFixed(1)}`).join(" "));
 
   // Shaded water cooling uncertainty band across η = 10%..30% while water is active.
   const waterBandPolygon = $derived.by(() => {
@@ -414,6 +416,9 @@
       {#if onReturnToLay}
         <button type="button" class="link-btn" onclick={onReturnToLay}>← Ajustar manguera / pitón</button>
       {/if}
+      {#if onOpenManual}
+        <button type="button" class="link-btn" onclick={onOpenManual}>? Manual</button>
+      {/if}
     </div>
   </header>
 
@@ -436,11 +441,11 @@
       <strong>{u.l(frame.interfaceHeightM, 2)} <small>{u.length}</small></strong>
       <em>Techo {u.l(heightM, 1)} {u.length} · {frame.interfaceHeightM < 1.0 ? "Visibilidad a ras de piso" : "Capa en descenso"}</em>
     </div>
-    <div class="kpi" class:ok={frame.coolingRatio !== null && frame.coolingRatio >= 1} class:warn={frame.tankRemainingGal === 0}>
-      <span>Enfriamiento (η = {etaPct} %)</span>
+    <div class="kpi" class:ok={frame.waterActive && frame.actualHrrKw > 1e-3 && frame.effectiveWaterCoolingKw >= frame.actualHrrKw} class:warn={frame.tankRemainingGal === 0}>
+      <span>Enfriamiento efectivo (η = {etaPct} %)</span>
       <strong>
         {#if frame.waterActive}
-          {(frame.waterCoolingKw / 1000).toFixed(2)} <small>MW</small>
+          {(frame.effectiveWaterCoolingKw / 1000).toFixed(2)} <small>MW</small>
         {:else}
           0,00 <small>MW</small>
         {/if}
@@ -448,8 +453,10 @@
       <em>
         {#if frame.tankRemainingGal === 0}
           ⚠ Tanque vacío a {fmtTime(sim.summary.tankEmptySec ?? frame.tSec)}
-        {:else if frame.waterActive && frame.coolingRatio !== null}
-          Razón {frame.coolingRatio.toFixed(2)}× vs fuego{frame.tankRemainingGal !== null ? ` · ${Math.round(frame.tankRemainingGal)} gal` : ""}
+        {:else if frame.waterActive && frame.declaredWaterCoolingKw - frame.effectiveWaterCoolingKw > 10}
+          Nominal {(frame.declaredWaterCoolingKw / 1000).toFixed(2)} MW · &lt; 105 °C (calor sensible){frame.tankRemainingGal !== null ? ` · ${Math.round(frame.tankRemainingGal)} gal` : ""}
+        {:else if frame.waterActive && frame.actualHrrKw > 1e-3}
+          Razón {(frame.effectiveWaterCoolingKw / frame.actualHrrKw).toFixed(2)}× vs fuego{frame.tankRemainingGal !== null ? ` · ${Math.round(frame.tankRemainingGal)} gal` : ""}
         {:else}
           Agua entra a {fmtTime(attackStartSec)}
         {/if}
@@ -486,7 +493,7 @@
         <!-- Smoke interface dashed line -->
         <line x1={RM_X} y1={smokeBottomY} x2={RM_X + RM_W} y2={smokeBottomY} class="iface-line" />
         <text x={RM_X + RM_W - 6} y={Math.max(RM_Y + 13, smokeBottomY - 5)} text-anchor="end" class="svg-lbl">
-          zᵢ = {frame.interfaceHeightM.toFixed(2)} m · {Math.round(frame.upperTempC)} °C
+          zᵢ = {u.l(frame.interfaceHeightM, 2)} {u.length} · {Math.round(frame.upperTempC)} °C
         </text>
 
         <!-- Walls & ceiling -->
@@ -801,11 +808,11 @@
         {/if}
         <!-- 250 gpm 2.5" reference marker -->
         <circle cx={pmX(250)} cy={pmY(etaPct / 100)} r="4.5" class="dot-250" />
-        <text x={pmX(250)} y={pmY(etaPct / 100) + 15} text-anchor="middle" class="lbl-250">2½″ (250)</text>
+        <text x={pmX(250)} y={pmY(etaPct / 100) + 15} text-anchor="middle" class="lbl-250">2½″ ({u.q(250, 0)})</text>
         <text x={PAD.l - 5} y={PAD.t + 8} text-anchor="end" class="tick">50 %</text>
         <text x={PAD.l - 5} y={PAD.t + PLOT_H} text-anchor="end" class="tick">0 %</text>
-        <text x={PAD.l} y={PM_H - 6} class="tick">0 gpm</text>
-        <text x={PAD.l + PLOT_W} y={PM_H - 6} text-anchor="end" class="tick">350 gpm</text>
+        <text x={PAD.l} y={PM_H - 6} class="tick">0 {u.flow}</text>
+        <text x={PAD.l + PLOT_W} y={PM_H - 6} text-anchor="end" class="tick">{u.q(350, 0)} {u.flow}</text>
       </svg>
 
       <p class="phase-summary">
@@ -814,7 +821,7 @@
           a η = {etaPct} % necesitas <b>{u.q(flowNeededAtChosenEta, 0)} {u.flow}</b>.
         {/if}
         Tu tendida ({u.q(layFlowGpm, 0)} {u.flow}) exigiría η = <b>{etaNeededForLay !== null ? `${Math.round(etaNeededForLay * 100)} %` : "—"}</b>;
-        con 2½″ (250 gpm) bastaría η = <b>{etaNeededFor250 !== null ? `${Math.round(etaNeededFor250 * 100)} %` : "—"}</b>.
+        con 2½″ ({u.q(250, 0)} {u.flow}) bastaría η = <b>{etaNeededFor250 !== null ? `${Math.round(etaNeededFor250 * 100)} %` : "—"}</b>.
       </p>
 
       <!-- NFA fire-flow convention tied to the exact same room footprint -->
@@ -827,7 +834,7 @@
           </label>
         </div>
         <div class="nfa-nums">
-          <span>Área: <b>{(lengthM * widthM).toFixed(0)} m²</b></span>
+          <span>Área: <b>{u.length === "ft" ? `${Math.round(u.to(lengthM, "m") * u.to(widthM, "m"))} ft²` : `${(lengthM * widthM).toFixed(0)} m²`}</b></span>
           <span>Ref. NFA: <b>{u.q(nfaCompare.requiredFlowGpm, 0)} {u.flow}</b></span>
           <span class:ok={nfaCompare.coverageRatio !== null && nfaCompare.coverageRatio >= 1} class:warn={nfaCompare.coverageRatio !== null && nfaCompare.coverageRatio < 1}>
             Cobertura: <b>{nfaCompare.coverageRatio !== null ? `${Math.round(nfaCompare.coverageRatio * 100)} %` : "—"}</b>

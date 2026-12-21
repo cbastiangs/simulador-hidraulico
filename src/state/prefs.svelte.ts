@@ -13,6 +13,7 @@ export type UnitPreferences = { pressure: PressureUnit; flow: FlowUnit; length: 
 /** How equipment is worked: drawn as equipment (Operate, Close-up) or with plain fields and buttons. Both are complete. */
 export type ControlStyle = "drawn" | "plain";
 export type ViewPreferenceKey = "gauges" | "scale";
+export type ThemePreference = "auto" | "light" | "dark";
 
 const DEFAULT_UNITS: UnitPreferences = { pressure: "psi", flow: "gpm", length: "m" };
 const DEFAULT_COMPARE: MethodId = "cgbvp-2019";
@@ -71,16 +72,36 @@ function loadGauges(): boolean {
 
 function loadScale(): boolean {
   try {
-    return readText("hoseScale") === "true";
+    return readText("hoseScale") !== "false";
   } catch {
-    return false;
+    return true;
   }
+}
+
+function loadTheme(): ThemePreference {
+  try {
+    const stored = readText("theme");
+    return stored === "light" || stored === "dark" ? stored : "auto";
+  } catch {
+    return "auto";
+  }
+}
+
+export function applyTheme(theme: ThemePreference) {
+  if (typeof document === "undefined") return;
+  if (theme === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
 }
 
 const loadedUnits = loadUnits();
 const units = $state(loadedUnits.value);
 const corrupt = { units: loadedUnits.corrupt };
-const view = $state({ compareId: loadCompare(), showGauges: loadGauges(), trueScale: loadScale() });
+const view = $state({
+  compareId: loadCompare(),
+  showGauges: loadGauges(),
+  trueScale: loadScale(),
+  theme: loadTheme(),
+});
 
 /** A failed write never rolls back the choice: it applies for this visit. */
 export const preferenceStatus = $state({ error: loadedUnits.corrupt ? CORRUPT_UNITS : "" });
@@ -143,7 +164,14 @@ export const viewPrefs = {
   get compareId(): MethodId | null { return view.compareId; },
   get showGauges(): boolean { return view.showGauges; },
   get trueScale(): boolean { return view.trueScale; },
+  get theme(): ThemePreference { return view.theme; },
 };
+
+export function setTheme(next: ThemePreference) {
+  view.theme = next;
+  applyTheme(next);
+  persist(() => writeText("theme", next));
+}
 
 export function setCompare(id: MethodId | null) {
   view.compareId = id;

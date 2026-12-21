@@ -6,6 +6,7 @@
   import { METHOD_IDS, METHOD_LABELS } from "$lib/methods.ts";
   import NumberField from "$lib/components/NumberField.svelte";
   import { currentVersion } from "$lib/novedades.ts";
+  import type { ThemePreference } from "../../state/prefs.svelte.ts";
 
   // "Ajustes" (UX.md §10.1): choices about the whole simulation, not about a
   // piece. Escenario is saved with the lay (an undo step each); Vista stays
@@ -20,6 +21,8 @@
     showGauges,
     trueScale,
     onView,
+    theme = "auto",
+    onTheme,
   }: {
     open: boolean;
     onClose: () => void;
@@ -31,6 +34,8 @@
     showGauges: boolean;
     trueScale: boolean;
     onView: (key: "gauges" | "scale", on: boolean) => void;
+    theme?: ThemePreference;
+    onTheme?: (next: ThemePreference) => void;
   } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
@@ -71,6 +76,16 @@
 
     <section aria-labelledby="settings-view">
       <h3 id="settings-view">Vista <small>solo en este navegador</small></h3>
+      {#if onTheme}
+        <div class="field">
+          <span>Tema</span>
+          <div class="seg" role="radiogroup" aria-label="Tema de color">
+            {#each ([["auto", "Auto"], ["light", "Claro"], ["dark", "Oscuro"]] as const) as [val, label] (val)}
+              <button type="button" role="radio" aria-checked={theme === val} class:on={theme === val} onclick={() => onTheme(val)}>{label}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       <div class="field"><span>Presión</span><div class="seg" role="radiogroup" aria-label="Unidad de presión">
         {#each (["psi", "bar"] as const) as unit}<button type="button" role="radio" aria-checked={u.pressure === unit} class:on={u.pressure === unit} onclick={() => u.set("pressure", unit)}>{unit}</button>{/each}
       </div></div>
@@ -97,7 +112,7 @@
       </label>
       <label class="switch">
         <input type="checkbox" checked={trueScale} onchange={() => onView("scale", !trueScale)} />
-        <span><strong>Grosor real de la manguera</strong><small>Sin exagerar: a zoom alejado casi no se ve.</small></span>
+        <span><strong>Escala real 1:1</strong><small>Camión, pitón y mangueras a proporción real en metros. Desactívala para ampliar equipo y mangueras al navegar tendidas largas.</small></span>
       </label>
     </section>
 
@@ -115,7 +130,7 @@
   .box { display: grid; gap: 18px; padding: 14px 16px 18px; }
   header { display: flex; align-items: center; justify-content: space-between; }
   h2 { margin: 0; font-size: 18px; }
-  .done { min-height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+  .done { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
   section { display: grid; gap: 12px; }
   h3 { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   h3 small { margin-left: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; }
