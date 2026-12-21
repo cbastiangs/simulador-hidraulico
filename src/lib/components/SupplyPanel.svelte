@@ -78,7 +78,7 @@
         {/if}
         {#if source.pump?.mode === "rpm"}
           <label>Admisión con chorro, medida o supuesta ({u.pressure})
-            <input type="number" step="any" placeholder="Lectura del manómetro"
+            <input type="number" inputmode="decimal" step="any" placeholder="Lectura del manómetro"
               value={measuredPsi === undefined ? "" : Number(u.p(measuredPsi, 2))}
               oninput={e => { const n = e.currentTarget.valueAsNumber; measuredPsi = Number.isFinite(n) ? u.from(n, "psi") : undefined; }} />
           </label>

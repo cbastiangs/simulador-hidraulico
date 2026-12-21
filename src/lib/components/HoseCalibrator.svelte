@@ -70,6 +70,7 @@
         <span>P bomba ({u.pressure})</span>
         <input
           type="number"
+          inputmode="decimal"
           min="0"
           step="1"
           value={Number(u.p(testPumpPsi, 1))}
@@ -80,6 +81,7 @@
         <span>P pitón / final ({u.pressure})</span>
         <input
           type="number"
+          inputmode="decimal"
           min="0"
           step="1"
           value={Number(u.p(testEndPsi, 1))}
@@ -90,6 +92,7 @@
         <span>Caudal medido ({u.flow})</span>
         <input
           type="number"
+          inputmode="decimal"
           min="1"
           step="5"
           value={Number(u.q(testFlowGpm, 0))}
@@ -100,6 +103,7 @@
         <span>Largo probado ({u.length})</span>
         <input
           type="number"
+          inputmode="decimal"
           min="1"
           step="1"
           value={Number(u.l(testLengthM, 1))}
@@ -110,6 +114,7 @@
         <span>Desnivel ({u.length})</span>
         <input
           type="number"
+          inputmode="decimal"
           step="0.5"
           value={Number(u.l(testElevationM, 1))}
           oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testElevationM = u.from(v, "m"); }}
@@ -144,7 +149,7 @@
     <div class="direct-row">
       <label>
         <span>O ingresa C directo</span>
-        <input type="number" min="0.01" max="200" step="0.1" bind:value={directC} />
+        <input type="number" inputmode="decimal" min="0.01" max="200" step="0.1" bind:value={directC} />
       </label>
       <button type="button" class="mini" onclick={() => { if (Number.isFinite(directC) && directC > 0) onApplyC(directC); }}>
         Fijar C

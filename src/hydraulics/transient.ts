@@ -72,6 +72,10 @@ export type TransientResult = {
   peakSurgePsi: number;
   minNozzlePsi: number;
   cavitationDetected: boolean;
+  /** True when the 20,000-step safety cap ended the simulation before `durationSec`. */
+  truncated: boolean;
+  /** Actual simulated end time reached, seconds (equals `durationSec` unless `truncated`). */
+  simulatedDurationSec: number;
   samples: TransientSample[];
 };
 
@@ -82,6 +86,12 @@ export function joukowskySurgePsi(velocityMs: number, waveSpeedMs: number): numb
 }
 
 export function simulateWaterHammer(input: TransientInput): TransientResult {
+  if (!Number.isFinite(input.nozzleRatedFlowGpm) || input.nozzleRatedFlowGpm <= 0) {
+    throw new RangeError(`nozzleRatedFlowGpm must be a finite positive number (got ${input.nozzleRatedFlowGpm})`);
+  }
+  if (!Number.isFinite(input.nozzleRatedPsi) || input.nozzleRatedPsi <= 0) {
+    throw new RangeError(`nozzleRatedPsi must be a finite positive number (got ${input.nozzleRatedPsi})`);
+  }
   const lengthM = Math.max(1, input.lengthM);
   const diameterIn = Math.max(0.5, input.diameterIn);
   const frictionC = Math.max(0, input.frictionCoefficient);
@@ -111,7 +121,9 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
 
   const dx = lengthM / N;
   const dt = dx / waveSpeedMs; // Courant = 1 exact
-  const totalSteps = Math.min(20_000, Math.ceil(durationSec / dt));
+  const rawSteps = Math.ceil(durationSec / dt);
+  const truncated = rawSteps > 20_000;
+  const totalSteps = Math.min(20_000, rawSteps);
   const targetSamples = 160;
   const sampleStride = Math.max(1, Math.floor(totalSteps / targetSamples));
 
@@ -227,6 +239,8 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
     peakSurgePsi: Math.max(0, peakNozzlePsi - pNoz0Psi),
     minNozzlePsi,
     cavitationDetected,
+    truncated,
+    simulatedDurationSec: Math.round(totalSteps * dt * 1000) / 1000,
     samples,
   };
 }

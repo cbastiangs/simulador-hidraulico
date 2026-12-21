@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { parseScenario } from "../src/hydraulics/scenario.ts";
 import { solveScenarioTree } from "../src/hydraulics/solve.ts";
+import { pathResult } from "../src/hydraulics/tree.ts";
 import { parseDocument } from "../src/model/document.ts";
 import { lineTo } from "../src/model/line.ts";
 import {
@@ -85,4 +86,35 @@ test("operatingCliffs detects under-pumped nozzle, high-point collapse, and low 
   const highRes = solveScenarioTree(tooHigh).root.result;
   const highCliffs = operatingCliffs(highView.line, highRes, highRes);
   assert.ok(highCliffs.some((c) => c.code === "high-point" && c.severity === "active"));
+
+  // Branched lay under physical method (step-350): each branch carries ~165 gpm (< 297.5),
+  // while the shared wye feed carries ~330 gpm (within 15% of 350 gpm). Approaching cliff
+  // must read the shared appliance.step term's feed flow, not the leaf branch flow.
+  const hose = (id, d, c) => ({ hoseSizeId: id, diameterIn: d, frictionCoefficient: c, lengthM: 30, endElevationM: 0 });
+  const noz = (q) => ({ kind: "fixed-orifice", specId: null, settingsGpm: [], ratedFlowGpm: q, ratedPressurePsi: 100, pattern: 0, open: true });
+  const branched = parseScenario({
+    schema: "simulador-hidraulico/scenario",
+    version: 1,
+    name: "wye-step",
+    methodId: "physical",
+    source: { kind: "fixed-pressure", pressurePsi: 130 },
+    sections: [hose("2-1/2", 2.5, 2)],
+    nozzle: noz(150),
+    wye: {
+      branches: [
+        { id: "a", name: "a", open: true, sections: [hose("1-3/4", 1.75, 15.5)], nozzle: noz(175) },
+        { id: "b", name: "b", open: true, sections: [hose("1-3/4", 1.75, 15.5)], nozzle: noz(175) },
+      ],
+    },
+  });
+  const tree = solveScenarioTree(branched);
+  assert.ok(tree.root.flowGpm > 300 && tree.root.flowGpm < 350, `feed flow ${tree.root.flowGpm}`);
+  const branchA = pathResult(tree.root, ["a"]);
+  assert.equal(branchA.ok, true);
+  assert.ok(branchA.result.flowGpm < 200);
+  const viewA = lineTo(branched, ["a"]);
+  const branchCliffs = operatingCliffs(viewA.line, branchA.result, tree.root.result);
+  const stepCliff = branchCliffs.find((c) => c.code === "step-350" && c.severity === "approaching");
+  assert.ok(stepCliff, "expected approaching step-350 cliff from shared feed flow");
+  assert.ok(Math.abs(stepCliff.flowGpm - tree.root.flowGpm) < 1e-6);
 });

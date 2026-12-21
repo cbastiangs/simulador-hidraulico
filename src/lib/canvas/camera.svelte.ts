@@ -138,14 +138,6 @@ export function createCanvasCamera(deps: CameraDeps) {
       });
     }
   });
-  let fitSeenHere = 0;
-  $effect(() => {
-    const signal = deps.fitSignal();
-    if (signal !== fitSeenHere) {
-      fitSeenHere = signal;
-      void home();
-    }
-  });
   let fitSeen = 0;
   $effect(() => {
     const signal = deps.fitSignal();
@@ -153,6 +145,7 @@ export function createCanvasCamera(deps: CameraDeps) {
       fitSeen = signal;
       manualZoom = null;
       showAll = true;
+      void home();
     }
   });
 

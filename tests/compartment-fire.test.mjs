@@ -200,4 +200,20 @@ test("rejects missing or invalid explicit η and computes exact phase-map curves
   const eta = requiredEtaForFlow(4021, q);
   assert.ok(eta !== null && Math.abs(eta - 0.2) < 1e-6);
   assert.equal(AMBIENT_TEMP_C, 20);
+
+  // Below 95 °C, effective (boiling-scaled) cooling is strictly below declared nominal capacity
+  const coolRoom = simulateCompartmentFire({
+    room: { lengthM: 4, widthM: 4, heightM: 2.5, wallMaterial: "gypsum" },
+    vents: [STANDARD_DOOR],
+    fire: { growthId: "slow", peakHrrKw: 60, initialHrrKw: 30 },
+    attack: { startSec: 0, deliveredFlowGpm: 95, etaHeat: EXPLICIT_ETA },
+    durationSec: 20,
+    dtSec: 0.25,
+    sampleIntervalSec: 5,
+  });
+  const s5 = coolRoom.samples.find((s) => s.tSec === 5);
+  assert.ok(s5 && s5.upperTempC < 95);
+  assert.equal(s5.declaredWaterCoolingKw, s5.waterCoolingKw);
+  assert.ok(s5.declaredWaterCoolingKw > 0);
+  assert.ok(s5.effectiveWaterCoolingKw < s5.declaredWaterCoolingKw * 0.2);
 });

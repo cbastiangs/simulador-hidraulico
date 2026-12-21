@@ -1,6 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
-  import { readLibrary, type SavedLay } from "$lib/library.ts";
+  import { readLibraryDetailed, type SavedLay } from "$lib/library.ts";
   import type { AppDocument } from "../../model/document.ts";
   import {
     CONTENT_GROUP_LABELS,
@@ -31,14 +31,18 @@
   let group = $state<PickerGroup>("examples");
   let content: HTMLDivElement;
   let savedRows = $state<SavedLay[]>([]);
+  let quarantinedCount = $state(0);
   let savedError = $state(false);
 
   function loadSaved() {
     try {
-      savedRows = readLibrary();
+      const snap = readLibraryDetailed();
+      savedRows = snap.rows;
+      quarantinedCount = snap.quarantined.length;
       savedError = false;
     } catch {
       savedRows = [];
+      quarantinedCount = 0;
       savedError = true;
     }
   }
@@ -116,15 +120,22 @@
       <button type="button" class="manage" onclick={manageSaved}>Guardar copia o administrar Mis líneas…</button>
       {#if savedError}
         <p class="saved-alert" role="alert">No se pudieron leer las líneas guardadas. Puedes exportar la tendida actual; no se sobrescribirá la biblioteca.</p>
-      {:else if !savedRows.length}
-        <p class="section-note">Todavía no tienes copias guardadas.</p>
       {:else}
-        {#each savedRows as row (row.id)}
-          <button type="button" class="option" onclick={() => openSaved(row.scenario)}>
-            <strong>{row.name}</strong>
-            <span>Copia guardada · {new Date(row.updatedAt).toLocaleDateString("es-PE")}</span>
-          </button>
-        {/each}
+        {#if quarantinedCount > 0}
+          <p class="saved-alert" role="status">
+            ⚠ {quarantinedCount === 1 ? "1 copia guardada está en cuarentena" : `${quarantinedCount} copias guardadas están en cuarentena`} (no se pudo leer). Ábrela en «Mis líneas» para descargar respaldo o limpiarla.
+          </p>
+        {/if}
+        {#if !savedRows.length}
+          <p class="section-note">Todavía no tienes copias guardadas.</p>
+        {:else}
+          {#each savedRows as row (row.id)}
+            <button type="button" class="option" onclick={() => openSaved(row.scenario)}>
+              <strong>{row.name}</strong>
+              <span>Copia guardada · {new Date(row.updatedAt).toLocaleDateString("es-PE")}</span>
+            </button>
+          {/each}
+        {/if}
       {/if}
     {/if}
   </div>

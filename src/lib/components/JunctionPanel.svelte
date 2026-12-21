@@ -94,7 +94,7 @@
 
 <style>
   .style-switch { display: flex; justify-content: flex-end; margin: -8px 0 -6px; }
-  .style-switch button { min-height: 36px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .style-switch button { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .outlets { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   li { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
   li.active { border-color: var(--accent); }

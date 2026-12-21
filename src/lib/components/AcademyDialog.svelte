@@ -1,7 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { encodeQr } from "$lib/qr.ts";
-  import { readLibrary, writeLibrary } from "$lib/library.ts";
+  import { readLibraryDetailed, writeLibrary } from "$lib/library.ts";
   import * as share from "$lib/share.ts";
   import type { LineData } from "$hydraulics/scenario.ts";
   import type { PumpConfig } from "$hydraulics/pump.ts";
@@ -107,11 +107,12 @@
     packError = "";
     let savedDocs: AppDocument[] = [];
     try {
-      savedDocs = readLibrary().map((r) => r.scenario);
+      savedDocs = readLibraryDetailed().rows.map((r) => r.scenario);
     } catch {
       savedDocs = [];
     }
-    const lays = [activeDocument, ...savedDocs];
+    const activeJson = JSON.stringify(activeDocument);
+    const lays = [activeDocument, ...savedDocs.filter((doc) => JSON.stringify(doc) !== activeJson)];
     const pack = createStationPack({
       stationName,
       notes: packNotes,
@@ -138,9 +139,14 @@
       if (packFileInput) packFileInput.value = "";
       return;
     }
-    const existing = (() => {
-      try { return readLibrary(); } catch { return []; }
-    })();
+    let existing;
+    try {
+      existing = readLibraryDetailed();
+    } catch {
+      packError = "No se pudo leer Mis líneas en este navegador; no se sobrescribirá la biblioteca.";
+      if (packFileInput) packFileInput.value = "";
+      return;
+    }
     const now = new Date().toISOString();
     const added = parsed.pack.lays.map((doc, i) => ({
       id: `pack-${Date.now()}-${i}`,
@@ -148,7 +154,13 @@
       updatedAt: now,
       scenario: doc,
     }));
-    writeLibrary([...added, ...existing]);
+    try {
+      writeLibrary([...added, ...existing.rows], existing.quarantined);
+    } catch {
+      packError = "No se pudo guardar el paquete en Mis líneas (almacenamiento lleno o bloqueado).";
+      if (packFileInput) packFileInput.value = "";
+      return;
+    }
     onLoadDocument(parsed.pack.lays[0]);
     packStatus = `Importado "${parsed.pack.stationName}" (${added.length} tendidas guardadas en Mis líneas; primera cargada).`;
     if (packFileInput) packFileInput.value = "";
@@ -199,7 +211,7 @@
 
         <div class="seg" role="group" aria-label="Qué compartir por QR">
           <button type="button" class:on={qrMode === "drill"} onclick={() => (qrMode = "drill")}>
-            Simulacro ciego (5 fallas)
+            Simulacro ciego ({DRILLS.length} fallas)
           </button>
           <button type="button" class:on={qrMode === "current"} onclick={() => (qrMode = "current")}>
             Tendida actual
@@ -280,6 +292,7 @@
             <thead>
               <tr>
                 <th>Maniobra</th>
+                <th>Desnivel</th>
                 <th>Q ({u.flow})</th>
                 <th>NP ({u.pressure})</th>
                 <th>PDP Base</th>
@@ -294,6 +307,7 @@
                     <strong>{r.label}</strong>
                     <small>{r.hoseSummary} · {r.nozzleSummary}</small>
                   </td>
+                  <td class="num">{r.elevationM > 0 ? "+" : ""}{u.l(r.elevationM, 1)} {u.length}</td>
                   <td class="num">{u.q(r.targetFlowGpm, 0)}</td>
                   <td class="num">{u.p(r.nozzlePsi, 0)}</td>
                   <td class="num strong" class:warn={!r.physical.withinPumpCurve || r.physical.overWorkingPressure}>
@@ -396,9 +410,9 @@
 
   .chart-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .elev-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-  .chip { min-height: 40px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+  .chip { min-height: 44px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
   .chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; min-height: 40px; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; min-height: 44px; }
   .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 
   .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
@@ -424,4 +438,41 @@
   @media (prefers-color-scheme: dark) { .ok-msg, .ok-box { color: #86efac; } }
   .footnote { margin: 0; font-size: 11.5px; color: var(--muted); }
   .hidden-file { display: none; }
+
+  @media print {
+    :global(body) { background: #fff; visibility: hidden; }
+    :global(#splash) { display: none !important; }
+    .academy {
+      position: static;
+      width: auto;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      color: #000;
+    }
+    .academy::backdrop { display: none; }
+    .box { display: block; padding: 0; overflow: visible; max-height: none; }
+    .head, .tabs, .chart-controls, .btn-bar, .print-area > .desc { display: none !important; }
+    .pane.print-area { display: block; }
+    .print-area, .print-area * { visibility: visible; }
+    .table-wrap { overflow: visible; border: 1px solid #000; border-radius: 0; }
+    table { width: 100%; border-collapse: collapse; color: #000; background: #fff; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; page-break-inside: avoid; }
+    th, td {
+      border: 1px solid #000;
+      background: #fff !important;
+      color: #000 !important;
+    }
+    th { background: #fff; color: #000; }
+    td small { color: #000; }
+    tr.highlight, td.strong, td.warn, td.delta { background: #fff; color: #000; }
+    .footnote { margin-top: 8px; color: #000; }
+    @page { margin: 12mm; }
+  }
 </style>

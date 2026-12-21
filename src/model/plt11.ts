@@ -175,7 +175,7 @@ export type Plt11Evaluation = {
   ratedLoadsLb: Record<Plt11Location, number>;
   /** True when the active PLATFORM load limit comes from the conflicted water-tower plate row. */
   platformConflictFlag: boolean;
-  /** Structural monitor flow limit at current azimuth: 2000 gpm parallel (<= 15°), 1500 gpm side-sweep (> 15°). */
+  /** Structural monitor flow limit at current azimuth: 2000 gpm parallel (<= 10°), 1500 gpm side-sweep (> 10°). */
   monitorFlowLimitGpm: number;
   /** Total nozzle reaction force (lbf & kgf) using fog reaction law F = 0.0505·Q·√NP (MODEL.md §3.6). */
   totalReactionLbf: number;
@@ -190,9 +190,9 @@ export type Plt11Evaluation = {
 
 export function findAngleBand(angleDeg: number): Plt11AngleBand {
   const clamped = Math.max(PLT11_SPECS.minAngleDeg, Math.min(PLT11_SPECS.maxAngleDeg, angleDeg));
-  const rounded = Math.round(clamped);
+  const floored = Math.floor(clamped);
   return (
-    PLT11_ANGLE_BANDS.find((b) => rounded >= b.minDeg && rounded <= b.maxDeg) ??
+    PLT11_ANGLE_BANDS.find((b) => floored >= b.minDeg && floored <= b.maxDeg) ??
     PLT11_ANGLE_BANDS[0]
   );
 }

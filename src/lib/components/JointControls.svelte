@@ -85,7 +85,7 @@
   .joint { display: grid; gap: 6px; min-width: 0; }
   .title { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .title span { color: var(--muted); font-size: 13px; }
-  button { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
+  button { min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; text-align: left; }
   button.on { border-color: var(--fitting); color: var(--fitting); }
   button:disabled { cursor: default; opacity: 0.85; }
   .note { margin: 0; font-size: 12px; color: var(--muted); max-width: 34ch; }

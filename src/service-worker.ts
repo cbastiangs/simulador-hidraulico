@@ -23,13 +23,48 @@ worker.addEventListener("activate", event => {
     await worker.clients.claim();
   })());
 });
+function normalizedPath(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, "");
+  return trimmed === "" ? "/" : trimmed;
+}
+
+function cacheKeysFor(pathname: string, navigation: boolean): string[] {
+  const keys = [pathname];
+  if (navigation) {
+    const normalized = normalizedPath(pathname);
+    keys.push(normalized);
+    if (normalized === "/") keys.push("/index.html");
+    else if (!normalized.endsWith(".html")) {
+      keys.push(`${normalized}.html`, `${normalized}/index.html`);
+    }
+  }
+  return [...new Set(keys)];
+}
+
 worker.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== worker.location.origin || !assetPaths.has(url.pathname)) return;
+  if (request.method !== "GET" || url.origin !== worker.location.origin) return;
+  const navigation = request.mode === "navigate" || request.destination === "document";
+  const keys = cacheKeysFor(url.pathname, navigation);
+  if (!navigation && !keys.some(path => assetPaths.has(path))) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    const saved = await cache.match(url.pathname);
-    return saved ?? fetch(request);
+    for (const key of keys) {
+      if (navigation || assetPaths.has(key)) {
+        const saved = await cache.match(key);
+        if (saved) return saved;
+      }
+    }
+    try {
+      return await fetch(request);
+    } catch (error) {
+      if (!navigation) throw error;
+      for (const fallbackPath of ["/", "/index.html"]) {
+        const fallback = await cache.match(fallbackPath);
+        if (fallback) return fallback;
+      }
+      throw error;
+    }
   })());
 });

@@ -25,6 +25,46 @@ test("station pump chart computes physical vs. CGBVP 2019 side-by-side and track
   const csv = formatPumpChartCsv(ground);
   assert.ok(csv.includes("PDP Modelo base (psi)"));
   assert.ok(csv.includes("PDP CGBVP 2019 (psi)"));
+
+  // RFC 4180 escaping: hose sizes contain ASCII `"` (e.g. `1 1/2"`), which must be doubled to `""`.
+  const csvWithQuotes = formatPumpChartCsv([
+    {
+      ...basic15,
+      label: 'Línea "A"',
+      hoseSummary: '30 m de 1 1/2"',
+      nozzleSummary: 'Liso 15/16" @ 50 psi',
+    },
+  ]);
+  const dataLine = csvWithQuotes.split("\n")[1];
+  assert.ok(dataLine.startsWith('"Línea ""A""","30 m de 1 1/2""","Liso 15/16"" @ 50 psi",'), `got ${dataLine}`);
+
+  // Smooth-bore active line must use resolved tip flow (~185 gpm for 15/16" @ 50 psi), not stale ratedFlowGpm.
+  const smoothChart = generateStationPumpChart({
+    elevationM: 0,
+    activeLine: {
+      name: "Punta lisa",
+      methodId: "physical",
+      source: { kind: "fixed-pressure", pressurePsi: 120 },
+      sections: [
+        { id: "s1", hoseSizeId: "1-3/4", diameterIn: 1.75, frictionCoefficient: 15.5, lengthM: 30, endElevationM: 0 },
+      ],
+      nozzle: {
+        id: "n1",
+        kind: "fixed-orifice",
+        specId: null,
+        settingsGpm: [],
+        ratedFlowGpm: 95,
+        ratedPressurePsi: 50,
+        pattern: 0,
+        open: true,
+        design: "smooth-bore",
+        tipIn: 15 / 16,
+      },
+    },
+  });
+  const activeRow = smoothChart.find((r) => r.id === "active-lay");
+  assert.ok(activeRow);
+  assert.ok(activeRow.targetFlowGpm > 180 && activeRow.targetFlowGpm < 190, `got ${activeRow.targetFlowGpm}`);
 });
 
 test("station equipment pack round-trips real documents and rejects malformed or future versions", () => {

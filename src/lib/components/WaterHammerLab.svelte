@@ -218,6 +218,12 @@
     </p>
   {/if}
 
+  {#if sim.cavitationDetected}
+    <p class="cavitation-note" role="note">
+      Cavitación detectada: el modelo 1D limita la presión al cabezal de vapor (−10 m) y no simula los picos de represurización al colapsar la cavidad de vapor.
+    </p>
+  {/if}
+
   <!-- Synchronized Dual Oscilloscopes -->
   <div class="charts">
     <figure class="chart-card">
@@ -431,6 +437,16 @@
   .alert.warn { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
   .alert.danger { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.55); color: #fca5a5; }
   .alert.ok { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.4); color: #bbf7d0; }
+  .cavitation-note {
+    margin: 0;
+    padding: 8px 11px;
+    border-radius: 8px;
+    border: 1px dashed rgba(148, 163, 184, 0.55);
+    background: rgba(148, 163, 184, 0.1);
+    color: var(--panel-muted);
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
 
   .charts {
     display: grid;

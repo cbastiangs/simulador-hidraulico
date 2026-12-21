@@ -60,3 +60,63 @@ test("power.split: Q·ΔP/1714 per element, the feed at the total flow, summing 
   near(lay.residualHp, 0, 1e-6);
   assert.deepEqual(lay.streams.map((s) => s.path.join("/")), ["a", "b"]);
 });
+
+test("power.split counts automatic nozzles in streamsHp and streams[] (single and branched)", () => {
+  const hose = (id, d, c) => ({ hoseSizeId: id, diameterIn: d, frictionCoefficient: c, lengthM: 30, endElevationM: 0 });
+  const autoNozzle = () => ({
+    kind: "automatic",
+    specId: "fog-auto-100",
+    settingsGpm: [],
+    minFlowGpm: 60,
+    maxFlowGpm: 150,
+    ratedFlowGpm: 150,
+    ratedPressurePsi: 100,
+    pattern: 0.25,
+    open: true,
+    design: "fog",
+    inletIn: 1.5,
+  });
+  const fixedNozzle = (q) => ({
+    kind: "fixed-orifice",
+    specId: null,
+    settingsGpm: [],
+    ratedFlowGpm: q,
+    ratedPressurePsi: 100,
+    pattern: 0.25,
+    open: true,
+  });
+
+  // Single-line automatic nozzle
+  const single = solveScenarioTree({
+    schema: "simulador-hidraulico/scenario", version: 1, name: "auto-single", methodId: "physical",
+    source: { kind: "fixed-pressure", pressurePsi: 130 },
+    sections: [hose("1-1/2", 1.5, 24)],
+    nozzle: autoNozzle(),
+  });
+  const singlePower = powerSplit(single.root);
+  assert.ok(singlePower.streamsHp > 0);
+  assert.equal(singlePower.fittingsHp, 0);
+  assert.equal(singlePower.streams.length, 1);
+  assert.ok(singlePower.efficiency > 0.6);
+  near(singlePower.residualHp, 0, 1e-6);
+
+  // Branched lay mixing an automatic branch and a fixed-orifice branch
+  const branched = solveScenarioTree({
+    schema: "simulador-hidraulico/scenario", version: 1, name: "auto-branched", methodId: "cgbvp-2019",
+    source: { kind: "fixed-pressure", pressurePsi: 150 },
+    sections: [hose("2-1/2", 2.5, 2)],
+    nozzle: fixedNozzle(100),
+    wye: {
+      branches: [
+        { id: "auto", name: "auto", open: true, sections: [hose("1-1/2", 1.5, 24)], nozzle: autoNozzle() },
+        { id: "fixed", name: "fixed", open: true, sections: [hose("1-1/2", 1.5, 24)], nozzle: fixedNozzle(100) },
+      ],
+    },
+  });
+  const branchedPower = powerSplit(branched.root);
+  assert.deepEqual(branchedPower.streams.map((s) => s.path.join("/")), ["auto", "fixed"]);
+  assert.ok(branchedPower.streams[0].hp > 0);
+  // Fittings should only hold the 5 psi wye loss at total flow, never the automatic nozzle
+  near(branchedPower.fittingsHp, (branched.root.flowGpm * 5) / (33_000 * 12 / 231), 0.001);
+  near(branchedPower.residualHp, 0, 1e-6);
+});

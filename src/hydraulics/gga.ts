@@ -138,7 +138,7 @@ export type GraphLinkResult = {
   /** Signed head drop H_from − H_to in psi (negative for a boosting pump). */
   headLossPsi: number;
   /** For pump links only: operating mode/status. */
-  pumpStatus?: "curve" | "holding" | "limited" | "check-closed" | "outside-curve" | "stopped";
+  pumpStatus?: "curve" | "holding" | "limited" | "below-inlet" | "check-closed" | "outside-curve" | "stopped";
   /** For PRV links only: regulating at setpoint, wide open, check-closed, or shut. */
   prvStatus?: "regulating" | "open" | "check-closed" | "stopped";
 };
@@ -208,6 +208,7 @@ function evalLink(
   link: GraphLink,
   q: number,
   stepActive: boolean,
+  pumpPassThrough = false,
 ): { lossPsi: number; deriv: number; outside?: boolean } {
   const absQ = Math.abs(q);
   const sgn = q >= 0 ? 1 : -1;
@@ -252,6 +253,12 @@ function evalLink(
       };
     }
     case "pump": {
+      if (pumpPassThrough) {
+        // Governor setpoint below intake head: centrifugal pump idles and passes water through
+        // without absorbing head (steady-state lower bound, MODEL.md §3.9).
+        const r = 1e-8;
+        return { lossPsi: r * q * absQ, deriv: Math.max(MIN_GRADIENT, 2 * r * absQ) };
+      }
       const ev = evalPumpCurve(link.curve, Math.max(0, q));
       // Pump boosts head (H_to = H_from + headPsi), so head drop H_from - H_to = -headPsi.
       return { lossPsi: -ev.headPsi, deriv: Math.max(MIN_GRADIENT, ev.negSlope), outside: ev.outside };
@@ -364,9 +371,11 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
   // Track active-set state across outer passes:
   // - checkClosed: pump link shut because downstream head exceeds pump shutoff head
   // - govLimited: governor pump hit its maxCurve ceiling and now runs on `curve`
+  // - govBelowInlet: governor setpoint is below intake head, so pump passes through at zero boost
   // - stepActive: stepped appliance link currently charging its >aboveGpm loss
   const checkClosed = new Set<string>();
   const govLimited = new Set<string>();
+  const govBelowInlet = new Set<string>();
   const prvRegulating = new Set<string>();
   const stepActive = new Set<string>();
 
@@ -452,7 +461,8 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
         l.kind === "pump" &&
         l.mode === "governor" &&
         l.targetDischargePsi !== undefined &&
-        !govLimited.has(l.id)
+        !govLimited.has(l.id) &&
+        !govBelowInlet.has(l.id)
       ) {
         holdingRegulators.push({ link: l, targetDischargePsi: l.targetDischargePsi });
       } else if (l.kind === "prv" && prvRegulating.has(l.id)) {
@@ -505,7 +515,7 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
         const q = flowById.get(link.id) ?? 0;
         const hu = headById.get(link.from)!;
         const hv = headById.get(link.to)!;
-        const { lossPsi, deriv } = evalLink(link, q, stepActive.has(link.id));
+        const { lossPsi, deriv } = evalLink(link, q, stepActive.has(link.id), govBelowInlet.has(link.id));
         const e = hu - hv - lossPsi;
         const y = 1 / deriv;
         linkE.set(link.id, e);
@@ -637,10 +647,15 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
           // Re-open check valve if pump can overcome downstream head.
           const potentialDischarge =
             l.mode === "governor" && l.targetDischargePsi !== undefined
-              ? Math.min(hu + shutoffPsi, l.targetDischargePsi + kElev * graph.nodes[nodeIndex.get(l.to)!].elevationM)
+              ? Math.max(
+                  hu,
+                  Math.min(hu + shutoffPsi, l.targetDischargePsi + kElev * graph.nodes[nodeIndex.get(l.to)!].elevationM),
+                )
               : hu + shutoffPsi;
           if (potentialDischarge > hv + 0.05) {
             checkClosed.delete(l.id);
+            govLimited.delete(l.id);
+            govBelowInlet.delete(l.id);
             flowById.set(l.id, 10);
             activeSetChanged = true;
           }
@@ -648,8 +663,11 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
         }
 
         const q = flowById.get(l.id) ?? 0;
-        if (q < -1e-3 || (q <= 1e-4 && hu + shutoffPsi < hv - 0.05)) {
+        const maxNoFlowHead = govBelowInlet.has(l.id) ? hu : hu + shutoffPsi;
+        if (q < -1e-3 || (q <= 1e-4 && maxNoFlowHead < hv - 0.05)) {
           checkClosed.add(l.id);
+          govLimited.delete(l.id);
+          govBelowInlet.delete(l.id);
           flowById.set(l.id, 0);
           activeSetChanged = true;
           continue;
@@ -660,11 +678,21 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
           const hSet = l.targetDischargePsi + kElev * toNode.elevationM;
           const requiredBoost = hSet - hu;
           const maxBoost = evalPumpCurve(l.curve, Math.max(0, q)).headPsi;
-          if (!govLimited.has(l.id) && requiredBoost > maxBoost + 0.05) {
-            govLimited.add(l.id);
+          if (govBelowInlet.has(l.id)) {
+            if (requiredBoost > 0.05) {
+              govBelowInlet.delete(l.id);
+              activeSetChanged = true;
+            }
+          } else if (govLimited.has(l.id)) {
+            if (hv > hSet + 0.05) {
+              govLimited.delete(l.id);
+              activeSetChanged = true;
+            }
+          } else if (requiredBoost < -0.05) {
+            govBelowInlet.add(l.id);
             activeSetChanged = true;
-          } else if (govLimited.has(l.id) && hv > hSet + 0.05) {
-            govLimited.delete(l.id);
+          } else if (requiredBoost > maxBoost + 0.05) {
+            govLimited.add(l.id);
             activeSetChanged = true;
           }
         }
@@ -787,14 +815,19 @@ export function solveGraphGga(graph: HydraulicGraph): GraphSolution {
     let pumpStatus: GraphLinkResult["pumpStatus"];
     let prvStatus: GraphLinkResult["prvStatus"];
     if (l.kind === "pump") {
-      const ev = evalPumpCurve(l.curve, Math.max(0, q));
-      if (ev.outside) {
-        pumpStatus = "outside-curve";
-        issues.push(`pump-outside-curve:${l.id}`);
-      } else if (l.mode === "governor") {
-        pumpStatus = govLimited.has(l.id) ? "limited" : "holding";
+      if (l.mode === "governor" && govBelowInlet.has(l.id)) {
+        pumpStatus = "below-inlet";
+        issues.push(`pump-below-inlet:${l.id}`);
       } else {
-        pumpStatus = "curve";
+        const ev = evalPumpCurve(l.curve, Math.max(0, q));
+        if (ev.outside) {
+          pumpStatus = "outside-curve";
+          issues.push(`pump-outside-curve:${l.id}`);
+        } else if (l.mode === "governor") {
+          pumpStatus = govLimited.has(l.id) ? "limited" : "holding";
+        } else {
+          pumpStatus = "curve";
+        }
       }
     } else if (l.kind === "prv") {
       prvStatus = prvRegulating.has(l.id) ? "regulating" : "open";

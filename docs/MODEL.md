@@ -214,16 +214,26 @@ direction only chooses what is known and what is solved.
   already evaluates the **inverse at the nozzle's rated flow**
   (`requiredPumpPressurePsi`, `series.ts`): the pump pressure that gives the
   rated flow at the rated nozzle pressure.
-- **Target-flow planning (flow → pressure), planned.** The caller names an
-  **arbitrary target** Q_target and the helper evaluates P_required(Q_target)
-  from the same budget — no new law. It may expose the target beside the
-  delivered/achievable flow as two separate quantities. Once a pump or source
-  limit is modelled (M3), planning checks feasibility and then solves the
-  **actual** delivered flow the source can sustain; it never forces the
-  calculated delivered Q to equal the target. Target mode is **planned design,
-  not shipped behaviour**, and a target or rated flow passed to a planning
-  helper is a request to be checked, **not** a prescribed hydraulic demand —
-  flow stays the output of the forward solve.
+- **Target-flow planning (flow → pressure), built (`planning.ts`, updated 2026-12-20).** The caller names an
+  **arbitrary target** Q_target and `planTargetFlow()` evaluates
+  `P_required(Q_target) = max(NP(Q) + ΣFL(Q) + EP + ΣAL(Q), highPointFloor)`
+  from the same budget — no new law.
+  - **Downhill gravity excess:** when downhill static credit exceeds nozzle
+    demand plus friction/fittings (`P_required_raw < 0`), `requiredPumpPsi`
+    stays at `0` while `gravityOverPressure = true` and
+    `gravityExcessPsi = −P_required_raw` flag that gravity alone already
+    drives more flow than requested unless throttled.
+  - **Source intake & discharge ceiling:** when a pump curve is installed,
+    the discharge ceiling is evaluated as
+    `P_ceiling(Q) = P_net(Q, maxRpm) + P_intake(Q)` using the connected
+    hydrant (`supplyAtFlow`, bounded by `testFlowGpm` and `intakePsi ≥ 0`)
+    or primed pool (`poolIntakePsi`, bounded by the F-2093 250–1000 gpm
+    table), or `P_intake = 0` for tank/ideal supply. When a hydrant's
+    positive intake exceeds `requiredPumpPsi`, `belowInlet = true` flags
+    that the target lies below inlet pressure.
+  - A target flow passed to `planTargetFlow()` is a feasibility check,
+    **not** a prescribed hydraulic demand — flow stays the output of the
+    forward solve.
 
 **`solve.high-point`** ✅ (`physics` + hose behaviour): if the source can't
 lift water to the line's highest coupling, nothing flows, even to a lower
@@ -666,6 +676,17 @@ pressure is solved separately and drives gauges, budgets and power.
 - **`pump.governor`.** Pressure mode: the discharge holds the set point
   until the envelope is reached, then follows it. RPM mode: the curve at a
   fixed speed; pressure moves with flow (§ affinity below).
+  **Network/relay lower bound (`gga.ts`, 2026-12-20):** in the steady-state
+  network solver, if upstream intake head exceeds the governor's discharge
+  setpoint (`H_in > H_set`), a centrifugal pump cannot absorb head to reduce
+  discharge pressure below intake. The solver transitions the pump to
+  zero-boost pass-through (`H_to ≈ H_from`, `pumpStatus = "below-inlet"`,
+  issue `pump-below-inlet:<id>`). This is a steady-state lower bound: in
+  real operation, idle impeller rotation still adds residual pressure, and
+  abrupt drops/returns in positive supply can produce transient pressure
+  spikes before the governor reacts (requiring an intake relief valve or
+  manual discharge gating). Single-truck hydrant lays (`pump.ts`) continue
+  to report `unbalanced` / `below-inlet` below.
 - **`pump.affinity`** (`physics`, [Hydraulic Institute pump curves](https://datatool.pumps.org/pump-fundamentals/pump-curves), constant efficiency assumed): Q ∝ N,
   H ∝ N², power ∝ N³. Used to scale the curve with engine speed in RPM mode.
 - **`pump.discharge`:** P_discharge = P_intake + P_net. Tank-fed: P_intake ≈

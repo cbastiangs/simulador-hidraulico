@@ -1,8 +1,10 @@
 import { elevationPressurePsi, frictionLossPsi } from "../../hydraulics/line.ts";
 import { automaticNozzlePressurePsi } from "../../hydraulics/nozzle.ts";
+import { poolIntakePsi } from "../../hydraulics/pool.ts";
 import { pumpPressureAt, scaledPumpCurve, type PumpConfig } from "../../hydraulics/pump.ts";
 import { METHODS, type MethodId } from "../../hydraulics/references.ts";
 import { joints, reactionAt, resolvedNozzle, type LineData } from "../../hydraulics/scenario.ts";
+import { supplyAtFlow } from "../../hydraulics/supply.ts";
 import { metersToFeet } from "../../hydraulics/units.ts";
 
 /**
@@ -77,6 +79,8 @@ export function calibrateHoseC(input: HoseCalibrationInput): HoseCalibrationResu
   };
 }
 
+export type TargetFlowSupplyLimit = "test-flow" | "intake-zero" | "pool-envelope";
+
 export type TargetFlowPlan = {
   targetFlowGpm: number;
   requiredPumpPsi: number;
@@ -88,9 +92,19 @@ export type TargetFlowPlan = {
   reactionKgf: number;
   /** True when the required pressure is set by an intermediate high point above the nozzle. */
   highPointLimited: boolean;
-  /** Maximum pressure the installed pump can produce at targetFlowGpm (at maxRpm), or null if no pump curve. */
+  /** True when downhill static head alone exceeds nozzle + friction + fitting demand at targetFlowGpm. */
+  gravityOverPressure: boolean;
+  /** Excess downhill head above zero pump pressure (psi), 0 unless gravityOverPressure is true. */
+  gravityExcessPsi: number;
+  /** Source intake gauge pressure at targetFlowGpm (positive hydrant boost, negative pool lift, 0 tank/ideal, null if outside supply domain). */
+  intakePsi: number | null;
+  /** Non-null when targetFlowGpm exceeds hydrant test flow, collapses hydrant intake below 0 psi, or falls outside the pool drafting table. */
+  supplyLimit: TargetFlowSupplyLimit | null;
+  /** True when positive hydrant intake already exceeds requiredPumpPsi at targetFlowGpm. */
+  belowInlet: boolean;
+  /** Maximum discharge pressure the installed pump + source can produce at targetFlowGpm (at maxRpm), or null if no pump curve or supply unavailable. */
   pumpCeilingPsi: number | null;
-  /** False when targetFlowGpm exceeds the pump curve's domain or requiredPumpPsi exceeds its maxRpm ceiling. */
+  /** False when targetFlowGpm exceeds supply/pump domain or requiredPumpPsi exceeds its discharge ceiling. */
   withinPumpCurve: boolean;
   /** Advisory flag: above 250 psi typical attack-hose working threshold. */
   overWorkingPressure: boolean;
@@ -154,8 +168,11 @@ export function planTargetFlow(
 
   const endElevationPsi = elevationPressurePsi(line.sections.at(-1)!.endElevationM, method);
   const endNeed = nozzlePsi + accFriction + accFittings + endElevationPsi;
-  const requiredPumpPsi = Math.max(0, endNeed, highPointFloor);
-  const highPointLimited = highPointFloor > endNeed + 1e-6;
+  const rawRequiredPumpPsi = highPointFloor > 1e-6 ? Math.max(endNeed, highPointFloor) : endNeed;
+  const gravityOverPressure = rawRequiredPumpPsi < -1e-6;
+  const gravityExcessPsi = gravityOverPressure ? -rawRequiredPumpPsi : 0;
+  const requiredPumpPsi = Math.max(0, rawRequiredPumpPsi);
+  const highPointLimited = highPointFloor > 1e-6 && highPointFloor > endNeed + 1e-6;
 
   const reaction = reactionAt(
     line,
@@ -163,12 +180,46 @@ export function planTargetFlow(
     line.methodId,
   );
 
+  // Source intake at targetFlowGpm (hydrant positive boost or primed-pool vacuum; tank/ideal = 0).
+  let intakePsi: number | null = 0;
+  let supplyLimit: TargetFlowSupplyLimit | null = null;
+  if (line.source.hydrant) {
+    if (targetFlowGpm > line.source.hydrant.testFlowGpm) {
+      intakePsi = null;
+      supplyLimit = "test-flow";
+    } else {
+      const feed = supplyAtFlow(line.source.hydrant, targetFlowGpm);
+      intakePsi = feed.intakePsi;
+      if (feed.intakePsi < 0) supplyLimit = "intake-zero";
+    }
+  } else if (line.source.pool) {
+    const pIn = poolIntakePsi(line.source.pool, targetFlowGpm);
+    if (pIn === null) {
+      intakePsi = null;
+      supplyLimit = "pool-envelope";
+    } else {
+      intakePsi = pIn;
+    }
+  }
+
+  const belowInlet =
+    supplyLimit === null &&
+    intakePsi !== null &&
+    intakePsi > 1e-6 &&
+    requiredPumpPsi < intakePsi - 1e-6;
+
   let pumpCeilingPsi: number | null = null;
-  let withinPumpCurve = true;
+  let withinPumpCurve = supplyLimit === null;
   if (pump) {
-    const maxCurve = scaledPumpCurve({ ...pump, speedRpm: pump.curve.maxRpm });
-    pumpCeilingPsi = pumpPressureAt(maxCurve, targetFlowGpm);
-    withinPumpCurve = pumpCeilingPsi !== null && requiredPumpPsi <= pumpCeilingPsi + 0.5;
+    if (supplyLimit !== null || intakePsi === null) {
+      pumpCeilingPsi = null;
+      withinPumpCurve = false;
+    } else {
+      const maxCurve = scaledPumpCurve({ ...pump, speedRpm: pump.curve.maxRpm });
+      const netCeiling = pumpPressureAt(maxCurve, targetFlowGpm);
+      pumpCeilingPsi = netCeiling === null ? null : Math.max(0, netCeiling + intakePsi);
+      withinPumpCurve = pumpCeilingPsi !== null && requiredPumpPsi <= pumpCeilingPsi + 0.5;
+    }
   }
 
   return {
@@ -181,6 +232,11 @@ export function planTargetFlow(
     reactionLbf: reaction.lbf,
     reactionKgf: reaction.kgf,
     highPointLimited,
+    gravityOverPressure,
+    gravityExcessPsi,
+    intakePsi,
+    supplyLimit,
+    belowInlet,
     pumpCeilingPsi,
     withinPumpCurve,
     overWorkingPressure: requiredPumpPsi > 250,

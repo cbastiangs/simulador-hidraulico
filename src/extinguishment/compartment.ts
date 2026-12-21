@@ -205,7 +205,12 @@ export type CompartmentSample = {
   fuelDemandKw: number;
   actualHrrKw: number;
   ventilationLimitKw: number;
+  /** Declared full-vaporization water cooling capacity when active (alias of `declaredWaterCoolingKw`), kW. */
   waterCoolingKw: number;
+  /** Nominal full-vaporization water cooling capacity when water is active, kW. */
+  declaredWaterCoolingKw: number;
+  /** Boiling-scaled actual cooling removed from the upper gas layer in the ODE, kW. */
+  effectiveWaterCoolingKw: number;
   /** waterCoolingKw / actualHrrKw (null when actualHrrKw <= 0). */
   coolingRatio: number | null;
   upperTempC: number;
@@ -634,6 +639,8 @@ export function simulateCompartmentFire(
         actualHrrKw,
         ventilationLimitKw: ventLimitKw,
         waterCoolingKw: declaredCoolingKw,
+        declaredWaterCoolingKw: declaredCoolingKw,
+        effectiveWaterCoolingKw: waterCoolingKw,
         coolingRatio: actualHrrKw > 1e-3 ? declaredCoolingKw / actualHrrKw : null,
         upperTempC,
         mqhRefTempC,

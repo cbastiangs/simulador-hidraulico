@@ -47,7 +47,15 @@
       : null,
   );
   const atTarget = $derived(deltaPsi !== null && Math.abs(deltaPsi) < 0.6);
-  const canApply = $derived(plan !== null && !plan.overMaxControl && plan.withinPumpCurve && !atTarget);
+  const canApply = $derived(
+    plan !== null &&
+      !plan.gravityOverPressure &&
+      !plan.belowInlet &&
+      plan.supplyLimit === null &&
+      !plan.overMaxControl &&
+      plan.withinPumpCurve &&
+      !atTarget,
+  );
   const signedDelta = $derived.by(() => {
     if (deltaPsi === null) return "";
     if (Math.abs(deltaPsi) < 0.6) return "En objetivo";
@@ -74,6 +82,7 @@
         <input
           id="target-flow-gpm"
           type="number"
+          inputmode="decimal"
           min="10"
           max="1500"
           step="5"
@@ -139,16 +148,38 @@
         {/if}
       </div>
 
-      {#if !plan.withinPumpCurve}
+      {#if plan.gravityOverPressure}
         <p class="flag warn" role="status">
-          ⚠ Supera la curva de la bomba{plan.pumpCeilingPsi !== null ? ` (techo a ${u.q(plan.targetFlowGpm, 0)} ${u.flow}: ${u.p(plan.pumpCeilingPsi, 0)} ${u.pressure})` : " a ese caudal"}.
+          ⚠ La gravedad ya supera la demanda del pitón por {u.p(plan.gravityExcessPsi, 1)} {u.pressure}: incluso con la bomba en 0 {u.pressure}, el caudal excederá {u.q(plan.targetFlowGpm, 0)} {u.flow} salvo estrangulamiento.
+        </p>
+      {:else if plan.supplyLimit === "test-flow"}
+        <p class="flag warn" role="status">
+          ⚠ Supera el caudal probado del hidrante ({u.q(line.source.hydrant?.testFlowGpm ?? 0, 0)} {u.flow}).
+        </p>
+      {:else if plan.supplyLimit === "intake-zero"}
+        <p class="flag warn" role="status">
+          ⚠ La admisión del hidrante cae por debajo de 0 {u.pressure} a {u.q(plan.targetFlowGpm, 0)} {u.flow}.
+        </p>
+      {:else if plan.supplyLimit === "pool-envelope"}
+        <p class="flag warn" role="status">
+          ⚠ {u.q(plan.targetFlowGpm, 0)} {u.flow} queda fuera del rango de succión de piscina ({u.q(250, 0)}–{u.q(1000, 0)} {u.flow}).
+        </p>
+      {:else if plan.belowInlet}
+        <p class="flag warn" role="status">
+          ⚠ La admisión del hidrante ({u.p(plan.intakePsi, 1)} {u.pressure}) ya supera la descarga requerida ({u.p(plan.requiredPumpPsi, 0)} {u.pressure}); bajar por debajo de la admisión requiere regulación externa.
+        </p>
+      {:else if !plan.withinPumpCurve}
+        <p class="flag warn" role="status">
+          ⚠ Supera la curva de la bomba{plan.pumpCeilingPsi !== null ? ` (techo de descarga a ${u.q(plan.targetFlowGpm, 0)} ${u.flow}: ${u.p(plan.pumpCeilingPsi, 0)} ${u.pressure})` : " a ese caudal"}.
         </p>
       {:else if plan.overMaxControl}
         <p class="flag warn" role="status">⚠ Excede el límite de control de {u.p(400, 0)} {u.pressure}. Reduce fricción con mayor diámetro.</p>
       {:else if plan.overWorkingPressure}
         <p class="flag warn" role="status">⚠ Supera {u.p(250, 0)} {u.pressure}: fricción elevada, considera manguera de mayor diámetro.</p>
       {:else if pump && plan.pumpCeilingPsi !== null}
-        <p class="flag ok">✓ Dentro de la curva CX (techo: {u.p(plan.pumpCeilingPsi, 0)} {u.pressure}).</p>
+        <p class="flag ok">
+          ✓ Dentro de la curva CX (techo de descarga: {u.p(plan.pumpCeilingPsi, 0)} {u.pressure}{#if plan.intakePsi !== null && Math.abs(plan.intakePsi) > 0.05}, con admisión {plan.intakePsi > 0 ? "+" : "−"}{u.p(Math.abs(plan.intakePsi), 1)} {u.pressure}{/if}).
+        </p>
       {/if}
 
       {#if plan.highPointLimited}
@@ -249,7 +280,7 @@
   .num-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
   .num-wrap input {
     width: 64px;
-    min-height: 40px;
+    min-height: 44px;
     border: 0;
     background: transparent;
     color: var(--ink);

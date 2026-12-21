@@ -52,13 +52,30 @@ export function powerSplit(input: SeriesResult | TreeSegmentResult): PowerSplit 
     const q = segment.flowGpm > 0 ? segment.flowGpm : 0;
     let height = heightPsi;
     for (const t of segment.result.terms) {
-      if (t.lawId === "elevation") height += t.valuePsi;
-      else if (t.lawId === "hose.friction") split.frictionHp += horsepower(q, t.valuePsi);
-      else if (t.lawId === "nozzle.fixed-orifice") {
-        const hp = horsepower(q, t.valuePsi);
-        split.streamsHp += hp;
-        streams.push({ path, flowGpm: q, hp });
-      } else split.fittingsHp += horsepower(q, t.valuePsi);
+      switch (t.lawId) {
+        case "elevation":
+          height += t.valuePsi;
+          break;
+        case "hose.friction":
+          split.frictionHp += horsepower(q, t.valuePsi);
+          break;
+        case "nozzle.fixed-orifice":
+        case "nozzle.automatic": {
+          const hp = horsepower(q, t.valuePsi);
+          split.streamsHp += hp;
+          streams.push({ path, flowGpm: q, hp });
+          break;
+        }
+        case "valve.partial":
+        case "appliance.fixed":
+        case "appliance.step":
+          split.fittingsHp += horsepower(q, t.valuePsi);
+          break;
+        default: {
+          const _exhaustive: never = t;
+          throw new Error(`Unhandled hydraulic term law: ${String((_exhaustive as { lawId?: unknown }).lawId)}`);
+        }
+      }
     }
     if (!segment.branches.length) {
       const hp = horsepower(q, height);

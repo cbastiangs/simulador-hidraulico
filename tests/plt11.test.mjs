@@ -118,4 +118,13 @@ test("PLT-11 envelope endpoints, conservative platform conflict, and monitor str
     platformLoadLb: 200,
   });
   assert.ok(lowAngleUp.violations.some((v) => v.kind === "low-angle-nozzle-up"));
+
+  // Conservative angle-band lookup floors fractional angles instead of rounding up into a higher load band
+  const ladderBoundary = ratedLoadsFor(20.6, "LADDER");
+  assert.equal(ladderBoundary.band.maxDeg, 20);
+  assert.equal(ladderBoundary.loads.BASE, 0);
+
+  const wetBoundary = ratedLoadsFor(50.8, "WATER_TOWER");
+  assert.equal(wetBoundary.band.maxDeg, 50);
+  assert.equal(wetBoundary.loads.PLATFORM, 250);
 });

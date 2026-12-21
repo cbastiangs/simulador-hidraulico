@@ -91,6 +91,8 @@ export class Workspace {
   private activeDrillId = $state<string | null>(null);
   private preDrillDoc: AppDocument | null = null;
   private preDrillPreset: string | null = null;
+  private preDrillPast: HistoryEntry[] = [];
+  private preDrillFuture: HistoryEntry[] = [];
   private epoch = $state(0);
   private revealed = $state<string | null>(null);
   private baselineDischarge = $state.raw<DischargeBaseline | null>(null);
@@ -217,7 +219,7 @@ export class Workspace {
   }
 
   persist(): void {
-    if (!this.bootReady || this.autosaveLocked || !this.dirty) return;
+    if (!this.bootReady || this.autosaveLocked || !this.dirty || this.activeDrillId !== null) return;
     this.clearSaveTimer();
     try {
       saveWorking(this.active);
@@ -291,6 +293,8 @@ export class Workspace {
     this.activeDrillId = null;
     this.preDrillDoc = null;
     this.preDrillPreset = null;
+    this.preDrillPast = [];
+    this.preDrillFuture = [];
     this.clearPractice(true);
     this.runState = startRun(next.scenario.source.tank);
     this.liveTimeline = emptyTimeline();
@@ -490,8 +494,12 @@ export class Workspace {
     const drill = drillById(id);
     if (!drill) return null;
     if (this.activeDrillId === null) {
+      if (this.dirty) this.persist();
+      else this.clearSaveTimer();
       this.preDrillDoc = this.active;
       this.preDrillPreset = this.preset;
+      this.preDrillPast = this.past;
+      this.preDrillFuture = this.future;
     }
     const scenario = drill.buildScenario();
     const doc = wrapScenario(scenario);
@@ -523,9 +531,15 @@ export class Workspace {
       this.active = this.preDrillDoc;
       this.baseline = this.preDrillDoc;
       this.preset = this.preDrillPreset;
+      this.past = this.preDrillPast;
+      this.future = this.preDrillFuture;
+      this.burstKey = "";
+      this.burstAt = 0;
       this.runState = startRun(this.preDrillDoc.scenario.source.tank);
       this.preDrillDoc = null;
       this.preDrillPreset = null;
+      this.preDrillPast = [];
+      this.preDrillFuture = [];
     }
     return true;
   }
@@ -567,7 +581,7 @@ export class Workspace {
   }
 
   private scheduleSave(): void {
-    if (!this.bootReady || this.autosaveLocked) return;
+    if (!this.bootReady || this.autosaveLocked || this.activeDrillId !== null) return;
     this.dirty = true;
     this.status = "pending";
     this.clearSaveTimer();

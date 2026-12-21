@@ -242,10 +242,10 @@ test("Looped ring main conserves mass at every junction and sums loop head drop 
 });
 
 test("Multi-pump relay pumping (2 Waterous CX engines in series over 300 m of 5-inch LDH)", () => {
-  const cx3600 = scaledPumpCurve({ curve: WATEROUS_CX, mode: "rpm", speedRpm: 3600 });
+  const cx2800 = scaledPumpCurve({ curve: WATEROUS_CX, mode: "rpm", speedRpm: 2800 });
   const cxMax = scaledPumpCurve({ curve: WATEROUS_CX, mode: "rpm", speedRpm: WATEROUS_CX.maxRpm });
 
-  // Hydrant (40 psi) -> Engine 1 (CX @ 3600 rpm) -> 300 m of 5" LDH (C=0.08) -> Engine 2 (governor @ 150 psi) -> two 2-1/2" attack lines
+  // Hydrant (40 psi) -> Engine 1 (CX @ 2800 rpm) -> 300 m of 5" LDH (C=0.08) -> Engine 2 (governor @ 150 psi) -> two 2-1/2" attack lines
   const sol = solveGraphGga({
     methodId: "physical",
     nodes: [
@@ -267,7 +267,7 @@ test("Multi-pump relay pumping (2 Waterous CX engines in series over 300 m of 5-
       },
     ],
     links: [
-      { id: "engine-1", kind: "pump", from: "hydrant", to: "e1-dis", mode: "curve", curve: cx3600 },
+      { id: "engine-1", kind: "pump", from: "hydrant", to: "e1-dis", mode: "curve", curve: cx2800 },
       { id: "ldh", kind: "hose", from: "e1-dis", to: "e2-in", frictionCoefficient: 0.08, lengthM: 300 },
       { id: "engine-2", kind: "pump", from: "e2-in", to: "e2-dis", mode: "governor", targetDischargePsi: 150, curve: cxMax },
       { id: "att-1", kind: "hose", from: "e2-dis", to: "noz1", frictionCoefficient: 2, lengthM: 60 },
@@ -372,4 +372,39 @@ test("Dual engines sharing a high-demand master stream split load symmetrically 
   assert.equal(dead.isolated, true);
   assert.equal(dead.pressurePsi, null);
   assert.equal(dead.nozzleFlowGpm, 0);
+});
+
+test("Governor below inlet head passes water through without absorbing head and flags below-inlet", () => {
+  const cxMax = scaledPumpCurve({ curve: WATEROUS_CX, mode: "rpm", speedRpm: WATEROUS_CX.maxRpm });
+  // High-pressure supply (120 psi) feeding a governor pump set to 80 psi -> pump cannot absorb 40 psi;
+  // it idles at zero boost (P_dis ≈ P_in) and reports pumpStatus = "below-inlet".
+  const sol = solveGraphGga({
+    methodId: "physical",
+    nodes: [
+      { id: "src", kind: "reservoir", elevationM: 0, pressurePsi: 120 },
+      { id: "in", kind: "junction", elevationM: 0 },
+      { id: "dis", kind: "junction", elevationM: 0 },
+      {
+        id: "noz",
+        kind: "junction",
+        elevationM: 0,
+        nozzle: { kind: "fixed-orifice", ratedFlowGpm: 150, ratedPressurePsi: 100 },
+      },
+    ],
+    links: [
+      { id: "supply", kind: "hose", from: "src", to: "in", frictionCoefficient: 0.2, lengthM: 30 },
+      { id: "pump", kind: "pump", from: "in", to: "dis", mode: "governor", targetDischargePsi: 80, curve: cxMax },
+      { id: "attack", kind: "hose", from: "dis", to: "noz", frictionCoefficient: 15.5, lengthM: 30 },
+    ],
+  });
+
+  assert.equal(sol.converged, true);
+  const pumpLink = sol.links.get("pump");
+  assert.equal(pumpLink.pumpStatus, "below-inlet");
+  assert.ok(sol.issues.includes("pump-below-inlet:pump"));
+  const pIn = sol.nodes.get("in").pressurePsi;
+  const pDis = sol.nodes.get("dis").pressurePsi;
+  assert.ok(pIn > 100, `expected intake > 100 psi, got ${pIn}`);
+  near(pDis, pIn, 0.05, "pass-through discharge matches intake pressure");
+  assert.ok(pDis > 80, "discharge exceeds governor setpoint rather than absorbing head");
 });

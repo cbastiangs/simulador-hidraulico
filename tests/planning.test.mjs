@@ -133,3 +133,54 @@ test("set-section-c applies a custom measured C, clears hoseSizeId, and preserve
   const after = solveScenarioTree(out.scenario).root.result;
   assert.ok(after.flowGpm > before.flowGpm, "lower measured C delivers more flow at the same pump pressure");
 });
+
+test("planTargetFlow flags downhill gravity excess and accounts for hydrant boost and pool vacuum in pump ceiling", () => {
+  // 1. Steep downhill drop (-50 m ≈ -71.1 psi) for a low-flow 50 gpm target -> gravity exceeds nozzle + friction
+  const downhill = makeLine({
+    sections: [{ hoseSizeId: "2-1/2", diameterIn: 2.5, frictionCoefficient: 2, lengthM: 60, endElevationM: -50 }],
+  });
+  const downPlan = planTargetFlow(downhill, 50);
+  assert.ok(downPlan);
+  assert.equal(downPlan.requiredPumpPsi, 0);
+  assert.equal(downPlan.gravityOverPressure, true);
+  assert.ok(downPlan.gravityExcessPsi > 40, `expected >40 psi gravity excess, got ${downPlan.gravityExcessPsi}`);
+
+  // 2. Hydrant intake raises discharge ceiling above tank-fed net ceiling and flags below-inlet when intake > required
+  const cx = { curve: structuredClone(WATEROUS_CX), mode: "pressure", speedRpm: 4000 };
+  const hydrant = { layout: "single", outlet: "2.5", testFlowGpm: 1000, intakeRefPsi: 5, siameseRefPsi: 0 };
+  const tankLine = makeLine({ source: { pump: cx } });
+  const hydLine = makeLine({ source: { pump: cx, hydrant } });
+
+  const tankPlan = planTargetFlow(tankLine, 250, cx);
+  const hydPlan = planTargetFlow(hydLine, 250, cx);
+  assert.ok(tankPlan && hydPlan);
+  assert.ok(hydPlan.intakePsi > 30);
+  near(hydPlan.pumpCeilingPsi - tankPlan.pumpCeilingPsi, hydPlan.intakePsi, 0.05);
+  assert.equal(hydPlan.supplyLimit, null);
+
+  // Exceeding hydrant test flow flags test-flow supply limit
+  const overHyd = planTargetFlow(hydLine, 1200, cx);
+  assert.equal(overHyd.supplyLimit, "test-flow");
+  assert.equal(overHyd.withinPumpCurve, false);
+
+  // Low target flow on a level 2.5" line -> required pump psi < positive hydrant intake -> belowInlet
+  const lowTargetHyd = planTargetFlow(
+    makeLine({
+      source: { pump: cx, hydrant },
+      sections: [{ hoseSizeId: "2-1/2", diameterIn: 2.5, frictionCoefficient: 2, lengthM: 30, endElevationM: 0 }],
+    }),
+    60,
+    cx,
+  );
+  assert.equal(lowTargetHyd.belowInlet, true);
+
+  // 3. Primed pool vacuum lowers discharge ceiling below tank-fed net ceiling, and <250 gpm flags pool-envelope
+  const poolLine = makeLine({ source: { pump: cx, pool: { liftM: 2.5, diameterIn: 5 } } });
+  const poolPlan = planTargetFlow(poolLine, 500, cx);
+  const tankPlan500 = planTargetFlow(tankLine, 500, cx);
+  assert.ok(poolPlan.intakePsi < -3);
+  near(poolPlan.pumpCeilingPsi - tankPlan500.pumpCeilingPsi, poolPlan.intakePsi, 0.05);
+  const poolTooLow = planTargetFlow(poolLine, 150, cx);
+  assert.equal(poolTooLow.supplyLimit, "pool-envelope");
+  assert.equal(poolTooLow.withinPumpCurve, false);
+});

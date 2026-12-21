@@ -84,10 +84,10 @@
       <option value="cx">Waterous CX · modelo de familia</option>
     </select></label>
     {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; opera el control en «Curva y control».</p>{/if}
-    <label>Capacidad del tanque (US gal)<input type="number" min="1" step="any" placeholder="Desconocida / sin tanque" bind:value={draft.tankCapacityGal} /></label>
+    <label>Capacidad del tanque (US gal)<input type="number" inputmode="decimal" min="1" step="any" placeholder="Desconocida / sin tanque" bind:value={draft.tankCapacityGal} /></label>
     <label>Número de descargas<select value={draft.outlets.length} onchange={e => count(Number(e.currentTarget.value))}>{#each [1,2,3,4,5,6,7,8] as n}<option value={n}>{n}</option>{/each}</select></label>
     {#each draft.outlets as outlet, i}
-      <div class="outlet"><span>#{i + 1}</span><label>Nombre de descarga {i + 1}<input maxlength="80" bind:value={outlet.name} /></label><label>Diámetro {i + 1} (in)<input type="number" min="0.1" step="any" bind:value={outlet.sizeIn} /></label></div>
+      <div class="outlet"><span>#{i + 1}</span><label>Nombre de descarga {i + 1}<input maxlength="80" bind:value={outlet.name} /></label><label>Diámetro {i + 1} (in)<input type="number" inputmode="decimal" min="0.1" step="any" bind:value={outlet.sizeIn} /></label></div>
     {/each}
   </fieldset>
   {#if !builtin}<button type="button" disabled={!dirty || !storageReady} onclick={save}>Guardar perfil</button>{/if}

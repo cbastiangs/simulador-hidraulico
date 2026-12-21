@@ -446,6 +446,7 @@
     border-radius: 50%;
     background: #f59e0b;
     transform: translateX(-50%);
+    pointer-events: none;
   }
 
   .quick-events {

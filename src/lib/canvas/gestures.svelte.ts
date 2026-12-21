@@ -9,6 +9,7 @@
  */
 
 export const TAP_PX = 6;
+export const TOUCH_TAP_PX = 12;
 
 export type ZoomAnchor = { x: number; y: number; px: number; py: number };
 
@@ -39,7 +40,7 @@ export type GestureDeps = {
 export function createCanvasGestures(deps: GestureDeps) {
   const pointers = new Map<number, { x: number; y: number }>();
   let gesture:
-    | { kind: "pan"; x: number; y: number; left: number; top: number; moved: boolean; empty: boolean }
+    | { kind: "pan"; x: number; y: number; left: number; top: number; moved: boolean; empty: boolean; tapPx: number }
     | { kind: "pinch"; distance: number; zoom: number; anchor: ZoomAnchor }
     | null = null;
   /** A pan or pinch happened: the click that ends it must not select anything. */
@@ -52,11 +53,11 @@ export function createCanvasGestures(deps: GestureDeps) {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, distance: Math.hypot(a.x - b.x, a.y - b.y) };
   };
 
-  function startGesture(empty: boolean) {
+  function startGesture(empty: boolean, tapPx = TAP_PX) {
     if (pointers.size === 1) {
       const [p] = [...pointers.values()];
       const camera = deps.camera();
-      gesture = { kind: "pan", x: p.x, y: p.y, left: camera.x, top: camera.y, moved: false, empty };
+      gesture = { kind: "pan", x: p.x, y: p.y, left: camera.x, top: camera.y, moved: false, empty, tapPx };
     } else if (pointers.size === 2) {
       deps.cancelHold();
       panned = true;
@@ -72,7 +73,7 @@ export function createCanvasGestures(deps: GestureDeps) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (pointers.size === 0) panned = false;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    startGesture(deps.isEmpty(el));
+    startGesture(deps.isEmpty(el), event.pointerType === "touch" ? TOUCH_TAP_PX : TAP_PX);
   }
 
   function move(event: PointerEvent) {
@@ -81,7 +82,7 @@ export function createCanvasGestures(deps: GestureDeps) {
     if (gesture.kind === "pan") {
       const dx = event.clientX - gesture.x;
       const dy = event.clientY - gesture.y;
-      if (!gesture.moved && Math.hypot(dx, dy) < TAP_PX) return;
+      if (!gesture.moved && Math.hypot(dx, dy) < gesture.tapPx) return;
       gesture.moved = true;
       panned = true;
       grabbing = true;
@@ -90,7 +91,7 @@ export function createCanvasGestures(deps: GestureDeps) {
     } else if (pointers.size === 2) {
       const c = centre();
       const rect = deps.viewport();
-      if (!rect) return;
+      if (!rect || gesture.distance <= 0) return;
       // Two fingers: the point first under them follows their centre (pan) at the pinched zoom.
       deps.zoomAround(gesture.zoom * (c.distance / gesture.distance), { ...gesture.anchor, px: c.x - rect.left, py: c.y - rect.top });
     }

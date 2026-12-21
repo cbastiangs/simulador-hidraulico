@@ -1,9 +1,17 @@
 <script lang="ts">
   import type { AppDocument } from "../../model/document.ts";
-  import { readLibrary, writeLibrary, downloadScenario, type SavedLay } from "$lib/library.ts";
+  import {
+    readLibraryDetailed,
+    writeLibrary,
+    downloadScenario,
+    downloadQuarantinedRows,
+    type QuarantinedRow,
+    type SavedLay,
+  } from "$lib/library.ts";
   let { open, scenario, onOpen, onClose }: { open: boolean; scenario: AppDocument; onOpen: (s: AppDocument) => void; onClose: () => void } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
   let rows = $state<SavedLay[]>([]);
+  let quarantined = $state<QuarantinedRow[]>([]);
   let name = $state("");
   let message = $state("");
   let removed = $state<SavedLay | null>(null);
@@ -11,13 +19,22 @@
   $effect(() => {
     if (open && dialog && !dialog.open) {
       name = scenario.scenario.name; message = ""; removed = null;
-      try { rows = readLibrary(); ready = true; }
-      catch { ready = false; message = "No se pudieron leer las líneas guardadas. Puedes exportar la tendida actual; no se sobrescribirá la biblioteca."; }
+      try {
+        const snap = readLibraryDetailed();
+        rows = snap.rows;
+        quarantined = snap.quarantined;
+        ready = true;
+      } catch {
+        rows = [];
+        quarantined = [];
+        ready = false;
+        message = "No se pudieron leer las líneas guardadas. Puedes exportar la tendida actual; no se sobrescribirá la biblioteca.";
+      }
       dialog.showModal();
     } else if (!open && dialog?.open) dialog.close();
   });
-  function store(next: SavedLay[], text: string) {
-    try { writeLibrary(next); rows = next; message = text; return true; }
+  function store(next: SavedLay[], text: string, nextQuarantined: QuarantinedRow[] = quarantined) {
+    try { writeLibrary(next, nextQuarantined); rows = next; quarantined = nextQuarantined; message = text; return true; }
     catch { message = "No se pudo guardar en este navegador. Exporta un archivo para conservar la línea."; return false; }
   }
   function save(s: AppDocument, title: string) {
@@ -40,6 +57,17 @@
     </form>
     <button type="button" onclick={() => downloadScenario(scenario)}>Exportar tendida actual (.json)</button>
     {#if message}<p class="message" role="status">{message}</p>{/if}
+    {#if quarantined.length > 0}
+      <div class="quarantine" role="alert">
+        <p>
+          ⚠ {quarantined.length === 1 ? "1 copia guardada no se pudo leer" : `${quarantined.length} copias guardadas no se pudieron leer`} (versión más nueva o dato dañado). Se conservan en cuarentena sin sobrescribirse y no se incluyen al exportar paquetes.
+        </p>
+        <div class="actions">
+          <button type="button" onclick={() => downloadQuarantinedRows(quarantined)}>Descargar respaldo (.json)</button>
+          <button type="button" onclick={() => store(rows, "Filas dañadas descartadas.", [])}>Descartar filas dañadas</button>
+        </div>
+      </div>
+    {/if}
     {#if removed}<button type="button" onclick={() => { if (store([removed!, ...rows], "Línea recuperada.")) removed = null; }}>Deshacer eliminación de {removed.name}</button>{/if}
     {#if ready && !rows.length}<p>Todavía no tienes líneas guardadas.</p>{/if}
     {#each rows as row (row.id)}
@@ -60,5 +88,5 @@
   dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); } dialog::backdrop { background: #0007; }
   .box { padding: 16px; display: grid; gap: 12px; } header { display: flex; justify-content: space-between; align-items: center; gap: 8px; } h2,p { margin: 0; } h2 { font-size: 20px; } p { color: var(--muted); font-size: 13px; }
   form,label { display: grid; gap: 8px; } label { font-size: 13px; } input,button { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; } input { width: 100%; box-sizing: border-box; min-width: 0; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
-  article { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }.actions { display: flex; flex-wrap: wrap; gap: 8px; }.actions button { overflow-wrap: anywhere; text-align: left; }.primary { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }.message { color: var(--ink); }
+  article { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }.actions { display: flex; flex-wrap: wrap; gap: 8px; }.actions button { overflow-wrap: anywhere; text-align: left; }.primary { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }.message { color: var(--ink); }.quarantine { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }.quarantine p { color: var(--ink); }
 </style>

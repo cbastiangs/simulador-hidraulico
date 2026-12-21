@@ -53,7 +53,7 @@
   .row { display: flex; flex-wrap: wrap; gap: 6px; }
   button { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; font-size: 14px; }
   .quick .row { gap: 4px; justify-content: center; }
-  .quick button { min-height: 36px; min-width: 40px; padding: 0 8px; font-weight: 600; font-size: 13px; }
+  .quick button { min-height: 44px; min-width: 44px; padding: 0 8px; font-weight: 600; font-size: 13px; }
   button:disabled { opacity: 0.45; cursor: default; }
   .danger { color: var(--warn); }
   .why { margin: 0; font-size: 12px; color: var(--muted); }

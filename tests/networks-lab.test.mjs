@@ -40,6 +40,22 @@ test("Relay lab solves 2-engine CX relay, flags low intake on long 4-inch LDH, a
   });
   assert.equal(rescued.solution.converged, true);
   assert.ok(rescued.engine2IntakePsi > starved.engine2IntakePsi + 40, "twin parallel LDH recovers relay intake");
+
+  // High Engine 1 RPM + short parallel 5" LDH + low Engine 2 governor target (80 psi) -> E2 intake > target
+  const overfed = solveRelayNetwork({
+    ...DEFAULT_RELAY,
+    hydrantPsi: 60,
+    engine1Rpm: 4400,
+    ldhSizeId: "5",
+    ldhLengthM: 100,
+    ldhParallel: true,
+    engine2Mode: "governor",
+    engine2TargetPsi: 80,
+  });
+  assert.equal(overfed.solution.converged, true);
+  assert.equal(overfed.engine2Status, "below-inlet");
+  assert.equal(overfed.belowInletWarning, true);
+  near(overfed.engine2DischargePsi, overfed.engine2IntakePsi, 0.1, "Engine 2 passes intake through at idle");
 });
 
 test("Siamese lab computes exact asymmetric split, Humat clapper loss, and single-line fallback", () => {

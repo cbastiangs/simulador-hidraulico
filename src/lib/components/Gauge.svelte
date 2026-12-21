@@ -30,12 +30,16 @@
   } = $props();
 
   const MAX = 300;
-  const shown = Tween.of(() => psi ?? 0, { duration: 250 });
+  const reduced =
+    typeof matchMedia !== "undefined" &&
+    matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const shown = Tween.of(() => psi ?? 0, { duration: reduced ? 0 : 250 });
+  const over = $derived(psi !== null && psi > MAX);
   const angle = $derived(-135 + (Math.min(Math.max(shown.current, 0), MAX) / MAX) * 270);
   const ticks = [-135, -90, -45, 0, 45, 90, 135];
   /** Minor ticks every 25 psi between the labelled majors. */
   const minors = [-112.5, -67.5, -22.5, 22.5, 67.5, 112.5];
-  const readingText = $derived(`${u.p(psi, 0)} ${u.pressure}`);
+  const readingText = $derived(`${over ? "▲ " : ""}${u.p(psi, 0)} ${u.pressure}`);
   const pillW = $derived(Math.max(48, readingText.length * 7.4 + 10));
   /** The overpressure arc, 200–300 psi, on the dial's right side. */
   const highArc = $derived.by(() => {
@@ -45,7 +49,8 @@
   });
 </script>
 
-<g transform={`translate(${x} ${y})`} class:dark class:negative={psi !== null && psi < 0}>
+<g transform={`translate(${x} ${y})`} class:dark class:negative={psi !== null && psi < 0} class:over>
+  {#if over}<title>Sobrepresión: {u.p(psi, 0)} {u.pressure} (supera el tope de escala {u.p(MAX, 0)} {u.pressure})</title>{/if}
   <circle class="face" {r} />
   <circle class="bezel" r={r - 1.5} />
   <circle class="bezel-in" r={r - 3.4} />
@@ -65,6 +70,9 @@
     <circle class="hub-dot" r={r / 14} />
   {:else}
     <text class="unknown" text-anchor="middle" dominant-baseline="central">—</text>
+  {/if}
+  {#if over}
+    <text class="over-tag" y={r * 0.56} text-anchor="middle">+{u.p(MAX, 0)}</text>
   {/if}
   {#if label}
     <rect class="pill" x={-pillW / 2} y={r + 4} width={pillW} height="17" rx="5" />
@@ -100,8 +108,12 @@
   .dark .hub-dot { fill: var(--panel-2); }
   .dark .pill { fill: var(--panel-well); stroke: var(--panel-line); }
   .dark .value { fill: var(--panel-ink); }
-  .negative .face { stroke: var(--warn); }
-  .negative .pill { stroke: var(--warn); }
-  .negative .value { fill: var(--warn); }
+  .negative .face, .over .face { stroke: var(--warn); }
+  .negative .pill, .over .pill { stroke: var(--warn); }
+  .negative .value, .over .value { fill: var(--warn); }
+  .over-tag { font-family: var(--font-mono); font-size: 7.5px; font-weight: 800; fill: var(--warn); }
+  .dark.over .face { stroke: #f87171; }
+  .dark.over .pill { stroke: #f87171; }
+  .dark.over .value, .dark .over-tag { fill: #f87171; }
   .mark { fill: var(--accent); }
 </style>

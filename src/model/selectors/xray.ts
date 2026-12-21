@@ -261,22 +261,37 @@ export function operatingCliffs(
 
   // 4. Stepped 350 gpm appliance rule (MODEL.md §2, §3.10)
   const stepRule = METHODS[line.methodId].fittingStep;
-  if (result.unsatisfied) {
+  const gapIssue = result.issues.find((i) => i.code === "allowance-gap");
+  const activeStepGpm =
+    result.unsatisfied?.stepGpm ?? pumpResult.unsatisfied?.stepGpm ?? gapIssue?.step?.aboveGpm ?? null;
+  if (activeStepGpm !== null) {
     cliffs.push({
       code: "step-350",
       severity: "active",
       target: "pump",
-      flowGpm: result.unsatisfied.stepGpm,
-      stepGpm: result.unsatisfied.stepGpm,
+      flowGpm: activeStepGpm,
+      stepGpm: activeStepGpm,
     });
   } else if (stepRule && result.state === "flowing") {
-    const hasStepFitting = result.terms.some((t) => t.lawId === "appliance.step");
-    if (hasStepFitting && Math.abs(result.flowGpm - stepRule.aboveGpm) <= stepRule.aboveGpm * 0.15) {
+    let approachingFlow: number | null = null;
+    for (const t of result.terms) {
+      if (t.lawId !== "appliance.step") continue;
+      const q = t.inputs.flowGpm;
+      if (Math.abs(q - stepRule.aboveGpm) <= stepRule.aboveGpm * 0.15) {
+        if (
+          approachingFlow === null ||
+          Math.abs(q - stepRule.aboveGpm) < Math.abs(approachingFlow - stepRule.aboveGpm)
+        ) {
+          approachingFlow = q;
+        }
+      }
+    }
+    if (approachingFlow !== null) {
       cliffs.push({
         code: "step-350",
         severity: "approaching",
         target: "pump",
-        flowGpm: result.flowGpm,
+        flowGpm: approachingFlow,
         stepGpm: stepRule.aboveGpm,
       });
     }

@@ -73,7 +73,7 @@ export type StandpipeConfig = {
 export const DEFAULT_RELAY: RelayConfig = {
   methodId: "physical",
   hydrantPsi: 45,
-  engine1Rpm: 3600,
+  engine1Rpm: 3000,
   ldhSizeId: "5",
   ldhLengthM: 300,
   ldhParallel: false,
@@ -134,6 +134,7 @@ export type RelaySolved = {
   engine2Status: string;
   lowIntakeWarning: boolean;
   collapseWarning: boolean;
+  belowInletWarning: boolean;
 };
 
 export function solveRelayNetwork(cfg: RelayConfig): RelaySolved {
@@ -216,6 +217,7 @@ export function solveRelayNetwork(cfg: RelayConfig): RelaySolved {
     engine2Status: e2Link?.pumpStatus ?? "stopped",
     lowIntakeWarning: e2In !== null && e2In < 20 && e2In >= 0,
     collapseWarning: e2In !== null && e2In < 0,
+    belowInletWarning: e2Link?.pumpStatus === "below-inlet",
   };
 }
 

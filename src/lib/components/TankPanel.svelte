@@ -19,7 +19,7 @@
   {#if !design}
     <p>Esta tendida usa un volumen de agua ilimitado. Indica la capacidad del tanque para simular su vaciado.</p>
     <form onsubmit={e => { e.preventDefault(); if (capacity && capacity > 0) onIntent({ kind: "set-tank", capacityGal: capacity }); }}>
-      <label>Capacidad del tanque · US gal<input aria-label="Capacidad del tanque" type="number" min="1" step="any" required bind:value={capacity} /></label>
+      <label>Capacidad del tanque · US gal<input aria-label="Capacidad del tanque" type="number" inputmode="decimal" min="1" step="any" required bind:value={capacity} /></label>
       <button type="submit">Usar tanque</button>
     </form>
   {:else if current}

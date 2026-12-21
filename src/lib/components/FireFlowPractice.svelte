@@ -63,14 +63,14 @@
             <NumberField label="Largo del piso" value={e.lengthM} unit="m" digits={3} step={1} onchange={v => dimension('lengthM', v)} />
             <NumberField label="Ancho del piso" value={e.widthM} unit="m" digits={3} step={1} onchange={v => dimension('widthM', v)} />
           </div>
-          <label class="percent">Porcentaje afectado<input type="number" min="0" max="100" step="1" value={Number((e.involvedFraction * 100).toFixed(2))} oninput={event => { const v = event.currentTarget.valueAsNumber; if (Number.isFinite(v)) onExerciseIntent({ kind: 'set-involved-fraction', fraction: v / 100 }); }} /><span>%</span></label>
+          <label class="percent">Porcentaje afectado<input type="number" inputmode="decimal" min="0" max="100" step="1" value={Number((e.involvedFraction * 100).toFixed(2))} oninput={event => { const v = event.currentTarget.valueAsNumber; if (Number.isFinite(v)) onExerciseIntent({ kind: 'set-involved-fraction', fraction: v / 100 }); }} /><span>%</span></label>
           <p class="note">El rayado representa una fracción del área. Cambiar el piso no modifica las mangueras.</p>
         </section>
         <section class="estimate" aria-label="Estimación y referencia">
           <h3>2. Haz tu estimación</h3>
           {#if !revealed}
-            <label>Área afectada estimada ({areaUnit})<input type="number" min="0" step="any" value={guesses.areaGuessM2 === null ? '' : Number(area(guesses.areaGuessM2))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.areaGuessM2 = Number.isFinite(v) && v >= 0 ? v / areaFactor : null; }} /></label>
-            <label>Caudal estimado ({u.flow})<input type="number" min="0" step="any" value={guesses.flowGuessGpm === null ? '' : Number(u.q(guesses.flowGuessGpm))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.flowGuessGpm = Number.isFinite(v) && v >= 0 ? u.from(v, 'gpm') : null; }} /></label>
+            <label>Área afectada estimada ({areaUnit})<input type="number" inputmode="decimal" min="0" step="any" value={guesses.areaGuessM2 === null ? '' : Number(area(guesses.areaGuessM2))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.areaGuessM2 = Number.isFinite(v) && v >= 0 ? v / areaFactor : null; }} /></label>
+            <label>Caudal estimado ({u.flow})<input type="number" inputmode="decimal" min="0" step="any" value={guesses.flowGuessGpm === null ? '' : Number(u.q(guesses.flowGuessGpm))} oninput={event => { const v = event.currentTarget.valueAsNumber; guesses.flowGuessGpm = Number.isFinite(v) && v >= 0 ? u.from(v, 'gpm') : null; }} /></label>
             <p class="note">Puedes dejar las respuestas en blanco. Tu estimación no cambia el caudal de la tendida.</p>
             <div class="buttons"><button type="button" class="primary" onclick={() => onReveal(true)}>Comprobar</button><button type="button" onclick={() => { guesses.exploring = true; onReveal(true); }}>Explorar sin estimar</button></div>
           {:else}

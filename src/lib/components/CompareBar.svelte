@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KILOGRAMS_PER_POUND } from "$hydraulics/units.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import { cliffText, signed } from "$lib/format/xray.ts";
   import type {
@@ -67,7 +68,7 @@
           {/if}
           {#if delta.reactionLbf !== null}
             <span class="chip flat">
-              Reacción <b>{signed(delta.reactionLbf, fmt0, "lbf")}</b>
+              Reacción <b>{signed(delta.reactionLbf, fmt0, "lbf")}</b> · {signed(delta.reactionLbf * KILOGRAMS_PER_POUND, fmt0, "kgf")}
             </span>
           {/if}
         </div>
@@ -167,8 +168,8 @@
     flex: none;
   }
   .actions button {
-    min-height: 32px;
-    padding: 0 9px;
+    min-height: 44px;
+    padding: 0 10px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--line);
     background: var(--surface-2);
@@ -190,7 +191,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 34px;
+    min-height: 44px;
     padding: 4px 10px;
     border-radius: 999px;
     border: 1px solid color-mix(in srgb, var(--friction) 55%, var(--line));

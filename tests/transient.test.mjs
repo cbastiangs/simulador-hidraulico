@@ -62,4 +62,19 @@ test("slow controlled bail closure (3.0 s >> 2L/a) dramatically reduces peak wat
   // Rigid steel pipe (1100 m/s) generates a far sharper peak than elastic fire hose (300 m/s)
   const steel = simulateWaterHammer({ ...base, waveSpeedMs: 1100, closureSec: 0.1 });
   assert.ok(steel.peakNozzlePsi > slam.peakNozzlePsi * 1.8, "steel pipe produces much higher surge than elastic hose");
+  assert.equal(steel.truncated, false);
+
+  // Invalid nozzle ratings throw RangeError; very long fine-grid runs report truncation explicitly
+  assert.throws(() => simulateWaterHammer({ ...base, nozzleRatedFlowGpm: 0 }), RangeError);
+  assert.throws(() => simulateWaterHammer({ ...base, nozzleRatedPsi: -10 }), RangeError);
+  const capped = simulateWaterHammer({
+    ...base,
+    closureSec: 0.2,
+    lengthM: 5,
+    waveSpeedMs: 1400,
+    segments: 64,
+    durationSec: 10,
+  });
+  assert.equal(capped.truncated, true);
+  assert.ok(capped.simulatedDurationSec < 10);
 });

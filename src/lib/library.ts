@@ -1,26 +1,54 @@
-import { parseDocument, portableDocument, type AppDocument } from "../model/document.ts";
+import { portableDocument, type AppDocument } from "../model/document.ts";
+import {
+  parseLibraryRows,
+  serializeLibraryRows,
+  type LibrarySnapshot,
+  type QuarantinedRow,
+  type SavedLay,
+} from "../model/library.ts";
 import { readJson, writeJson } from "../state/storage.ts";
 
 export { readWorking as workingLay, saveWorking } from "../state/storage.ts";
+export type { LibrarySnapshot, QuarantinedRow, SavedLay };
 
-export type SavedLay = { id: string; name: string; updatedAt: string; scenario: AppDocument };
-
-/** Parse all persisted documents at the boundary, just like shared links. */
-export function readLibrary(): SavedLay[] {
-  const rows = readJson<Record<string, unknown>[]>("library");
-  if (!rows) return [];
-  if (!Array.isArray(rows)) throw new Error("Invalid local library");
-  return rows.map(row => {
-    if (!row || typeof row.id !== "string" || typeof row.name !== "string" || typeof row.updatedAt !== "string") throw new Error("Invalid saved lay");
-    return { id: row.id, name: row.name, updatedAt: row.updatedAt, scenario: parseDocument(row.scenario) };
-  });
+/** Parse persisted saved-library rows individually, quarantining bad rows without losing valid ones. */
+export function readLibraryDetailed(): LibrarySnapshot {
+  const raw = readJson<unknown>("library");
+  return parseLibraryRows(raw);
 }
-export function writeLibrary(rows: SavedLay[]) { writeJson("library", rows); }
+
+/** Returns valid saved lays (throwing only on container-level corruption). */
+export function readLibrary(): SavedLay[] {
+  return readLibraryDetailed().rows;
+}
+
+/** Writes valid saved lays while preserving any quarantined raw entries unless explicitly cleared. */
+export function writeLibrary(
+  rows: readonly SavedLay[],
+  preservedQuarantined: readonly QuarantinedRow[] = [],
+) {
+  writeJson("library", serializeLibraryRows(rows, preservedQuarantined));
+}
+
 export function downloadScenario(scenario: AppDocument) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(portableDocument(scenario), null, 2)], { type: "application/json" }));
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(portableDocument(scenario), null, 2)], { type: "application/json" }),
+  );
   const link = document.createElement("a");
   link.href = url;
   link.download = `${scenario.scenario.name.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "escenario"}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadQuarantinedRows(quarantined: readonly QuarantinedRow[]) {
+  const payload = quarantined.map((q) => ({ index: q.index, reason: q.reason, raw: q.raw }));
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "mis-lineas-cuarentena.json";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

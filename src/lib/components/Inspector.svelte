@@ -358,7 +358,12 @@
     {/if}
 
     <!-- The force on the hands at the solved flow (MODEL.md §3.6, §7): the engine's numbers, formula substituted. -->
-    {#if result.pump?.status === "empty"}<p class="warn" role="status">Tanque vacío · 0 {u.flow}. Rellena el tanque en Abastecimiento; la presión aguas abajo es desconocida.</p>{/if}
+    {#if result.pump?.status === "empty"}
+      <div class="tank-empty">
+        <p class="warn" role="status">Tanque vacío · 0 {u.flow}. La presión aguas abajo es desconocida.</p>
+        <button type="button" class="secondary" onclick={() => onIntent({ kind: "refill-tank" })}>Rellenar tanque</button>
+      </div>
+    {/if}
     {#if unavailable}
       <p class="warn" role="status">{pumpLimitMessage(result.pump!, u)}</p>
     {:else}
@@ -486,7 +491,17 @@
     {/if}
     <div class="lock-row">
       <span class="label">Largo</span>
-      <button type="button" class="secondary" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => toggleLengthLock(i)}>{s.lengthFree ? "🔓 Libre" : "🔒 Largo fijo"}</button>
+      <button type="button" class="secondary lock-btn" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} onclick={() => toggleLengthLock(i)}>
+        <svg class="lock-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <rect x="4" y="7" width="8" height="6" rx="1.4" fill="currentColor" />
+          {#if s.lengthFree}
+            <path d="M5.8 7V5.4a2.2 2.2 0 0 1 4.4 0v0.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          {:else}
+            <path d="M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          {/if}
+        </svg>
+        {s.lengthFree ? "Libre" : "Largo fijo"}
+      </button>
     </div>
     <NumberField label="Largo" hideLabel value={s.lengthM} unit="m" step={1} bigStep={{ size: 15, label: "15" }} digits={0} onchange={(m) => setSectionLength(i, m)} />
     <NumberField label="Altura al final" value={s.endElevationM} unit="m" step={0.5} bigStep={{ size: floorM, label: "piso" }} onchange={(m) => setEndElevation(i, m)} />
@@ -587,6 +602,11 @@
   details[open] { padding-bottom: 4px; }
   summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-bottom: 10px; }
   .secondary { justify-self: start; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .lock-btn { display: inline-flex; align-items: center; gap: 6px; }
+  .lock-icon { flex: none; }
+  .tank-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tank-empty .warn { flex: 1 1 180px; }
+  .tank-empty .secondary { flex: none; }
   .lock-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: -8px; }
   .lock-row .label { margin: 0; }
   .secondary.on { border-color: var(--accent); color: var(--accent); }

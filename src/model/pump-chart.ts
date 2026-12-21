@@ -1,6 +1,6 @@
 import { WATEROUS_CX, type PumpConfig } from "../hydraulics/pump.ts";
 import { HOSE_SIZES, type MethodId } from "../hydraulics/references.ts";
-import type { LineData } from "../hydraulics/scenario.ts";
+import { resolvedNozzle, type LineData } from "../hydraulics/scenario.ts";
 import { planTargetFlow } from "./selectors/planning.ts";
 
 /**
@@ -215,16 +215,17 @@ export function generateStationPumpChart(params: {
     const totalLen = activeLine.sections.reduce((s, sec) => s + sec.lengthM, 0);
     const endElev = activeLine.sections.at(-1)?.endElevationM ?? 0;
     const diams = [...new Set(activeLine.sections.map((s) => `${s.diameterIn.toString().replace(".5", "½")}″`))].join(" + ");
+    const resolved = resolvedNozzle(activeLine.sections, activeLine.nozzle);
     const physLine = reMethodLine(activeLine, "physical");
     const cgbvpLine = reMethodLine(activeLine, "cgbvp-2019");
-    const q = Math.max(10, activeLine.nozzle.ratedFlowGpm);
+    const q = Math.max(10, resolved.ratedFlowGpm);
     const solved = evalBothMethods(physLine, cgbvpLine, q, pump);
     if (solved) {
       rows.push({
         id: "active-lay",
         label: `Tu tendida actual · ${activeLine.name}`,
         hoseSummary: `${totalLen.toFixed(0)} m (${diams})`,
-        nozzleSummary: `${Math.round(q)} gpm @ ${Math.round(activeLine.nozzle.ratedPressurePsi)} psi`,
+        nozzleSummary: `${Math.round(q)} gpm @ ${Math.round(resolved.ratedPressurePsi)} psi`,
         targetFlowGpm: q,
         nozzlePsi: solved.nozzlePsi,
         elevationM: endElev,
@@ -272,11 +273,12 @@ export function formatPumpChartCsv(rows: readonly PumpChartRow[]): string {
     "FL CGBVP (psi)",
     "Diferencia CGBVP - Base (psi)",
   ].join(",");
+  const csvCell = (value: string) => `"${value.replaceAll('"', '""')}"`;
   const lines = rows.map((r) =>
     [
-      `"${r.label.replaceAll('"', '""')}"`,
-      `"${r.hoseSummary}"`,
-      `"${r.nozzleSummary}"`,
+      csvCell(r.label),
+      csvCell(r.hoseSummary),
+      csvCell(r.nozzleSummary),
       Math.round(r.targetFlowGpm),
       r.elevationM.toFixed(1),
       Math.round(r.nozzlePsi),

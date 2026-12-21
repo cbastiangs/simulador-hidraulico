@@ -174,7 +174,7 @@
     column-gap: 6px;
     row-gap: 0;
     align-items: baseline;
-    min-height: 40px;
+    min-height: 44px;
     padding: 4px 8px 4px 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
