@@ -14,28 +14,43 @@
     type VentChangeEvent,
     type WallMaterialId,
   } from "../../extinguishment/compartment.ts";
+  import { SPATIAL_PRESETS } from "../../model/spatial.ts";
+  import {
+    fireRoomDoorOpen,
+    fireRoomWindowOpen,
+    sceneSession,
+    setFireRoomOpening,
+  } from "../../state/session.svelte.ts";
 
   // Two-Zone + Flow-Path Compartment Fire & Extinguishment Lab (Act III.1, MODEL.md §3.12b).
-  // Live-coupled to the active lay's solved flow and onboard tank; requires an explicit
-  // operator-chosen η (no hidden default) and never claims guaranteed extinguishment.
+  // Live-coupled to the active lay's solved flow, onboard tank, and Planta 2D / Corte 3D building;
+  // requires an explicit operator-chosen η (no hidden default) and never claims guaranteed extinguishment.
   let {
     layFlowGpm,
     totalPumpFlowGpm,
+    pumpPsi = null,
+    mainHoseSizeId = null,
     nozzlePressurePsi = null,
     nozzlePattern = 0,
     nozzleDesign = "fog",
     tankRemainingGal = null,
     scenarioName = "Tendida actual",
+    onAdjustPressure,
+    onSwapHose,
     onReturnToLay,
     onOpenManual,
   }: {
     layFlowGpm: number;
     totalPumpFlowGpm: number;
+    pumpPsi?: number | null;
+    mainHoseSizeId?: string | null;
     nozzlePressurePsi?: number | null;
     nozzlePattern?: number;
     nozzleDesign?: "fog" | "smooth-bore" | "open-end";
     tankRemainingGal?: number | null;
     scenarioName?: string;
+    onAdjustPressure?: (deltaPsi: number) => void;
+    onSwapHose?: (hoseSizeId: "1-1/2" | "1-3/4" | "2-1/2") => void;
     onReturnToLay?: () => void;
     onOpenManual?: () => void;
   } = $props();
@@ -137,49 +152,46 @@
     test038: "Colchón C + ropa de cama",
   };
 
-  let presetId = $state<FirePresetId>("bedroom-flashover");
-  let lengthM = $state(PRESETS["bedroom-flashover"].lengthM);
-  let widthM = $state(PRESETS["bedroom-flashover"].widthM);
-  let heightM = $state(PRESETS["bedroom-flashover"].heightM);
-  let wallMaterial = $state<WallMaterialId>(PRESETS["bedroom-flashover"].wallMaterial);
-  let growthId = $state<T2GrowthId>(PRESETS["bedroom-flashover"].growthId);
-  let peakHrrKw = $state(PRESETS["bedroom-flashover"].peakHrrKw);
-  let doorOpen = $state(PRESETS["bedroom-flashover"].doorOpen);
-  let windowOpen = $state(PRESETS["bedroom-flashover"].windowOpen);
-  let doorEventSec = $state<number | null>(PRESETS["bedroom-flashover"].doorEventSec);
-  let doorEventOpen = $state(PRESETS["bedroom-flashover"].doorEventOpen);
-  let attackStartSec = $state(PRESETS["bedroom-flashover"].attackStartSec);
-  let tankMode = $state<"lay" | "500" | "hydrant">(PRESETS["bedroom-flashover"].tankMode);
-  let involvedPct = $state(PRESETS["bedroom-flashover"].involvedPct);
-
-  /** Flow source: live solved lay OR comparative 2½″ reference (explicitly labelled). */
-  let flowSource = $state<"lay" | "ref250">("lay");
-  /** Explicit operator-chosen thermal effectiveness η (%) — never hidden or defaulted silently. */
-  let etaPct = $state(20);
-  /** Reference NIST item for the η-sensitivity phase map (or compartment peak). */
-  let phaseRefId = $state<string>("room-peak");
+  let presetId = $state<FirePresetId | "spatial">("spatial");
+  const lengthM = $derived(sceneSession.lengthM);
+  const widthM = $derived(sceneSession.widthM);
+  const heightM = $derived(sceneSession.heightM);
+  const wallMaterial = $derived(sceneSession.wallMaterial);
+  const growthId = $derived(sceneSession.growthId);
+  const peakHrrKw = $derived(sceneSession.peakHrrKw);
+  const doorOpen = $derived(fireRoomDoorOpen() ? 1 : 0);
+  const windowOpen = $derived(fireRoomWindowOpen() ? 1 : 0);
+  const doorEventSec = $derived(sceneSession.doorEventSec);
+  const doorEventOpen = $derived(sceneSession.doorEventOpen);
+  const attackStartSec = $derived(sceneSession.attackStartSec);
+  const tankMode = $derived(sceneSession.tankMode);
+  const involvedPct = $derived(sceneSession.involvedPct);
+  const flowSource = $derived(sceneSession.flowSource);
+  const etaPct = $derived(sceneSession.etaPct);
+  const phaseRefId = $derived(sceneSession.phaseRefId);
+  const sampleIdx = $derived(sceneSession.sampleIdx);
+  const spatialPreset = $derived(SPATIAL_PRESETS[sceneSession.presetId]);
 
   let playing = $state(false);
-  let sampleIdx = $state(0);
 
   function loadPreset(id: FirePresetId) {
     const p = PRESETS[id];
     presetId = id;
-    lengthM = p.lengthM;
-    widthM = p.widthM;
-    heightM = p.heightM;
-    wallMaterial = p.wallMaterial;
-    growthId = p.growthId;
-    peakHrrKw = p.peakHrrKw;
-    doorOpen = p.doorOpen;
-    windowOpen = p.windowOpen;
-    doorEventSec = p.doorEventSec;
-    doorEventOpen = p.doorEventOpen;
-    attackStartSec = p.attackStartSec;
-    tankMode = p.tankMode;
-    involvedPct = p.involvedPct;
+    sceneSession.lengthM = p.lengthM;
+    sceneSession.widthM = p.widthM;
+    sceneSession.heightM = p.heightM;
+    sceneSession.wallMaterial = p.wallMaterial;
+    sceneSession.growthId = p.growthId;
+    sceneSession.peakHrrKw = p.peakHrrKw;
+    setFireRoomOpening("door", p.doorOpen > 0.5);
+    setFireRoomOpening("window", p.windowOpen > 0.5);
+    sceneSession.doorEventSec = p.doorEventSec;
+    sceneSession.doorEventOpen = p.doorEventOpen;
+    sceneSession.attackStartSec = p.attackStartSec;
+    sceneSession.tankMode = p.tankMode;
+    sceneSession.involvedPct = p.involvedPct;
     playing = false;
-    sampleIdx = 0;
+    sceneSession.sampleIdx = Math.min(150, Math.round((p.attackStartSec + 30) / 2));
   }
 
   const effectiveFlowGpm = $derived(flowSource === "lay" ? Math.max(0, layFlowGpm) : 250);
@@ -244,17 +256,17 @@
 
   $effect(() => {
     const maxIdx = sim.samples.length - 1;
-    if (sampleIdx > maxIdx) sampleIdx = maxIdx;
+    if (sceneSession.sampleIdx > maxIdx) sceneSession.sampleIdx = maxIdx;
   });
 
   // Playback timer (runs ~6× faster than real time: 2 s sample every 330 ms).
   $effect(() => {
     if (!playing) return;
     const id = setInterval(() => {
-      if (sampleIdx >= sim.samples.length - 1) {
+      if (sceneSession.sampleIdx >= sim.samples.length - 1) {
         playing = false;
       } else {
-        sampleIdx += 1;
+        sceneSession.sampleIdx += 1;
       }
     }, 180);
     return () => clearInterval(id);
@@ -422,7 +434,35 @@
     </div>
   </header>
 
-  <p class="preset-blurb">{PRESETS[presetId].blurb}</p>
+  <p class="preset-blurb">
+    {#if presetId === "spatial"}
+      Acoplado al edificio activo en Planta 2D / Corte 3D (<strong>{spatialPreset.name}</strong> · puerta {doorOpen > 0.5 ? "abierta" : "cerrada"}, ventana {windowOpen > 0.5 ? "abierta" : "cerrada"}).
+    {:else}
+      {PRESETS[presetId].blurb}
+    {/if}
+  </p>
+
+  {#if onAdjustPressure || onSwapHose}
+    <div class="live-lay-bar" aria-label="Control rápido de la tendida activa">
+      {#if onAdjustPressure && pumpPsi !== null}
+        <div class="live-group">
+          <span class="live-lbl">Bomba</span>
+          <button type="button" class="live-btn" onclick={() => onAdjustPressure(-10)}>−{u.p(10, 0)}</button>
+          <strong class="live-val">{u.p(pumpPsi, 0)} {u.pressure}</strong>
+          <button type="button" class="live-btn" onclick={() => onAdjustPressure(10)}>+{u.p(10, 0)}</button>
+        </div>
+      {/if}
+      {#if onSwapHose}
+        <div class="live-group" role="group" aria-label="Diámetro rápido de la línea">
+          <span class="live-lbl">Manguera</span>
+          {#each ([["1-1/2", "1½″"], ["1-3/4", "1¾″"], ["2-1/2", "2½″"]] as const) as [id, lbl] (id)}
+            <button type="button" class="live-btn" class:on={mainHoseSizeId === id} onclick={() => onSwapHose(id)}>{lbl}</button>
+          {/each}
+        </div>
+      {/if}
+      <span class="live-delivery">Entrega real: <b>{u.q(layFlowGpm, 0)} {u.flow}</b></span>
+    </div>
+  {/if}
 
   <!-- KPI Instrument Strip -->
   <div class="kpi-strip" aria-live="polite">
@@ -600,16 +640,16 @@
           class="play-btn"
           class:running={playing}
           onclick={() => {
-            if (!playing && sampleIdx >= sim.samples.length - 1) sampleIdx = 0;
+            if (!playing && sceneSession.sampleIdx >= sim.samples.length - 1) sceneSession.sampleIdx = 0;
             playing = !playing;
           }}
         >
           {playing ? "⏸ Pausar" : "▶ Simular"}
         </button>
-        <button type="button" class="chip" class:on={doorOpen > 0.5} onclick={() => { doorOpen = doorOpen > 0.5 ? 0 : 1; doorEventSec = null; }}>
+        <button type="button" class="chip" class:on={doorOpen > 0.5} onclick={() => setFireRoomOpening("door", !(doorOpen > 0.5))}>
           Puerta: {doorOpen > 0.5 ? "Abierta" : "Cerrada"}
         </button>
-        <button type="button" class="chip" class:on={windowOpen > 0.5} onclick={() => { windowOpen = windowOpen > 0.5 ? 0 : 1; }}>
+        <button type="button" class="chip" class:on={windowOpen > 0.5} onclick={() => setFireRoomOpening("window", !(windowOpen > 0.5))}>
           Ventana: {windowOpen > 0.5 ? "Abierta" : "Cerrada"}
         </button>
         <span class="time-readout">t = {fmtTime(frame.tSec)} / {fmtTime(DURATION_SEC)}</span>
@@ -622,7 +662,7 @@
           min="0"
           max={sim.samples.length - 1}
           step="1"
-          bind:value={sampleIdx}
+          bind:value={sceneSession.sampleIdx}
           oninput={() => (playing = false)}
         />
       </label>
@@ -700,17 +740,17 @@
     <section class="card ctrl-card">
       <h3>Ataque hidráulico y eficiencia η</h3>
       <div class="seg" role="group" aria-label="Caudal de ataque">
-        <button type="button" class:on={flowSource === "lay"} onclick={() => (flowSource = "lay")}>
+        <button type="button" class:on={flowSource === "lay"} onclick={() => (sceneSession.flowSource = "lay")}>
           Mi tendida ({u.q(layFlowGpm, 0)} {u.flow})
         </button>
-        <button type="button" class:on={flowSource === "ref250"} onclick={() => (flowSource = "ref250")}>
+        <button type="button" class:on={flowSource === "ref250"} onclick={() => (sceneSession.flowSource = "ref250")}>
           Comparar 2½″ ({u.q(250, 0)} {u.flow})
         </button>
       </div>
 
       <label class="slider-field">
         <span>Eficiencia térmica supuesta η · <b>{etaPct} %</b></span>
-        <input type="range" min="5" max="40" step="1" bind:value={etaPct} />
+        <input type="range" min="5" max="40" step="1" bind:value={sceneSession.etaPct} />
       </label>
       <p class="note">
         Supuesto explícito del usuario (MODEL.md §3.12): no existe una η universal en campo (ensayos NISTIR 4625 sugieren ≤ 30 % como techo orientativo).
@@ -718,17 +758,17 @@
 
       <label class="slider-field">
         <span>Tiempo hasta aplicar agua · <b>{fmtTime(attackStartSec)}</b></span>
-        <input type="range" min="20" max="260" step="5" bind:value={attackStartSec} />
+        <input type="range" min="20" max="260" step="5" bind:value={sceneSession.attackStartSec} />
       </label>
 
       <div class="seg" role="group" aria-label="Abastecimiento del laboratorio">
-        <button type="button" class:on={tankMode === "lay"} onclick={() => (tankMode = "lay")}>
+        <button type="button" class:on={tankMode === "lay"} onclick={() => (sceneSession.tankMode = "lay")}>
           Según tendida
         </button>
-        <button type="button" class:on={tankMode === "500"} onclick={() => (tankMode = "500")}>
+        <button type="button" class:on={tankMode === "500"} onclick={() => (sceneSession.tankMode = "500")}>
           Tanque 500 gal
         </button>
-        <button type="button" class:on={tankMode === "hydrant"} onclick={() => (tankMode = "hydrant")}>
+        <button type="button" class:on={tankMode === "hydrant"} onclick={() => (sceneSession.tankMode = "hydrant")}>
           Hidrante (ilimitado)
         </button>
       </div>
@@ -739,27 +779,27 @@
       <div class="two-col">
         <label class="slider-field">
           <span>Largo · <b>{u.l(lengthM, 1)} {u.length}</b></span>
-          <input type="range" min="3" max="10" step="0.5" bind:value={lengthM} />
+          <input type="range" min="3" max="10" step="0.5" bind:value={sceneSession.lengthM} />
         </label>
         <label class="slider-field">
           <span>Ancho · <b>{u.l(widthM, 1)} {u.length}</b></span>
-          <input type="range" min="3" max="10" step="0.5" bind:value={widthM} />
+          <input type="range" min="3" max="10" step="0.5" bind:value={sceneSession.widthM} />
         </label>
       </div>
       <div class="two-col">
         <label class="slider-field">
           <span>Techo · <b>{u.l(heightM, 1)} {u.length}</b></span>
-          <input type="range" min="2.2" max="4.0" step="0.1" bind:value={heightM} />
+          <input type="range" min="2.2" max="4.0" step="0.1" bind:value={sceneSession.heightM} />
         </label>
         <label class="slider-field">
           <span>Pico HRR · <b>{(peakHrrKw / 1000).toFixed(1)} MW</b></span>
-          <input type="range" min="500" max="7000" step="250" bind:value={peakHrrKw} />
+          <input type="range" min="500" max="7000" step="250" bind:value={sceneSession.peakHrrKw} />
         </label>
       </div>
       <div class="two-col">
         <label class="select-field">
           <span>Curva t² (NFPA 92)</span>
-          <select bind:value={growthId}>
+          <select bind:value={sceneSession.growthId}>
             {#each Object.entries(GROWTH_LABELS) as [id, label] (id)}
               <option value={id}>{label}</option>
             {/each}
@@ -767,7 +807,7 @@
         </label>
         <label class="select-field">
           <span>Paredes (h<sub>k</sub>)</span>
-          <select bind:value={wallMaterial}>
+          <select bind:value={sceneSession.wallMaterial}>
             {#each Object.entries(MATERIAL_LABELS) as [id, label] (id)}
               <option value={id}>{label}</option>
             {/each}
@@ -782,7 +822,7 @@
     <section class="card phase-card">
       <div class="phase-head">
         <h3>Mapa de sensibilidad Q vs. η</h3>
-        <select aria-label="Referencia térmica para el mapa de sensibilidad" bind:value={phaseRefId}>
+        <select aria-label="Referencia térmica para el mapa de sensibilidad" bind:value={sceneSession.phaseRefId}>
           <option value="room-peak">Pico real del cuarto ({(sim.summary.peakActualHrrKw / 1000).toFixed(2)} MW)</option>
           {#each NIST_REFERENCE_FIRES as item (item.id)}
             <option value={item.id}>{NIST_LABELS[item.id] ?? item.testCode} · {(item.peakHrrKw / 1000).toFixed(2)} MW</option>
@@ -830,7 +870,7 @@
           <span>Convención NFA · Q = A<sub>ft²</sub>/3 × f</span>
           <label class="nfa-pct">
             Comprometido: <b>{involvedPct} %</b>
-            <input type="range" min="10" max="100" step="5" bind:value={involvedPct} />
+            <input type="range" min="10" max="100" step="5" bind:value={sceneSession.involvedPct} />
           </label>
         </div>
         <div class="nfa-nums">
@@ -903,6 +943,35 @@
   .preset-btn.on { border-color: #f97316; background: rgba(249, 115, 22, 0.2); color: #fff; }
   .link-btn { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
   .preset-blurb { margin: 0; font-size: 12.5px; color: var(--panel-muted); line-height: 1.4; }
+  .live-lay-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 8px 12px;
+    border-radius: 9px;
+    background: var(--panel-well);
+    border: 1px solid var(--panel-line);
+  }
+  .live-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .live-lbl { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.05em; color: var(--panel-muted); }
+  .live-val { font-family: var(--font-mono); font-size: 13.5px; color: #fff; min-width: 56px; text-align: center; }
+  .live-btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-2);
+    color: var(--panel-ink);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .live-btn.on { border-color: #38bdf8; background: rgba(56, 189, 248, 0.2); color: #fff; }
+  .live-delivery { margin-left: auto; font-size: 12.5px; color: var(--panel-muted); }
+  .live-delivery b { font-family: var(--font-mono); color: #7dd3fc; }
 
   .kpi-strip {
     display: grid;

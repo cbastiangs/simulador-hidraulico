@@ -30,9 +30,13 @@
       intro: "Arma la línea desde la descarga hasta el pitón. La presión de bomba manda y el caudal es siempre un resultado resuelto por las leyes físicas.",
       entries: [
         {
-          title: "Perfil 2D y barra de piezas",
+          title: "Perfil 1:1 y barra de piezas",
           body: "Toca una pieza del riel izquierdo (manguera, bifurco, trifurco, pitón) para agregarla o selecciona cualquier tramo/acople en el dibujo para cambiar diámetro, largo, altura o desnivel.",
-          note: "El botón V×2 duplica solo la escala visual vertical en edificios altos; nunca cambia el cálculo hidráulico.",
+          note: "El dibujo arranca a escala física 1:1 real. El botón Nav activa la vista comprimida para facilitar la navegación en tendidas largas, y V×2 duplica solo la escala visual vertical en edificios altos; ninguno cambia el cálculo.",
+        },
+        {
+          title: "Golpe de ariete al cerrar el pitón",
+          body: "Desde la tarjeta «⚡ Golpe de ariete» en Tendida, dentro del inspector del pitón o desde el Panel de bomba puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
         },
         {
           title: "Rayos X (Línea piezométrica · HGL)",
@@ -74,23 +78,23 @@
     },
     {
       id: "spatial",
-      label: "Planta 2D / 3D",
-      intro: "Traza el recorrido real de tu manguera alrededor de muros y puertas en planta, sincronizado con la vista de Corte 3D y el laboratorio Fuego.",
+      label: "Escena y Fuego",
+      intro: "Unifica Planta 2D, Corte 3D y Curvas de fuego sobre el mismo edificio y el mismo caudal resuelto de tu tendida: puertas, ventanas, dimensiones y ruta permanecen sincronizadas al cambiar de sub-vista.",
       entries: [
         {
           title: "Ruteo con obstáculos y longitud finita",
           body: "Arrastra los vértices de la ruta por puertas abiertas. Si la longitud necesaria supera la manguera instalada en tu tendida, el tramo faltante aparece resaltado y puedes agregar paños de 15 o 30 m en un toque.",
         },
         {
-          title: "Puertas y ventanas acopladas",
-          body: "Toca cualquier puerta o ventana del plano para abrirla o cerrarla: afecta tanto el paso de manguera/chorro como la ventilación y la capa de humo del cuarto en llamas.",
+          title: "Puertas y ventanas acopladas en vivo",
+          body: "Toca cualquier puerta o ventana del plano para abrirla o cerrarla: afecta tanto el paso de manguera/chorro como la ventilación, la capa de humo y las curvas HRR en Curvas de fuego.",
         },
       ],
     },
     {
       id: "networks",
-      label: "Redes",
-      intro: "Laboratorio independiente (no altera tu tendida principal) impulsado por el solucionador de redes GGA, golpe de ariete 1D (MOC) y el módulo PLT-11.",
+      label: "Redes y torre",
+      intro: "Accesibles desde «Cambiar escenario → Redes y torre» sin perder tu tendida principal (vuelves con «← Volver a mi tendida»). Impulsados por el solucionador de redes GGA y las placas de carga PLT-11.",
       entries: [
         {
           title: "Relevo de bombas (2 camiones)",
@@ -105,8 +109,8 @@
           body: "Simula dos bombas alimentando una FDC hacia un montante de acero (Hazen–Williams, C = 120 húmeda / 100 seca) con protección de válvula de retención y PRV reguladora de piso.",
         },
         {
-          title: "Golpe de ariete (MOC 1D) y PLT-11",
-          body: "Golpe de ariete compara el sobrepico de presión al cerrar el pitón rápido (< 2L/a) frente a un cierre lento controlado. PLT-11 verifica placa de carga por ángulo, altura hidrostática y límite lateral de monitor (2000 gpm paralelo ≤ 10°, 1500 gpm lateral).",
+          title: "PLT-11 · Plataforma aérea HT3S-85",
+          body: "Verifica la placa de carga por ángulo, la altura hidrostática y el límite estructural lateral del monitor (2000 gpm paralelo ≤ 10°, 1500 gpm lateral) basándose únicamente en las placas fotografiadas.",
         },
       ],
     },

@@ -33,6 +33,7 @@
     onIntent,
     onToggleClock,
     onViewLine,
+    onOpenWaterHammer,
     onOpenManual,
   }: {
     scenario: Scenario;
@@ -46,6 +47,7 @@
     onIntent: (intent: Intent) => void;
     onToggleClock: () => void;
     onViewLine: (path: string[]) => void;
+    onOpenWaterHammer?: () => void;
     onOpenManual?: () => void;
   } = $props();
 
@@ -268,6 +270,9 @@
         aria-expanded={openHelp === "ideal-cx"}
         onclick={() => toggleHelp("ideal-cx")}
       >?</button>
+      {#if onOpenWaterHammer}
+        <button type="button" class="plate-btn" onclick={onOpenWaterHammer}>⚡ Golpe de ariete</button>
+      {/if}
       {#if onOpenManual}
         <button type="button" class="plate-btn manual-link" onclick={onOpenManual}>? Manual</button>
       {/if}

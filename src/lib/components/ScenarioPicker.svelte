@@ -10,19 +10,31 @@
     type PracticeEntry,
     type PracticeSection,
   } from "../../model/content/catalog.ts";
+  import { SPECIAL_SCENARIOS, type SpecialScenarioId } from "../../state/session.svelte.ts";
 
-  type PickerGroup = ContentGroup | "saved";
+  export type PickerGroup = ContentGroup | "special" | "saved";
 
   const PRACTICE_SECTION_NOTES: Readonly<Record<PracticeSection, string>> = {
     editor: "Carga una tendida guiada en el editor (puedes volver con Deshacer).",
     independent: "Abre un banco aparte; al volver recuperas tu tendida actual.",
   };
 
-  let { examples, practices, current, onPick, onOpenSaved, onManageSaved }: {
+  let {
+    examples,
+    practices,
+    current,
+    activeSpecial = null,
+    onPick,
+    onPickSpecial,
+    onOpenSaved,
+    onManageSaved,
+  }: {
     examples: readonly ExampleEntry[];
     practices: readonly PracticeEntry[];
     current: string | null;
+    activeSpecial?: SpecialScenarioId | null;
     onPick: (id: string) => void;
+    onPickSpecial: (id: SpecialScenarioId) => void;
     onOpenSaved: (doc: AppDocument) => void;
     onManageSaved: () => void;
   } = $props();
@@ -65,6 +77,11 @@
     onPick(id);
   }
 
+  function pickSpecial(id: SpecialScenarioId) {
+    dialog.close();
+    onPickSpecial(id);
+  }
+
   function openSaved(doc: AppDocument) {
     dialog.close();
     onOpenSaved(doc);
@@ -84,15 +101,16 @@
   <div class="groups" role="group" aria-label="Tipo de tendida">
     <button type="button" aria-pressed={group === "examples"} onclick={() => switchGroup("examples")}>{CONTENT_GROUP_LABELS.examples}</button>
     <button type="button" aria-pressed={group === "practices"} onclick={() => switchGroup("practices")}>{CONTENT_GROUP_LABELS.practices}</button>
+    <button type="button" aria-pressed={group === "special"} onclick={() => switchGroup("special")}>Redes y torre</button>
     <button type="button" aria-pressed={group === "saved"} onclick={() => switchGroup("saved")}>Mis líneas{savedRows.length ? ` (${savedRows.length})` : ""}</button>
   </div>
   <div class="choices" bind:this={content}>
     {#if group === "examples"}
       {#each examples as item (item.id)}
-        <button type="button" class="option" aria-current={item.id === current} onclick={() => pick(item.id)}>
+        <button type="button" class="option" aria-current={!activeSpecial && item.id === current} onclick={() => pick(item.id)}>
           <strong>{item.title}</strong>
           {#if item.description}<span>{item.description}</span>{/if}
-          {#if item.id === current}<span class="current">Tendida actual</span>{/if}
+          {#if !activeSpecial && item.id === current}<span class="current">Tendida actual</span>{/if}
         </button>
       {/each}
     {:else if group === "practices"}
@@ -108,12 +126,30 @@
             <span class="route-note">Abre banco aparte ↗</span>
           </a>
         {:else}
-          <button type="button" class="option" aria-current={item.id === current} onclick={() => pick(item.id)}>
+          <button type="button" class="option" aria-current={!activeSpecial && item.id === current} onclick={() => pick(item.id)}>
             <strong>{item.title}</strong>
             {#if item.description}<span>{item.description}</span>{/if}
-            {#if item.id === current}<span class="current">Tendida actual</span>{/if}
+            {#if !activeSpecial && item.id === current}<span class="current">Tendida actual</span>{/if}
           </button>
         {/if}
+      {/each}
+    {:else if group === "special"}
+      <p class="section-note">Escenarios de varios camiones o plataforma aérea. Tu tendida principal se mantiene guardada para volver en un toque.</p>
+      <h3>Redes multi-camión (Solver GGA)</h3>
+      {#each SPECIAL_SCENARIOS.filter((s) => s.section === "networks") as item (item.id)}
+        <button type="button" class="option" aria-current={activeSpecial === item.id} onclick={() => pickSpecial(item.id)}>
+          <strong>{item.title}</strong>
+          <span>{item.description}</span>
+          {#if activeSpecial === item.id}<span class="current">Escenario activo</span>{/if}
+        </button>
+      {/each}
+      <h3>Aparatos especiales</h3>
+      {#each SPECIAL_SCENARIOS.filter((s) => s.section === "aerial") as item (item.id)}
+        <button type="button" class="option" aria-current={activeSpecial === item.id} onclick={() => pickSpecial(item.id)}>
+          <strong>{item.title}</strong>
+          <span>{item.description}</span>
+          {#if activeSpecial === item.id}<span class="current">Escenario activo</span>{/if}
+        </button>
       {/each}
     {:else}
       <p class="section-note">Tu tendida actual se guarda sola en este navegador. Aquí aparecen tus copias con nombre.</p>
@@ -149,8 +185,8 @@
   h2 { font-size: 20px; margin: 0; }
   button { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
   .close { min-width: 44px; }
-  .groups { display: flex; gap: 6px; padding: 0 14px 10px; }
-  .groups button { flex: 1; padding: 5px; font-weight: 600; }
+  .groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
+  .groups button { flex: 1 1 110px; padding: 5px 8px; font-weight: 600; font-size: 13px; }
   .groups button[aria-pressed=true], .option[aria-current=true] { border-color: var(--accent); background: var(--accent-soft); }
   .choices { min-height: 0; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 6px; padding: 2px 14px 14px; overscroll-behavior: contain; }
   h3 { margin: 8px 0 0; font-size: 15px; }

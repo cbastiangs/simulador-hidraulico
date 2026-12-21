@@ -236,9 +236,10 @@ demand, and station-wide classroom instruction—still 100% static and offline.*
 
 ## 4. Open Decisions & External Blockers (Stop-and-Ask Register)
 
-Items resolved during Phase 1 (`v2026.12.18`):
+Items resolved during Phase 1 (`v2026.12.18`–`2026-12-21`):
 - Static hosting is live on **Vercel** with custom URLs, `vercel.json` PWA cache headers (`2991683`), and code-split lazy views (−30% initial client JS).
-- All Phase 1 laws (`valve.partial`, `nozzle.automatic`, `pipe.hazen-williams`, `valve.prv`, `appliance.k`, `transient.moc`, `aerial.plt11` evidence-only, and `fire.two-zone` / `t2-growth` / `ventilation-limit` / `mqh-flashover`) are documented in `MODEL.md` and covered by 198 unit/boundary tests.
+- All Phase 1 laws (`valve.partial`, `nozzle.automatic`, `pipe.hazen-williams`, `valve.prv`, `appliance.k`, `transient.moc`, `aerial.plt11` evidence-only, and `fire.two-zone` / `t2-growth` / `ventilation-limit` / `mqh-flashover`) are documented in `MODEL.md` and covered by 202 unit/boundary tests.
+- **Unified Views Architecture (2026-12-21):** Main workspace consolidated into 3 live-coupled views (`Tendida` pure 1:1 `Perfil` · `Panel de bomba` · `Escena y Fuego` unifying `Planta 2D` / `Corte 3D` / `Curvas de fuego` via `src/state/session.svelte.ts`), `Golpe de ariete` elevated to an active-line oscilloscope overlay (`WaterHammerDialog.svelte`), and multi-truck `Redes` + `PLT-11` moved into `Cambiar escenario → Redes y torre` with truthful header naming and `← Volver a mi tendida`.
 
 Items still open for Phase 2 (require owner approval or external evidence):
 

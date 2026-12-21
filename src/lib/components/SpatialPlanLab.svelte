@@ -19,8 +19,13 @@
     raycastStreamReach,
     type Point3D,
     type SpatialPresetId,
-    type SpatialWall,
   } from "../../model/spatial.ts";
+  import {
+    loadSpatialScenePreset,
+    resetSpatialRoute,
+    sceneSession,
+    toggleSpatialOpening,
+  } from "../../state/session.svelte.ts";
 
   // 2D Spatial Fireground & Obstacle-Aware Hose Deployment (Act III.1b).
   // Live-coupled to the active hydraulic lay: adding hose or changing diameter/elevation
@@ -43,16 +48,16 @@
     onOpenManual?: () => void;
   } = $props();
 
-  let presetId = $state<SpatialPresetId>("casa-1piso");
-  let walls = $state<SpatialWall[]>(structuredClone(SPATIAL_PRESETS["casa-1piso"].walls));
-  let waypoints = $state<Point3D[]>(structuredClone(SPATIAL_PRESETS["casa-1piso"].defaultWaypoints));
+  const presetId = $derived(sceneSession.presetId);
+  const walls = $derived(sceneSession.walls);
+  const waypoints = $derived(sceneSession.waypoints);
   let selectedIdx = $state<number | null>(null);
 
   $effect(() => {
     if (mode === "3d") spatial3DView.load();
   });
-  let aimDeg = $state<number>(SPATIAL_PRESETS["casa-1piso"].defaultAimDeg);
-  let involvedPct = $state<number>(SPATIAL_PRESETS["casa-1piso"].defaultInvolvedPct);
+  const aimDeg = $derived(sceneSession.aimDeg);
+  const involvedPct = $derived(sceneSession.involvedPct);
 
   // NFA Estimate -> Reveal -> Adjust practice state (PLAN-fire-flow-training.md §3)
   let estimateMode = $state(false);
@@ -70,34 +75,20 @@
   const fireRoom = $derived(preset.rooms.find((r) => r.id === preset.fireRoomId) ?? preset.rooms[0]);
 
   function loadPreset(id: SpatialPresetId) {
-    const p = SPATIAL_PRESETS[id];
-    presetId = id;
-    walls = structuredClone(p.walls);
-    waypoints = structuredClone(p.defaultWaypoints);
+    loadSpatialScenePreset(id);
     selectedIdx = null;
-    aimDeg = p.defaultAimDeg;
-    involvedPct = p.defaultInvolvedPct;
     revealed = false;
     guessAreaText = "";
     guessFlowText = "";
   }
 
   function resetRoute() {
-    waypoints = structuredClone(preset.defaultWaypoints);
+    resetSpatialRoute();
     selectedIdx = null;
   }
 
   function toggleOpening(wallId: string, openingId: string) {
-    walls = walls.map((w) =>
-      w.id !== wallId
-        ? w
-        : {
-            ...w,
-            openings: w.openings.map((o) =>
-              o.id === openingId ? { ...o, open: !o.open } : o,
-            ),
-          },
-    );
+    toggleSpatialOpening(wallId, openingId);
   }
 
   // Active hydraulic lay measurements
@@ -131,29 +122,29 @@
     }),
   );
 
-  // Live two-zone compartment fire snapshot for the fire room, driven by current floorplan doors/windows
+  // Live two-zone compartment fire snapshot for the fire room, driven by shared session & floorplan doors/windows
   const roomVents = $derived(fireRoomVents(walls));
   const firePreview = $derived(
     simulateCompartmentFire({
       room: {
-        lengthM: fireRoom.widthM,
-        widthM: fireRoom.depthM,
-        heightM: fireRoom.heightM,
-        wallMaterial: "gypsum",
+        lengthM: sceneSession.lengthM,
+        widthM: sceneSession.widthM,
+        heightM: sceneSession.heightM,
+        wallMaterial: sceneSession.wallMaterial,
       },
       vents: roomVents,
       fire: {
-        growthId: preset.fireGrowthId,
-        peakHrrKw: preset.firePeakHrrKw,
+        growthId: sceneSession.growthId,
+        peakHrrKw: sceneSession.peakHrrKw,
         initialHrrKw: 35,
       },
       attack: {
-        startSec: 120,
+        startSec: sceneSession.attackStartSec,
         deliveredFlowGpm: route.valid ? deliveredFlowGpm : 0,
         etaHeat: {
-          value: 0.2,
+          value: sceneSession.etaPct / 100,
           basis: "assumed",
-          rationale: "Vista previa comparativa en planta al 20 % (ajustable en laboratorio Fuego)",
+          rationale: `Supuesto compartido en Escena y Fuego (${sceneSession.etaPct} %)`,
         },
         tankCapacityGal: null,
       },
@@ -242,7 +233,7 @@
       (r) => p.x >= r.x && p.x <= r.x + r.widthM && p.y >= r.y && p.y <= r.y + r.depthM,
     );
     const z = inRoom ? inRoom.floorZ : waypoints[idx].z;
-    waypoints = waypoints.map((wp, i) => (i === idx ? { x: p.x, y: p.y, z } : wp));
+    sceneSession.waypoints = waypoints.map((wp, i) => (i === idx ? { x: p.x, y: p.y, z } : wp));
   }
 
   function endDrag() {
@@ -260,7 +251,7 @@
     };
     const next = [...waypoints];
     next.splice(segIdx + 1, 0, mid);
-    waypoints = next;
+    sceneSession.waypoints = next;
     selectedIdx = segIdx + 1;
   }
 
@@ -273,13 +264,13 @@
       (r) => nx >= r.x && nx <= r.x + r.widthM && ny >= r.y && ny <= r.y + r.depthM,
     );
     const nz = inRoom ? inRoom.floorZ : wp.z;
-    waypoints = waypoints.map((p, i) => (i === idx ? { x: nx, y: ny, z: nz } : p));
+    sceneSession.waypoints = waypoints.map((p, i) => (i === idx ? { x: nx, y: ny, z: nz } : p));
   }
 
   function removeSelectedCorner() {
     if (selectedIdx === null || selectedIdx <= 0 || selectedIdx >= waypoints.length - 1) return;
     const next = waypoints.filter((_, i) => i !== selectedIdx);
-    waypoints = next;
+    sceneSession.waypoints = next;
     selectedIdx = null;
   }
 
@@ -723,7 +714,7 @@
       </div>
       <label class="slider-field">
         <span>Dirección del chorro en planta · <b>{aimDeg}°</b></span>
-        <input type="range" min="-180" max="180" step="5" bind:value={aimDeg} />
+        <input type="range" min="-180" max="180" step="5" bind:value={sceneSession.aimDeg} />
       </label>
       <div class="btn-row">
         <button type="button" class="btn" disabled={!canDeleteCorner} onclick={removeSelectedCorner}>
@@ -756,7 +747,7 @@
           min="10"
           max="100"
           step="5"
-          bind:value={involvedPct}
+          bind:value={sceneSession.involvedPct}
           oninput={() => (revealed = false)}
         />
       </label>

@@ -2374,3 +2374,36 @@ the constant-size truck towered over them.
   stacks alongside the pre-drill document. Touch pointer slop is `12 px`
   (`TOUCH_TAP_PX`) while mouse stays `6 px`, keeping single-tap empty deselect
   instant.
+
+### Unified Simulation Views & Scenario-Scoped Labs (2026-12-21)
+
+- **Three coupled views of ONE simulation** (`+page.svelte`,
+  `src/state/session.svelte.ts`). The top bar drops the disconnected `Redes`
+  tab and renders three live-coupled lenses of the active single-truck lay:
+  **`Tendida`** (pure 1:1 `Perfil` elevation canvas — the `Perfil | Planta 2D |
+  Corte 3D` strip moves out of `Tendida`), **`Panel de bomba`** (operator deck
+  on the same truck), and **`Escena y Fuego`** (unified **`Planta 2D`** ·
+  **`Corte 3D`** · **`Curvas de fuego`** sub-tabs sharing one ephemeral
+  fireground building/vent/waypoint/thermodynamics state in
+  `src/state/session.svelte.ts` so openings, room dimensions, route, and
+  scrubber position stay synced across switches without adding browser keys).
+  `Curvas de fuego` includes a compact live lay strip (`Bomba −10 / +10`, quick
+  hose `1½″ / 1¾″ / 2½″`) so the user can adjust hydraulics without leaving the
+  fire curves.
+- **Golpe de ariete as an active-line overlay** (`WaterHammerDialog.svelte`,
+  `WaterHammerLab.svelte`, `Inspector.svelte`, `OperatorDeck.svelte`,
+  `+page.svelte`). Water hammer is no longer buried inside `Redes` with a
+  hardcoded 60 m line, nor distorted onto the 1:1 elevation canvas. It launches
+  as a focused 1D MOC oscilloscope `<dialog>` directly from the active line
+  (right-hand `Tendida` card, nozzle Inspector, or `Panel de bomba`),
+  pre-seeded with the active line's hose diameter, total length, `C`, pump
+  pressure, and nozzle rating, with an explicit equivalent-line note on
+  multi-diameter or branched lays and a collapsible override panel.
+- **Multi-truck networks & PLT-11 inside `Cambiar escenario → Redes y torre`**
+  (`ScenarioPicker.svelte`, `NetworksLab.svelte`, `+page.svelte`). Relevo de
+  bombas, Siamesa / líneas paralelas, Columna húmeda · FDC, and PLT-11 ·
+  Plataforma aérea are selected as explicit scenarios under `Redes y torre`.
+  While one is active, the header truthfully displays its scenario name (never
+  claiming the single-truck lay is active), hides the single-truck-only tabs
+  (`Tendida`, `Panel de bomba`, `Escena y Fuego`), and offers a one-tap
+  **`← Volver a mi tendida`** escape hatch while preserving the user's lay.

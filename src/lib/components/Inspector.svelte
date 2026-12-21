@@ -43,6 +43,7 @@
     tree,
     outlets = {},
     onLine,
+    onOpenWaterHammer,
   }: {
     scenario: LineData;
     /** The edited line as a view of `tree` (model/line.ts). */
@@ -66,6 +67,7 @@
     tree: Scenario;
     outlets?: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
     onLine?: (path: string[]) => void;
+    onOpenWaterHammer?: () => void;
   } = $props();
 
   const unavailable = $derived(result.pump?.pressurePsi === null && result.pump?.status !== "empty");
@@ -454,6 +456,12 @@
     </details>
     {/if}
 
+    {#if onOpenWaterHammer && design !== "open-end"}
+      <button type="button" class="secondary hammer-btn" onclick={onOpenWaterHammer}>
+        ⚡ Probar golpe de ariete al cerrar este pitón
+      </button>
+    {/if}
+
     <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, last + 1)} joint={last + 1} onToggle={(kind) => toggleFitting(last + 1, kind)} />
   {:else if selection.kind === "joint" && tree && onLine && selectedJunction && !selectedJunction.pump}
     {@const wye = selectedJunction}
@@ -602,6 +610,7 @@
   details[open] { padding-bottom: 4px; }
   summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-bottom: 10px; }
   .secondary { justify-self: start; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .hammer-btn { justify-self: stretch; text-align: left; font-weight: 650; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent); background: var(--accent-soft); }
   .lock-btn { display: inline-flex; align-items: center; gap: 6px; }
   .lock-icon { flex: none; }
   .tank-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

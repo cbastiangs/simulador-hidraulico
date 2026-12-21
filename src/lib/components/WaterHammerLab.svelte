@@ -1,3 +1,17 @@
+<script module lang="ts">
+  export type WaterHammerSeed = {
+    label: string;
+    hoseSizeId: string | null;
+    diameterIn: number;
+    frictionCoefficient: number;
+    lengthM: number;
+    pumpPsi: number;
+    nozzleRatedFlowGpm: number;
+    nozzleRatedPsi: number;
+    uniformNote?: string;
+  };
+</script>
+
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { u } from "$lib/display-units.svelte.ts";
@@ -5,14 +19,28 @@
   import { simulateWaterHammer } from "$hydraulics/transient.ts";
 
   // 1D Water-Hammer Transient Teaching Lab (Act II.3, MODEL.md §9 transient.moc).
+  let { seed = null }: { seed?: WaterHammerSeed | null } = $props();
+
   let hoseSizeId = $state("1-3/4");
   let lengthM = $state(60);
   let pumpPsi = $state(150);
   let waveSpeedMs = $state(300);
   let closureSec = $state(0.2);
+  let overrideLine = $state(false);
+
+  $effect(() => {
+    if (!seed) return;
+    overrideLine = false;
+    frameIndex = null;
+    if (seed.hoseSizeId && HOSE_SIZES.some((h) => h.id === seed.hoseSizeId)) {
+      hoseSizeId = seed.hoseSizeId;
+    }
+    lengthM = Math.max(15, Math.min(300, Math.round(seed.lengthM)));
+    pumpPsi = Math.max(30, Math.min(350, Math.round(seed.pumpPsi)));
+  });
 
   const hoseSpec = $derived(HOSE_SIZES.find((h) => h.id === hoseSizeId) ?? HOSE_SIZES[1]);
-  const nozzleRating = $derived(
+  const defaultNozzleRating = $derived(
     hoseSizeId === "1-1/2"
       ? { flow: 95, psi: 100 }
       : hoseSizeId === "1-3/4"
@@ -22,14 +50,22 @@
           : { flow: 500, psi: 80 },
   );
 
+  const usingSeed = $derived(!!seed && !overrideLine);
+  const activeLengthM = $derived(usingSeed ? Math.max(15, seed!.lengthM) : lengthM);
+  const activeDiameterIn = $derived(usingSeed ? seed!.diameterIn : hoseSpec.nominalDiameterIn);
+  const activeFrictionC = $derived(usingSeed ? seed!.frictionCoefficient : hoseSpec.frictionCoefficient);
+  const activePumpPsi = $derived(usingSeed ? Math.max(20, seed!.pumpPsi) : pumpPsi);
+  const activeNozzleFlowGpm = $derived(usingSeed ? Math.max(10, seed!.nozzleRatedFlowGpm) : defaultNozzleRating.flow);
+  const activeNozzlePsi = $derived(usingSeed ? Math.max(10, seed!.nozzleRatedPsi) : defaultNozzleRating.psi);
+
   const sim = $derived(
     simulateWaterHammer({
-      lengthM,
-      diameterIn: hoseSpec.nominalDiameterIn,
-      frictionCoefficient: hoseSpec.frictionCoefficient,
-      pumpPsi,
-      nozzleRatedFlowGpm: nozzleRating.flow,
-      nozzleRatedPsi: nozzleRating.psi,
+      lengthM: activeLengthM,
+      diameterIn: activeDiameterIn,
+      frictionCoefficient: activeFrictionC,
+      pumpPsi: activePumpPsi,
+      nozzleRatedFlowGpm: activeNozzleFlowGpm,
+      nozzleRatedPsi: activeNozzlePsi,
       waveSpeedMs,
       closureSec,
       startCloseSec: 0.2,
@@ -42,12 +78,12 @@
   const slowRef = $derived(
     closureSec < 1.5
       ? simulateWaterHammer({
-          lengthM,
-          diameterIn: hoseSpec.nominalDiameterIn,
-          frictionCoefficient: hoseSpec.frictionCoefficient,
-          pumpPsi,
-          nozzleRatedFlowGpm: nozzleRating.flow,
-          nozzleRatedPsi: nozzleRating.psi,
+          lengthM: activeLengthM,
+          diameterIn: activeDiameterIn,
+          frictionCoefficient: activeFrictionC,
+          pumpPsi: activePumpPsi,
+          nozzleRatedFlowGpm: activeNozzleFlowGpm,
+          nozzleRatedPsi: activeNozzlePsi,
           waveSpeedMs,
           closureSec: 3.0,
           startCloseSec: 0.2,
@@ -166,6 +202,34 @@
 </script>
 
 <div class="wh-lab">
+  {#if seed}
+    <div class="seed-banner" class:overridden={overrideLine}>
+      <div class="seed-main">
+        <span class="seed-kicker">{overrideLine ? "Línea de prueba ajustada aparte" : "Probando cierre de pitón sobre tu tendida"}</span>
+        <strong>{seed.label}</strong>
+        <span class="seed-spec">
+          {activeDiameterIn.toString().replace(".5", "½").replace(".75", "¾")}″ · {u.l(activeLengthM, 0)} {u.length} · C={activeFrictionC} · Bomba {u.p(activePumpPsi, 0)} {u.pressure} · Pitón {u.q(activeNozzleFlowGpm, 0)} {u.flow} @ {u.p(activeNozzlePsi, 0)} {u.pressure}
+        </span>
+        {#if seed.uniformNote && !overrideLine}
+          <span class="seed-note">{seed.uniformNote}</span>
+        {/if}
+      </div>
+      {#if overrideLine}
+        <button
+          type="button"
+          class="seed-reset"
+          onclick={() => {
+            stopPlay();
+            overrideLine = false;
+            frameIndex = null;
+          }}
+        >
+          Volver a mi tendida
+        </button>
+      {/if}
+    </div>
+  {/if}
+
   <div class="wh-bar">
     <div class="wh-presets">
       <button type="button" class="preset-btn slam" class:on={closureSec <= 0.3} onclick={() => applyPreset(0.2)}>
@@ -233,8 +297,8 @@
       </figcaption>
       <svg viewBox={`0 0 ${W} ${H}`} class="scope" role="img" aria-label="Perfil espacial de presión a lo largo de la manguera">
         <!-- Reference lines -->
-        <line x1={PAD.left} y1={yOf(pumpPsi)} x2={W - PAD.right} y2={yOf(pumpPsi)} class="ref-pump" />
-        <text x={PAD.left + 4} y={yOf(pumpPsi) - 3} class="ref-lbl">Bomba {u.p(pumpPsi, 0)}</text>
+        <line x1={PAD.left} y1={yOf(activePumpPsi)} x2={W - PAD.right} y2={yOf(activePumpPsi)} class="ref-pump" />
+        <text x={PAD.left + 4} y={yOf(activePumpPsi) - 3} class="ref-lbl">Bomba {u.p(activePumpPsi, 0)}</text>
 
         {#if 300 <= yMax}
           <line x1={PAD.left} y1={yOf(300)} x2={W - PAD.right} y2={yOf(300)} class="ref-danger" />
@@ -254,7 +318,7 @@
         <text x={PAD.left - 5} y={yOf(0) + 4} class="tick" text-anchor="end">0</text>
         <!-- X labels -->
         <text x={PAD.left} y={H - 7} class="tick">Bomba (0 m)</text>
-        <text x={W - PAD.right} y={H - 7} class="tick" text-anchor="end">Pitón ({u.l(lengthM, 0)} {u.length})</text>
+        <text x={W - PAD.right} y={H - 7} class="tick" text-anchor="end">Pitón ({u.l(activeLengthM, 0)} {u.length})</text>
       </svg>
     </figure>
 
@@ -333,28 +397,30 @@
       </p>
     </div>
 
-    <div class="ctrl-card">
-      <h3>Línea y bomba</h3>
-      <div class="btn-row">
-        {#each ["1-1/2", "1-3/4", "2-1/2", "4"] as id (id)}
-          <button
-            type="button"
-            class:on={hoseSizeId === id}
-            onclick={() => { stopPlay(); hoseSizeId = id; frameIndex = null; }}
-          >
-            {id.replace("-1/2", "½").replace("-3/4", "¾")}″
-          </button>
-        {/each}
+    {#if !seed}
+      <div class="ctrl-card">
+        <h3>Línea y bomba</h3>
+        <div class="btn-row">
+          {#each ["1-1/2", "1-3/4", "2-1/2", "4"] as id (id)}
+            <button
+              type="button"
+              class:on={hoseSizeId === id}
+              onclick={() => { stopPlay(); hoseSizeId = id; frameIndex = null; }}
+            >
+              {id.replace("-1/2", "½").replace("-3/4", "¾")}″
+            </button>
+          {/each}
+        </div>
+        <label class="slider-field">
+          <span>Largo · <b>{u.l(lengthM, 0)} {u.length}</b></span>
+          <input type="range" min="30" max="180" step="15" value={lengthM} oninput={(e) => { stopPlay(); lengthM = e.currentTarget.valueAsNumber; frameIndex = null; }} />
+        </label>
+        <label class="slider-field">
+          <span>Presión de bomba · <b>{u.p(pumpPsi, 0)} {u.pressure}</b></span>
+          <input type="range" min="80" max="200" step="10" value={pumpPsi} oninput={(e) => { stopPlay(); pumpPsi = e.currentTarget.valueAsNumber; frameIndex = null; }} />
+        </label>
       </div>
-      <label class="slider-field">
-        <span>Largo · <b>{u.l(lengthM, 0)} {u.length}</b></span>
-        <input type="range" min="30" max="180" step="15" value={lengthM} oninput={(e) => { stopPlay(); lengthM = e.currentTarget.valueAsNumber; frameIndex = null; }} />
-      </label>
-      <label class="slider-field">
-        <span>Presión de bomba · <b>{u.p(pumpPsi, 0)} {u.pressure}</b></span>
-        <input type="range" min="80" max="200" step="10" value={pumpPsi} oninput={(e) => { stopPlay(); pumpPsi = e.currentTarget.valueAsNumber; frameIndex = null; }} />
-      </label>
-    </div>
+    {/if}
 
     <div class="ctrl-card">
       <h3>Elasticidad y velocidad de onda (a)</h3>
@@ -372,10 +438,101 @@
       </p>
     </div>
   </div>
+
+  {#if seed}
+    <details class="override-details">
+      <summary>Ajustar línea de prueba aparte (sin modificar tu tendida)</summary>
+      <div class="override-body">
+        <div class="btn-row">
+          {#each ["1-1/2", "1-3/4", "2-1/2", "4"] as id (id)}
+            <button
+              type="button"
+              class:on={overrideLine && hoseSizeId === id}
+              onclick={() => { stopPlay(); overrideLine = true; hoseSizeId = id; frameIndex = null; }}
+            >
+              {id.replace("-1/2", "½").replace("-3/4", "¾")}″
+            </button>
+          {/each}
+        </div>
+        <div class="override-sliders">
+          <label class="slider-field">
+            <span>Largo · <b>{u.l(lengthM, 0)} {u.length}</b></span>
+            <input type="range" min="15" max="240" step="15" value={lengthM} oninput={(e) => { stopPlay(); overrideLine = true; lengthM = e.currentTarget.valueAsNumber; frameIndex = null; }} />
+          </label>
+          <label class="slider-field">
+            <span>Presión de bomba · <b>{u.p(pumpPsi, 0)} {u.pressure}</b></span>
+            <input type="range" min="60" max="250" step="10" value={pumpPsi} oninput={(e) => { stopPlay(); overrideLine = true; pumpPsi = e.currentTarget.valueAsNumber; frameIndex = null; }} />
+          </label>
+        </div>
+      </div>
+    </details>
+  {/if}
 </div>
 
 <style>
   .wh-lab { display: grid; gap: 12px; }
+  .seed-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .seed-banner.overridden {
+    background: rgba(245, 158, 11, 0.1);
+    border-color: rgba(245, 158, 11, 0.4);
+  }
+  .seed-main { display: grid; gap: 2px; min-width: 0; }
+  .seed-kicker {
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7dd3fc;
+  }
+  .seed-banner.overridden .seed-kicker { color: #fcd34d; }
+  .seed-main strong { font-size: 14px; color: #fff; }
+  .seed-spec { font-family: var(--font-mono); font-size: 12px; color: var(--panel-ink); }
+  .seed-note { font-size: 11.5px; color: var(--panel-muted); line-height: 1.35; }
+  .seed-reset {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--accent);
+    background: rgba(59, 130, 246, 0.22);
+    color: #fff;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .override-details {
+    border-radius: 9px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-well);
+    padding: 8px 12px;
+  }
+  .override-details summary {
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--panel-muted);
+  }
+  .override-details[open] summary { color: #fff; margin-bottom: 10px; }
+  .override-body { display: grid; gap: 10px; }
+  .override-sliders {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 10px;
+  }
   .wh-bar {
     display: flex;
     flex-wrap: wrap;

@@ -3,7 +3,7 @@
   import { resolve } from "$app/paths";
   import { u } from "$lib/display-units.svelte.ts";
   import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
-  import { withElementIds } from "$hydraulics/scenario.ts";
+  import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
@@ -36,7 +36,7 @@
   import TruckPanel from "$lib/components/TruckPanel.svelte";
   import SupplyPanel from "$lib/components/SupplyPanel.svelte";
   import TankPanel from "$lib/components/TankPanel.svelte";
-  import ScenarioPicker from "$lib/components/ScenarioPicker.svelte";
+  import ScenarioPicker, { type PickerGroup } from "$lib/components/ScenarioPicker.svelte";
   import SavedLays from "$lib/components/SavedLays.svelte";
   import Offline from "$lib/components/Offline.svelte";
   import Novedades from "$lib/components/Novedades.svelte";
@@ -56,12 +56,15 @@
   // (still pre-cached offline by src/service-worker.ts) to keep initial mobile loads fast.
   const operatorDeck = lazyComponent(() => import("$lib/components/OperatorDeck.svelte"));
   const networksLab = lazyComponent(() => import("$lib/components/NetworksLab.svelte"));
+  const plt11Lab = lazyComponent(() => import("$lib/components/Plt11Lab.svelte"));
   const fireLab = lazyComponent(() => import("$lib/components/FireLab.svelte"));
   const spatialPlanLab = lazyComponent(() => import("$lib/components/SpatialPlanLab.svelte"));
+  const waterHammerDialog = lazyComponent(() => import("$lib/components/WaterHammerDialog.svelte"));
   const drillsDialog = lazyComponent(() => import("$lib/components/DrillsDialog.svelte"));
   const academyDialog = lazyComponent(() => import("$lib/components/AcademyDialog.svelte"));
   const fieldManualDialog = lazyComponent(() => import("$lib/components/FieldManualDialog.svelte"));
   import type { ManualSection } from "$lib/components/FieldManualDialog.svelte";
+  import type { WaterHammerSeed } from "$lib/components/WaterHammerLab.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import { drillById, type DrillDefinition } from "../model/drills.ts";
   import { runsOf } from "$lib/geometry/world.ts";
@@ -82,14 +85,19 @@
   import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
   import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
   import { setCompare, setTheme, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
+  import { sceneSession, specialScenarioTitle, type SpecialScenarioId } from "../state/session.svelte.ts";
 
   $effect(() => {
-    if (workspaceView === "fire") fireLab.load();
-    else if (workspaceView === "networks") networksLab.load();
+    if (sceneSession.specialScenario === "plt11") plt11Lab.load();
+    else if (sceneSession.specialScenario !== null) networksLab.load();
     else if (workspaceView === "pump-panel") operatorDeck.load();
+    else if (workspaceView === "scene") {
+      if (sceneSession.subView === "fire") fireLab.load();
+      else spatialPlanLab.load();
+    }
   });
   $effect(() => {
-    if (layProjection !== "profile") spatialPlanLab.load();
+    if (waterHammerOpen) waterHammerDialog.load();
   });
   $effect(() => {
     if (drillsOpen) drillsDialog.load();
@@ -126,6 +134,8 @@
   const scrubbed = $derived(workspace.scrubbedFrame);
   const scenario = $derived(scrubbed ? scrubbed.scenario : activeDocument.scenario);
   const scenarioTitle = $derived(scenario.name.trim() || "Escenario sin nombre");
+  const activeSpecial = $derived(sceneSession.specialScenario);
+  const displayTitle = $derived(activeSpecial ? specialScenarioTitle(activeSpecial) : scenarioTitle);
   /** The document's tank with this sitting's drained level (D2), or the scrubbed black-box frame. */
   const liveTank = $derived(scenario.source.tank
     ? {
@@ -164,11 +174,9 @@
   function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
-  /** Ephemeral workspace mode: 2D lay canvas, interactive pump panel, GGA networks lab, or two-zone fire lab. */
-  let workspaceView = $state<"lay" | "pump-panel" | "networks" | "fire">("lay");
-  /** Projection inside the main lay view: side elevation ("profile"), 2D building ("plan"), or synced 3D cutaway ("3d"). */
-  let layProjection = $state<"profile" | "plan" | "3d">("profile");
-  let projectionBarHeight = $state(0);
+  /** Ephemeral workspace mode: 1:1 side-profile lay, interactive pump panel, or unified Escena y Fuego (Planta 2D / Corte 3D / Fuego). */
+  let workspaceView = $state<"lay" | "pump-panel" | "scene">("lay");
+  let waterHammerOpen = $state(false);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
 
@@ -491,7 +499,17 @@
 
   function choosePreset(id: string) {
     const preset = content.byId.get(id)!;
+    sceneSession.specialScenario = null;
     loadShared(preset.scenario, true, id);
+  }
+
+  function chooseSpecialScenario(id: SpecialScenarioId) {
+    sceneSession.specialScenario = id;
+    deselect();
+  }
+
+  function returnToLay() {
+    sceneSession.specialScenario = null;
   }
 
   let scenarioMenu: HTMLDetailsElement | undefined = $state();
@@ -501,9 +519,9 @@
     menu.open = false;
     menu.querySelector("summary")?.focus();
   }
-  function openPicker(group: "examples" | "practices") {
+  function openPicker(group?: PickerGroup) {
     closeMenu(scenarioMenu);
-    picker.show(group);
+    picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
   }
   function closeOutsideMenus(event: PointerEvent) {
     for (const menu of [scenarioMenu, helpMenu]) {
@@ -514,6 +532,7 @@
   const runMoved = $derived(workspace.run.remainingGal !== null && workspace.run.remainingGal !== (scenario.source.tank?.remainingGal ?? null));
   const canReset = $derived(edited || runMoved);
   function newLine() {
+    sceneSession.specialScenario = null;
     workspace.restartPractice();
     pauseClock();
     applyDocument(wrapScenario(withElementIds(blankLine(scenario))));
@@ -524,6 +543,7 @@
     if (scenarioMenu) scenarioMenu.open = false;
   }
   function resetPreset() {
+    sceneSession.specialScenario = null;
     workspace.restartPractice();
     pauseClock();
     applyDocument(base);
@@ -547,6 +567,7 @@
   }
   /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
   function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
+    sceneSession.specialScenario = null;
     pauseClock();
     workspace.load(next, undoable, preset);
     practiceOpen = NFA_PRACTICE && !!next.exercise;
@@ -704,7 +725,59 @@
   const drillEvaluation = $derived(activeDrill ? activeDrill.evaluate(scenario, solution, liveTank) : null);
   const quickEvents = $derived(timeline.active ? quickEventsFor(activeDocument.scenario) : []);
 
+  const waterHammerSeed = $derived.by<WaterHammerSeed | null>(() => {
+    if (!lineScenario.sections.length) return null;
+    const totalLengthM = lineScenario.sections.reduce((acc, s) => acc + s.lengthM, 0);
+    const lastSection = lineScenario.sections.at(-1)!;
+    const resolved = resolvedNozzle(lineScenario.sections, lineScenario.nozzle);
+    const pumpPsi = pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi;
+    const mixedDiameters = new Set(lineScenario.sections.map((s) => s.diameterIn)).size > 1;
+    const notes: string[] = [];
+    if (mixedDiameters) {
+      notes.push(`modelo 1D uniforme con el diámetro del último tramo (${lastSection.diameterIn.toString().replace(".5", "½").replace(".75", "¾")}″)`);
+    }
+    if (network) notes.push("sobre la rama seleccionada (el modelo 1D no incluye ondas reflejadas en el bifurco)");
+    if (lineScenario.nozzle.design === "open-end") notes.push("punta abierta aproximada por descarga libre");
+    return {
+      label: network ? `${scenarioTitle} · ${lineName}` : scenarioTitle,
+      hoseSizeId: lastSection.hoseSizeId ?? null,
+      diameterIn: lastSection.diameterIn,
+      frictionCoefficient: lastSection.frictionCoefficient,
+      lengthM: Math.max(15, totalLengthM),
+      pumpPsi: Math.max(20, pumpPsi),
+      nozzleRatedFlowGpm: resolved.ratedFlowGpm,
+      nozzleRatedPsi: resolved.ratedPressurePsi,
+      uniformNote: notes.length ? `Tramo equivalente: ${notes.join("; ")}.` : undefined,
+    };
+  });
+
+  function openWaterHammer() {
+    if (!waterHammerSeed) return;
+    waterHammerOpen = true;
+  }
+
+  function adjustLayPressure(deltaPsi: number) {
+    if (scenario.source.pump?.mode === "rpm") {
+      const nextRpm = Math.max(
+        scenario.source.pump.curve.minRpm,
+        Math.min(scenario.source.pump.curve.maxRpm, scenario.source.pump.speedRpm + (deltaPsi > 0 ? 150 : -150)),
+      );
+      runIntent({ kind: "set-pump-speed", speedRpm: nextRpm });
+      return;
+    }
+    const nextPsi = Math.max(0, Math.min(400, Math.round(scenario.source.pressurePsi + deltaPsi)));
+    runIntent({ kind: "set-source-pressure", pressurePsi: nextPsi });
+  }
+
+  function swapActiveLineHose(hoseSizeId: string) {
+    const ids = lineScenario.sections.map((s) => s.id).filter((id): id is string => !!id);
+    for (const sectionId of ids) {
+      runIntent({ kind: "set-section-hose", line: view.path, sectionId, hoseSizeId });
+    }
+  }
+
   function startDrill(drill: DrillDefinition) {
+    sceneSession.specialScenario = null;
     workspace.startDrill(drill.id, performance.now());
     workspaceView = drill.defaultView;
     selectedPath = [];
@@ -765,7 +838,7 @@
 
 </script>
 
-<svelte:head><title>{scenarioTitle} · Simulador hidráulico</title></svelte:head>
+<svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
 <svelte:window
   onkeydown={onKey}
   onpointerdown={closeOutsideMenus}
@@ -792,6 +865,14 @@
         currentPumpPsi={pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi}
         onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })}
       />
+    {/if}
+    {#if waterHammerSeed}
+      <section class="hammer-card" aria-label="Prueba de golpe de ariete">
+        <button type="button" class="hammer-trigger" onclick={openWaterHammer}>
+          <strong>⚡ Golpe de ariete</strong>
+          <span>Prueba el pico de presión al cerrar este pitón rápido vs. lento</span>
+        </button>
+      </section>
     {/if}
   {/if}
   {#if selection?.kind === "pump"}
@@ -831,6 +912,7 @@
     tree={scenario}
     {outlets}
     onLine={selectLine}
+    onOpenWaterHammer={waterHammerSeed ? openWaterHammer : undefined}
   />
   {/if}
 {/snippet}
@@ -897,42 +979,47 @@
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={workspaceView !== "lay"} class:plan-mode={workspaceView === "lay" && layProjection !== "profile"} class:has-practice={workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
+<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={activeSpecial !== null || workspaceView !== "lay"} class:has-practice={!activeSpecial && workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
   <header class="top" bind:clientHeight={headerHeight}>
     <div class="scenario-heading">
       {#if compactHeader}
         <h1><button type="button" class="compact-scenario" data-tour="escenario" aria-haspopup="dialog"
-          aria-label={`Cambiar escenario: ${scenarioTitle}`} onclick={() => openPicker(activeDocument.exercise ? "practices" : "examples")}>
-          <span>{scenarioTitle}</span> <em aria-hidden="true">▾</em>
+          aria-label={`Cambiar escenario: ${displayTitle}`} onclick={() => openPicker()}>
+          <span>{displayTitle}</span> <em aria-hidden="true">▾</em>
         </button></h1>
       {:else}
         <div class="scenario-title">
-          <span class="scenario-label">Escenario actual</span>
-          <h1>{scenarioTitle}</h1>
+          <span class="scenario-label">{activeSpecial ? "Escenario especial" : "Escenario actual"}</span>
+          <h1>{displayTitle}</h1>
         </div>
         <button type="button" class="switch-scenario" data-tour="escenario" aria-haspopup="dialog"
-          onclick={() => openPicker(activeDocument.exercise ? "practices" : "examples")}>Cambiar escenario</button>
+          onclick={() => openPicker()}>Cambiar escenario</button>
       {/if}
     </div>
     <div class="nav-group">
-      <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
-        <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
-        <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>{compactHeader ? "Bomba" : "Panel de bomba"}</button>
-        <button type="button" role="tab" aria-selected={workspaceView === "networks"} class:on={workspaceView === "networks"} onclick={() => (workspaceView = "networks")}>Redes</button>
-        <button type="button" role="tab" aria-selected={workspaceView === "fire"} class:on={workspaceView === "fire"} onclick={() => (workspaceView = "fire")}>Fuego</button>
-      </div>
-      <button
-        type="button"
-        class="drills-btn"
-        class:active={!!activeDrill || timeline.active}
-        aria-haspopup="dialog"
-        onclick={() => (drillsOpen = true)}
-      >
-        {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
-        Simulacros
-      </button>
+      {#if activeSpecial}
+        <button type="button" class="return-lay-btn" onclick={returnToLay}>
+          ← Volver a mi tendida
+        </button>
+      {:else}
+        <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
+          <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
+          <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>{compactHeader ? "Bomba" : "Panel de bomba"}</button>
+          <button type="button" role="tab" aria-selected={workspaceView === "scene"} aria-label="Escena y Fuego" class:on={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{compactHeader ? "Escena" : "Escena y Fuego"}</button>
+        </div>
+        <button
+          type="button"
+          class="drills-btn"
+          class:active={!!activeDrill || timeline.active}
+          aria-haspopup="dialog"
+          onclick={() => (drillsOpen = true)}
+        >
+          {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
+          Simulacros
+        </button>
+      {/if}
     </div>
-    {#if !compactHeader}{@render historyControls()}{/if}
+    {#if !compactHeader && !activeSpecial}{@render historyControls()}{/if}
     <details class="scenario" bind:this={scenarioMenu}>
       <summary aria-label="Opciones del escenario" title="Opciones del escenario" onclick={() => { if (helpMenu) helpMenu.open = false; }}>
         Opciones <span aria-hidden="true">▾</span>
@@ -958,7 +1045,7 @@
     <details class="help" bind:this={helpMenu}>
       <summary class="gear" data-tour="help" aria-label="Ayuda" title="Ayuda" onclick={() => { if (scenarioMenu) scenarioMenu.open = false; }}>?</summary>
       <div class="scenario-menu">
-        <button type="button" onclick={() => openManual(workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "networks" ? "networks" : workspaceView === "fire" ? "fire" : layProjection !== "profile" ? "spatial" : "lay")}>Manual de uso y glosario</button>
+        <button type="button" onclick={() => openManual(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay")}>Manual de uso y glosario</button>
         <a href={resolve("/acerca-de")}>Acerca de · métodos y fuentes</a>
         <button type="button" onclick={startTour}>Ver recorrido</button>
         <button type="button" onclick={openNovedades}>Novedades</button>
@@ -970,34 +1057,101 @@
     <button type="button" class="gear" aria-label="Ajustes" title="Ajustes: método, altura de piso, accesorios, vista" onclick={() => (settingsOpen = true)}>⚙</button>
   </header>
 
-  {#if workspaceView === "fire"}
+  {#if activeSpecial === "plt11"}
     <main class="deck-stage">
-      {#if fireLab.Component}
-        <fireLab.Component
-          layFlowGpm={deliveredFlow(result) ?? 0}
-          totalPumpFlowGpm={totalFlow ?? deliveredFlow(result) ?? 0}
-          nozzlePressurePsi={result.nozzlePressurePsi}
-          nozzlePattern={lineScenario.nozzle.pattern}
-          nozzleDesign={lineScenario.nozzle.design}
-          tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
-          scenarioName={scenarioTitle}
-          onReturnToLay={() => (workspaceView = "lay")}
-          onOpenManual={() => openManual("fire")}
-        />
-      {:else if fireLab.error}
-        <div class="lazy-err" role="status"><span>{fireLab.error}</span><button type="button" onclick={() => fireLab.retry()}>Reintentar</button></div>
-      {:else}
-        <p class="lazy-note" role="status">Cargando laboratorio Fuego…</p>
-      {/if}
+      <section class="plt-shell" aria-label="Plataforma aérea PLT-11">
+        <header class="plt-head">
+          <div class="plt-title">
+            <span class="plt-badge">Aparato especial</span>
+            <h2>PLT-11 · Plataforma aérea HT3S-85</h2>
+            <span class="plt-pill">Escenario especial · tu tendida sigue guardada</span>
+          </div>
+          <div class="plt-actions">
+            <button type="button" class="plt-btn" onclick={() => openManual("networks")}>? Manual</button>
+          </div>
+        </header>
+        {#if plt11Lab.Component}
+          <plt11Lab.Component />
+        {:else if plt11Lab.error}
+          <div class="lazy-err" role="status"><span>{plt11Lab.error}</span><button type="button" onclick={() => plt11Lab.retry()}>Reintentar</button></div>
+        {:else}
+          <p class="lazy-note" role="status">Cargando módulo PLT-11…</p>
+        {/if}
+      </section>
     </main>
-  {:else if workspaceView === "networks"}
+  {:else if activeSpecial !== null}
     <main class="deck-stage">
       {#if networksLab.Component}
-        <networksLab.Component methodId={scenario.methodId} onOpenManual={() => openManual("networks")} />
+        <networksLab.Component
+          methodId={scenario.methodId}
+          activeLab={activeSpecial}
+          onSelectLab={(lab) => (sceneSession.specialScenario = lab)}
+          onOpenManual={() => openManual("networks")}
+        />
       {:else if networksLab.error}
         <div class="lazy-err" role="status"><span>{networksLab.error}</span><button type="button" onclick={() => networksLab.retry()}>Reintentar</button></div>
       {:else}
-        <p class="lazy-note" role="status">Cargando laboratorio de Redes…</p>
+        <p class="lazy-note" role="status">Cargando escenario de red…</p>
+      {/if}
+    </main>
+  {:else if workspaceView === "scene"}
+    <main class="deck-stage">
+      <div class="scene-subtabs" role="tablist" aria-label="Vistas de Escena y Fuego">
+        <button type="button" role="tab" aria-selected={sceneSession.subView === "plan"} class:on={sceneSession.subView === "plan"} onclick={() => (sceneSession.subView = "plan")}>
+          {phone ? "Planta 2D" : "Planta 2D · edificio y ruta"}
+        </button>
+        <button type="button" role="tab" aria-selected={sceneSession.subView === "3d"} class:on={sceneSession.subView === "3d"} onclick={() => (sceneSession.subView = "3d")}>
+          {phone ? "Corte 3D" : "Corte 3D · estructura y humo"}
+        </button>
+        <button type="button" role="tab" aria-selected={sceneSession.subView === "fire"} class:on={sceneSession.subView === "fire"} onclick={() => (sceneSession.subView = "fire")}>
+          {phone ? "Curvas fuego" : "Curvas de fuego · enfriamiento"}
+        </button>
+      </div>
+      {#if sceneSession.subView === "fire"}
+        {#if fireLab.Component}
+          <fireLab.Component
+            layFlowGpm={deliveredFlow(result) ?? 0}
+            totalPumpFlowGpm={totalFlow ?? deliveredFlow(result) ?? 0}
+            nozzlePressurePsi={result.nozzlePressurePsi}
+            nozzlePattern={lineScenario.nozzle.pattern}
+            nozzleDesign={lineScenario.nozzle.design}
+            tankRemainingGal={liveTank && !scenario.source.hydrant && !scenario.source.pool ? liveTank.remainingGal : null}
+            scenarioName={scenarioTitle}
+            pumpPsi={pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi}
+            mainHoseSizeId={lineScenario.sections[0]?.hoseSizeId ?? null}
+            onAdjustPressure={adjustLayPressure}
+            onSwapHose={lineScenario.sections.length ? swapActiveLineHose : undefined}
+            onReturnToLay={() => (workspaceView = "lay")}
+            onOpenManual={() => openManual("fire")}
+          />
+        {:else if fireLab.error}
+          <div class="lazy-err" role="status"><span>{fireLab.error}</span><button type="button" onclick={() => fireLab.retry()}>Reintentar</button></div>
+        {:else}
+          <p class="lazy-note" role="status">Cargando curvas de fuego…</p>
+        {/if}
+      {:else if !lineScenario.sections.length}
+        <div class="scene-empty" role="status">
+          <strong>Esta descarga aún no tiene manguera conectada.</strong>
+          <p>Agrega al menos un tramo en Tendida para trazar la ruta en Planta 2D y Corte 3D, o pasa a Curvas de fuego.</p>
+          <div class="scene-empty-actions">
+            <button type="button" onclick={() => (workspaceView = "lay")}>Ir a Tendida</button>
+            <button type="button" onclick={() => (sceneSession.subView = "fire")}>Ver Curvas de fuego</button>
+          </div>
+        </div>
+      {:else if spatialPlanLab.Component}
+        <spatialPlanLab.Component
+          line={lineScenario}
+          path={view.path}
+          {result}
+          mode={sceneSession.subView === "3d" ? "3d" : "plan"}
+          onIntent={runIntent}
+          onOpenFireLab={() => (sceneSession.subView = "fire")}
+          onOpenManual={() => openManual("spatial")}
+        />
+      {:else if spatialPlanLab.error}
+        <div class="lazy-err" role="status"><span>{spatialPlanLab.error}</span><button type="button" onclick={() => spatialPlanLab.retry()}>Reintentar</button></div>
+      {:else}
+        <p class="lazy-note" role="status">Cargando escena espacial…</p>
       {/if}
     </main>
   {:else if workspaceView === "pump-panel"}
@@ -1034,6 +1188,7 @@
           onIntent={runIntent}
           onToggleClock={toggleClock}
           onViewLine={openLineFromDeck}
+          onOpenWaterHammer={waterHammerSeed ? openWaterHammer : undefined}
           onOpenManual={() => openManual("pump-panel")}
         />
       {:else if operatorDeck.error}
@@ -1101,37 +1256,8 @@
         <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
       </div>
     {/if}
-    {#if lineScenario.sections.length}
-      <div class="projection-bar" bind:clientHeight={projectionBarHeight} role="tablist" aria-label="Proyección de la tendida">
-        <button type="button" role="tab" aria-selected={layProjection === "profile"} class:on={layProjection === "profile"} onclick={() => (layProjection = "profile")}>
-          {phone ? "Perfil" : "Perfil · elevación"}
-        </button>
-        <button type="button" role="tab" aria-selected={layProjection === "plan"} class:on={layProjection === "plan"} onclick={() => (layProjection = "plan")}>
-          {phone ? "Planta 2D" : "Planta 2D · edificio"}
-        </button>
-        <button type="button" role="tab" aria-selected={layProjection === "3d"} class:on={layProjection === "3d"} onclick={() => (layProjection = "3d")}>
-          {phone ? "Corte 3D" : "Corte 3D · edificio"}
-        </button>
-      </div>
-    {/if}
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
-    {:else if layProjection !== "profile" && lineScenario.sections.length}
-      {#if spatialPlanLab.Component}
-        <spatialPlanLab.Component
-          line={lineScenario}
-          path={view.path}
-          {result}
-          mode={layProjection === "3d" ? "3d" : "plan"}
-          onIntent={runIntent}
-          onOpenFireLab={() => (workspaceView = "fire")}
-          onOpenManual={() => openManual("spatial")}
-        />
-      {:else if spatialPlanLab.error}
-        <div class="lazy-err" role="status"><span>{spatialPlanLab.error}</span><button type="button" onclick={() => spatialPlanLab.retry()}>Reintentar</button></div>
-      {:else}
-        <p class="lazy-note" role="status">Cargando vista espacial…</p>
-      {/if}
     {:else}
     <Canvas
       scenario={lineScenario}
@@ -1147,7 +1273,7 @@
       visibleBottom={canvasBottom}
       headerHeightPx={headerHeight}
       bottomInsetPx={pressureDockHeight}
-      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0) + (projectionBarHeight > 0 ? projectionBarHeight + 6 : 0)}
+      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0)}
       floorM={scenario.floorHeightM}
       onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
       onFocusMissing={(joint) => {
@@ -1210,7 +1336,17 @@
 </div>
 
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Importar archivo de escenario" />
-<ScenarioPicker bind:this={picker} {examples} {practices} current={edited ? null : presetId} onPick={choosePreset} onOpenSaved={s => loadShared(s, true)} onManageSaved={() => libraryOpen = true} />
+<ScenarioPicker
+  bind:this={picker}
+  {examples}
+  {practices}
+  current={edited ? null : presetId}
+  {activeSpecial}
+  onPick={choosePreset}
+  onPickSpecial={chooseSpecialScenario}
+  onOpenSaved={s => loadShared(s, true)}
+  onManageSaved={() => libraryOpen = true}
+/>
 <SavedLays open={libraryOpen} scenario={activeDocument} onOpen={s => loadShared(s, true)} onClose={() => libraryOpen = false} />
 <ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
@@ -1258,6 +1394,18 @@
   />
 {/if}
 
+{#if waterHammerDialog.Component}
+  <waterHammerDialog.Component
+    open={waterHammerOpen}
+    seed={waterHammerSeed}
+    onClose={() => (waterHammerOpen = false)}
+    onOpenManual={() => {
+      waterHammerOpen = false;
+      openManual("lay");
+    }}
+  />
+{/if}
+
 <UpdateBanner />
 
 <Settings
@@ -1274,7 +1422,7 @@
   onTheme={setTheme}
 />
 
-{#if workspaceView === "lay" && phone && !landscape}
+{#if !activeSpecial && workspaceView === "lay" && phone && !landscape}
   <Sheet viewportHeight={viewportHeight} bottomInset={keyboardBottom} onClosedHeight={(height) => (closedSheetHeight = height)} selectionKey={JSON.stringify([selectedPath, selection])} {summary} {sheet} onSheet={(s) => (sheet = s)}>
     {#if sheet === "full" && selection?.kind === "pump" && !(activeDocument.exercise && pumpTab === "discharges")}
       {@render pumpPanel("full")}
@@ -1292,48 +1440,161 @@
     {#if shortPortrait && selection === null}{#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}{@render side()}{/if}
     {@render results()}
   </Sheet>
-{:else if workspaceView === "lay" && !landscape && !budgetVisible && lineScenario.sections.length}
+{:else if !activeSpecial && workspaceView === "lay" && !landscape && !budgetVisible && lineScenario.sections.length}
   <div class="dock" bind:clientHeight={pressureDockHeight} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} compact /></div>
 {/if}
 
 <style>
   .empty-summary { display: grid; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); font-size: 13px; }.empty-summary span { color: var(--muted); }
   .telemetry-wrap, .compare-wrap, .live-wrap { margin-bottom: 8px; }
-  .projection-bar {
+  .scene-subtabs {
     display: flex;
     gap: 4px;
-    margin-bottom: 6px;
     padding: 3px;
     border-radius: var(--radius-sm);
     background: var(--band);
     border: 1px solid var(--line);
   }
-  .projection-bar button {
+  .scene-subtabs button {
     flex: 1 1 0;
     min-height: 44px;
-    padding: 4px 8px;
+    padding: 4px 10px;
     border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;
     color: var(--muted);
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 650;
     cursor: pointer;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .projection-bar button.on {
+  .scene-subtabs button.on {
     background: var(--surface);
     border-color: var(--line-strong);
     color: var(--accent);
     box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08);
   }
+  .scene-empty {
+    display: grid;
+    gap: 8px;
+    padding: 18px 16px;
+    border-radius: var(--radius);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
+  }
+  .scene-empty p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+  .scene-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scene-empty-actions button {
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .scene-empty-actions button:first-child { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .return-lay-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .return-lay-btn:hover { background: var(--accent); color: #fff; }
+  .hammer-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    padding: 8px;
+  }
+  .hammer-trigger {
+    width: 100%;
+    min-height: 44px;
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    text-align: left;
+    border-radius: var(--radius-sm);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    background: var(--accent-soft);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  .hammer-trigger strong { font-size: 13px; color: var(--accent); }
+  .hammer-trigger span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+  .hammer-trigger:hover { border-color: var(--accent); }
+  .plt-shell {
+    display: grid;
+    gap: 12px;
+    padding: 14px;
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--panel-ink);
+    border: 1px solid var(--panel-line);
+    box-shadow: var(--shadow-card);
+  }
+  .plt-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--panel-line);
+  }
+  .plt-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .plt-badge {
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .plt-title h2 { margin: 0; font-size: 17px; color: #fff; }
+  .plt-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-well);
+    color: var(--panel-muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .plt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .plt-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--panel-line);
+    background: var(--panel-2);
+    color: var(--panel-muted);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .plt-btn:hover { color: #fff; border-color: var(--accent); }
   @media (min-width: 1024px) {
     .telemetry-wrap { margin-bottom: 5px; }
-    .projection-bar { margin-bottom: 5px; padding: 2px; }
-    .projection-bar button { min-height: 32px; padding: 2px 8px; font-size: 12px; }
   }
   .app.phone .compare-wrap, .app.phone .live-wrap { margin-bottom: 4px; }
   .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
@@ -1568,20 +1829,6 @@
   }
   .app.phone.panel-mode {
     padding: 8px 8px 24px;
-  }
-  .app.phone.plan-mode,
-  .app.phone.short-portrait.plan-mode {
-    height: auto;
-    min-height: var(--viewport-height, 100dvh);
-    overflow: visible;
-    grid-template-rows: auto auto auto;
-    padding-bottom: calc(var(--sheet-closed) + 18px);
-  }
-  .app.phone.plan-mode.has-practice {
-    grid-template-rows: auto auto auto auto;
-  }
-  .app.phone.short-portrait.plan-mode .operating-header {
-    overflow: visible;
   }
   @media (max-width: 1023px) { .field input { font-size: 16px; } }
   .lazy-note, .lazy-err {

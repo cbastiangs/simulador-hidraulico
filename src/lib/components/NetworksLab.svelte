@@ -2,44 +2,32 @@
   import { u } from "$lib/display-units.svelte.ts";
   import type { MethodId } from "$hydraulics/references.ts";
   import {
-    DEFAULT_RELAY,
-    DEFAULT_SIAMESE,
-    DEFAULT_STANDPIPE,
     solveRelayNetwork,
     solveSiameseNetwork,
     solveStandpipeNetwork,
     type NetworkLabKind,
-    type RelayConfig,
-    type SiameseConfig,
     type SiameseModelId,
-    type StandpipeConfig,
   } from "../../model/networks.ts";
+  import { resetSpecialScenario, sceneSession } from "../../state/session.svelte.ts";
 
-  import { lazyComponent } from "$lib/lazy.svelte.ts";
-
-  const waterHammerLab = lazyComponent(() => import("./WaterHammerLab.svelte"));
-  const plt11Lab = lazyComponent(() => import("./Plt11Lab.svelte"));
-
-  // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2),
-  // 1D Method-of-Characteristics Water-Hammer Lab (Act II.3), and evidence-only PLT-11
-  // aerial platform / water-tower module (Act II.4).
+  // Interactive Fireground Networks Lab powered by our pure-TS GGA solver (Act II.2).
   let {
     methodId = "physical",
+    activeLab = "relay",
+    onSelectLab,
+    onReturnToLay,
     onOpenManual,
   }: {
     methodId?: MethodId;
+    activeLab?: NetworkLabKind;
+    onSelectLab?: (lab: NetworkLabKind) => void;
+    onReturnToLay?: () => void;
     onOpenManual?: () => void;
   } = $props();
 
-  let activeLab = $state<NetworkLabKind | "hammer" | "plt11">("relay");
-
-  $effect(() => {
-    if (activeLab === "hammer") waterHammerLab.load();
-    else if (activeLab === "plt11") plt11Lab.load();
-  });
-  let relay = $state<RelayConfig>({ ...DEFAULT_RELAY });
-  let siamese = $state<SiameseConfig>({ ...DEFAULT_SIAMESE });
-  let standpipe = $state<StandpipeConfig>({ ...DEFAULT_STANDPIPE });
+  const relay = $derived(sceneSession.relay);
+  const siamese = $derived(sceneSession.siamese);
+  const standpipe = $derived(sceneSession.standpipe);
 
   const relayRes = $derived(solveRelayNetwork({ ...relay, methodId }));
   const siameseRes = $derived(solveSiameseNetwork({ ...siamese, methodId }));
@@ -53,10 +41,13 @@
     { id: "5", label: "5″ LDH (C=0.08)" },
   ];
 
+  function selectLab(next: NetworkLabKind) {
+    if (onSelectLab) onSelectLab(next);
+    else sceneSession.specialScenario = next;
+  }
+
   function resetCurrent() {
-    if (activeLab === "relay") relay = { ...DEFAULT_RELAY };
-    else if (activeLab === "siamese") siamese = { ...DEFAULT_SIAMESE };
-    else standpipe = { ...DEFAULT_STANDPIPE };
+    resetSpecialScenario(activeLab);
   }
 
   function statusLabel(status: string): string {
@@ -81,28 +72,23 @@
     <div class="lab-title">
       <span class="badge">Redes · Solver GGA</span>
       <h2>Relevos, siamesas y columnas en altura</h2>
-      <span class="independent-pill">Laboratorio independiente · no modifica tu tendida</span>
+      <span class="independent-pill">Escenario multi-camión · tu tendida sigue guardada</span>
     </div>
     <div class="lab-nav">
       <div class="lab-seg" role="tablist" aria-label="Tipo de red">
-        <button type="button" role="tab" aria-selected={activeLab === "relay"} class:on={activeLab === "relay"} onclick={() => (activeLab = "relay")}>
+        <button type="button" role="tab" aria-selected={activeLab === "relay"} class:on={activeLab === "relay"} onclick={() => selectLab("relay")}>
           Relevo de bombas
         </button>
-        <button type="button" role="tab" aria-selected={activeLab === "siamese"} class:on={activeLab === "siamese"} onclick={() => (activeLab = "siamese")}>
+        <button type="button" role="tab" aria-selected={activeLab === "siamese"} class:on={activeLab === "siamese"} onclick={() => selectLab("siamese")}>
           Siamesa / paralelas
         </button>
-        <button type="button" role="tab" aria-selected={activeLab === "standpipe"} class:on={activeLab === "standpipe"} onclick={() => (activeLab = "standpipe")}>
+        <button type="button" role="tab" aria-selected={activeLab === "standpipe"} class:on={activeLab === "standpipe"} onclick={() => selectLab("standpipe")}>
           Columna húmeda · FDC
         </button>
-        <button type="button" role="tab" aria-selected={activeLab === "hammer"} class:on={activeLab === "hammer"} onclick={() => (activeLab = "hammer")}>
-          Golpe de ariete
-        </button>
-        <button type="button" role="tab" aria-selected={activeLab === "plt11"} class:on={activeLab === "plt11"} onclick={() => (activeLab = "plt11")}>
-          PLT-11 · Torre
-        </button>
       </div>
-      {#if activeLab !== "hammer" && activeLab !== "plt11"}<button type="button" class="reset-btn" onclick={resetCurrent}>Restablecer</button>{/if}
+      <button type="button" class="reset-btn" onclick={resetCurrent}>Restablecer</button>
       {#if onOpenManual}<button type="button" class="reset-btn manual-link" onclick={onOpenManual}>? Manual</button>{/if}
+      {#if onReturnToLay}<button type="button" class="reset-btn back-btn" onclick={onReturnToLay}>← Volver a mi tendida</button>{/if}
     </div>
   </header>
 
@@ -359,28 +345,6 @@
       </div>
     </div>
 
-  {:else if activeLab === "hammer"}
-    {#if waterHammerLab.Component}
-      <waterHammerLab.Component />
-    {:else if waterHammerLab.error}
-      <div class="alert danger" role="status">
-        {waterHammerLab.error}
-        <button type="button" class="reset-btn" onclick={() => waterHammerLab.retry()}>Reintentar</button>
-      </div>
-    {:else}
-      <p class="loading-note" role="status">Cargando laboratorio de golpe de ariete…</p>
-    {/if}
-  {:else if activeLab === "plt11"}
-    {#if plt11Lab.Component}
-      <plt11Lab.Component />
-    {:else if plt11Lab.error}
-      <div class="alert danger" role="status">
-        {plt11Lab.error}
-        <button type="button" class="reset-btn" onclick={() => plt11Lab.retry()}>Reintentar</button>
-      </div>
-    {:else}
-      <p class="loading-note" role="status">Cargando módulo PLT-11…</p>
-    {/if}
   {:else}
     <!-- STANDPIPE KPI STRIP -->
     <div class="kpi-strip">
@@ -592,6 +556,7 @@
     cursor: pointer;
   }
   .reset-btn:hover { color: #fff; border-color: var(--accent); }
+  .back-btn { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
 
   .kpi-strip {
     display: grid;
@@ -696,5 +661,4 @@
     white-space: nowrap;
   }
   .btn-row button.on { border-color: var(--accent); background: rgba(59, 130, 246, 0.24); color: #fff; }
-  .loading-note { margin: 0; padding: 18px 14px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--panel-line); color: var(--panel-muted); font-size: 13px; }
 </style>
