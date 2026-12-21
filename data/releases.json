@@ -171,5 +171,44 @@
         "text": "Mejoras visuales en la vista Perfil 2D (manómetros más legibles, mangueras con volumen, chorro con punto de impacto y pitones automáticos diferenciados) y corrección del recorte inferior y de Rayos X en pantallas medianas."
       }
     ]
+  },
+  {
+    "id": "2026.12.21",
+    "date": "2026-12-21",
+    "published_at": "2026-12-21T01:30:04.346Z",
+    "items": [
+      {
+        "kind": "new",
+        "text": "El Perfil 2D ahora parte en escala física real 1:1 en metros (autobomba, pitón y mangueras proporcionados) con botón «Nav» opcional para ampliar equipo al navegar tendidas largas."
+      },
+      {
+        "kind": "new",
+        "text": "Panel de bomba reordenado según el flujo del agua (Abastecimiento → Admisión → Descarga maestra) con avisos de cambio de fuente y tarjetas de ayuda rápida «?»."
+      },
+      {
+        "kind": "new",
+        "text": "Nuevo Manual de uso y glosario integrado con buscador desde «? Ayuda» y accesos contextuales en Panel de bomba, Planta 2D/3D, Redes y Fuego."
+      },
+      {
+        "kind": "new",
+        "text": "Nuevo selector de tema Auto / Claro / Oscuro en Ajustes con paleta oscura completa y enfriamiento efectivo como indicador principal en Fuego."
+      },
+      {
+        "kind": "fix",
+        "text": "Los simulacros ya nunca sobrescriben tu tendida guardada y conservan tu historial de deshacer al salir."
+      },
+      {
+        "kind": "fix",
+        "text": "En relevos de bombas, si la admisión supera la meta del gobernador, el camión cae a paso directo con aviso en lugar de absorber presión."
+      },
+      {
+        "kind": "fix",
+        "text": "Se corrige el reparto de potencia en pitones automáticos, la exportación CSV e impresión de tabla de bomba, la cuarentena de filas dañadas en Mis líneas y el aviso de gravedad/admisión en Caudal objetivo (Q→P)."
+      },
+      {
+        "kind": "fix",
+        "text": "Mejoras de accesibilidad y manejo táctil: objetivos de 44 px, teclado numérico decimal, movimiento reducido en manómetros, aviso de sobrepresión por encima de 300 psi y respaldo sin conexión en rutas."
+      }
+    ]
   }
 ]
