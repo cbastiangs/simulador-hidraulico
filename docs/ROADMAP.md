@@ -30,6 +30,16 @@ an adapter piece.
 - **Where:** any browser, from a projector to an older phone. Static files,
   works offline, no login. Can be embedded in fd-app (iframe or web
   component) without sharing its stack.
+- **Phone scope** (owner, 2026-12-22). A phone has to do three jobs well:
+  open a lay from a link or QR code; change the pressure, a hose, a nozzle or
+  a valve and see the effect; and do a drill. Building a lay from scratch,
+  placing hoses on the plan or in 3D, `Redes y torre`, water hammer and the
+  fire views belong to bigger screens: what already works on a phone stays,
+  with no more phone polish. A phone problem is urgent only when it breaks one
+  of the three jobs. The simplified phone view is the same `Tendida` with less
+  around it, never a separate mode. Why phones count at all: in Peru 90.2 % of
+  internet users go online by phone, 18.9 % by laptop, and 36.4 % of homes
+  have a computer ([INEI, April to June 2026](https://www.inei.gob.pe/media/MenuRecursivo/boletines/boletin-tic-iit2026.pdf)).
 - **Later, same app:** an aerial (ladder/platform) module (§8).
 
 ## 2. What it must make easy to show

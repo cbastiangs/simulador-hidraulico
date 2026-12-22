@@ -38,6 +38,7 @@
   import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
   import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
   import CanvasHose from "$lib/canvas/CanvasHose.svelte";
+  import { labelHits, placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
     GALLONS_PER_PARTICLE,
     branchHoseLayout,
@@ -498,19 +499,6 @@
     onPick?.(pathOf(next), line?.nozzle.id === undefined ? { kind: "pump" } : { kind: "nozzle", id: line.nozzle.id });
     say(`Pitón de ${nameOf(next)}`);
   }
-  /** Coincident nozzles stagger their reach pills: this line's place among them. */
-  function endDrop(key: string) {
-    const g = endGroups.find((grp) => grp.some((e) => e.key === key));
-    if (!g) return 0;
-    const keys = lineOrder.filter((k) => g.some((e) => e.key === k));
-    return Math.max(0, keys.indexOf(key));
-  }
-  /** True when no other branch nozzle sits higher than this nozzle (so its pill rides above its arc). */
-  function isTopStream(endY: number) {
-    if (!otherLines.length) return true;
-    const minY = Math.min(layout.nodes[last].y, ...otherLines.map((o) => o.layout.nodes.at(-1)!.y));
-    return endY <= minY + 1;
-  }
 
   const js = $derived(joints(scenario).map((j) => (junctionAtJoint(j.index) ? { ...j, mismatch: false, auto: false, missing: false, placed: [] } : j)));
   const missing = $derived(js.filter((j) => j.missing));
@@ -845,14 +833,8 @@
       offsetPx: 0,
       reduced: reducedMotion,
     };
-    return { ...reach, unitsPerM, screen: k / nozzleK, label: reachLabel(reach, u), drops };
+    return { ...reach, unitsPerM, screen: k / nozzleK, drops };
   }
-  /** The visible canvas's edges from a nozzle at world (x, y), in its icon units (NozzleDrawing `view`). */
-  const jetView = (x: number, y: number) => ({
-    right: ((camX + viewWidth) / zoom - x) / nozzleK,
-    top: (camY / zoom - y) / nozzleK,
-    bottom: ((camY + viewHeight - coverPx) / zoom - y) / nozzleK,
-  });
 
   const selectedHose = $derived(selectedSectionIndex >= 0 ? layout.hoses[selectedSectionIndex] : undefined);
   // The nozzle joint's fittings are edited in the inspector: its handle works the bale.
@@ -1075,6 +1057,64 @@
       }),
     );
   });
+  /** Every drawn gauge with its reading (and, on a branched lay, its line's name and flow), in screen px: labels keep off them. */
+  const gaugeBoxes = $derived.by((): Box[] => {
+    const scale = gaugeK * zoom;
+    const box = (g: { x: number; y: number }, name: string): Box => {
+      const x = g.x * zoom - camX;
+      const y = g.y * zoom - camY;
+      const half = (name ? Math.max(gaugeWidth / 2, name.length * 3.4 + 10) : CLEAR_HALF_W) * scale;
+      return { x1: x - half, x2: x + half, y1: y - (name ? 46 : CLEAR_ABOVE) * scale, y2: y + (name ? 58 : CLEAR_BELOW) * scale };
+    };
+    return [
+      ...gauges.flatMap((g, i) => (Number.isFinite(layout.nodes[i].pressurePsi) ? [box(g, i > firstWye ? editedName : "")] : [])),
+      ...otherLines.flatMap((o, li) => otherGauges[li].flatMap((g) => (g ? [box(g, o.name)] : []))),
+    ];
+  });
+
+  /**
+   * Every flowing stream and what its label says: "Alcance" is implied on a branched lay, where the line's dot leads.
+   * The shorter wording keeps the caveat, so an untested distance never reads as a tested one.
+   */
+  const streams = $derived(
+    [
+      { key: editedKey, view, result, node: layout.nodes[last] },
+      ...otherLines.map((o) => ({ key: o.key, view: o.view, result: o.result, node: o.layout.nodes.at(-1)! })),
+    ].flatMap(({ key, view: line, result: r, node }) => {
+      const jet = jetOf(line, r);
+      const size = Math.hypot(jet.reachM, jet.riseScaleM) * PX_PER_M;
+      if (size * zoom < 1) return [];
+      const aim = (line.line.nozzle.aimDeg * Math.PI) / 180;
+      const color = otherLines.length ? colorOf(key) : null;
+      const text = reachLabel(jet, u).replace(/^Alcance total\s+/, color ? "" : "Alcance ");
+      const texts = [...new Set([text, text.replace(/^Dibujo i/, "I").replace(/^Proyección /, "")])];
+      // The nozzle drawings are 47 to 66 units long: the tip, near enough to seat a label.
+      const tip = { x: node.x + 62 * nozzleK * Math.cos(aim), y: node.y - 62 * nozzleK * Math.sin(aim) };
+      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => t.length * 6.3 + (color ? 22 : 14)), reach: size * Math.cos(aim), rise: size * Math.sin(aim) }];
+    }),
+  );
+  /** Each stream's reach label, placed together (canvas/labels.ts); one with no clear place is left to the reach button and its panel. */
+  const reachLabels = $derived.by(() => {
+    const top = Math.min(...streams.map((st) => st.node.y));
+    const sx = (x: number) => x * zoom - camX;
+    const sy = (y: number) => y * zoom - camY;
+    const arcs = streams.map((st): ReachStream => ({
+      key: st.key, widths: st.widths, x: sx(st.tip.x), y: sy(st.tip.y), reach: st.reach * zoom, rise: st.rise * zoom, above: st.node.y <= top + 1,
+    }));
+    const nozzles = streams.map((st): Box => ({
+      x1: sx(Math.min(st.node.x, st.tip.x)) - 8, x2: sx(Math.max(st.node.x, st.tip.x)) + 8,
+      y1: sy(st.tip.y) - 8, y2: sy(st.node.y) + 8,
+    }));
+    const floorNames = layout.floors
+      .filter((f) => f.above > 0 && f.above % labelEvery === 0)
+      .map((f): Box => ({ x1: viewWidth - 84, x2: viewWidth, y1: sy(f.y) - 9, y2: sy(f.y) + 9 }));
+    const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - coverPx - 3 };
+    const spots = placeReachLabels(arcs, inside, [...gaugeBoxes, ...nozzles], floorNames);
+    return streams.flatMap((st) => {
+      const spot = spots.get(st.key);
+      return spot ? [{ ...st, text: st.texts[spot.wording], w: st.widths[spot.wording], x: (spot.x + camX) / zoom, y: (spot.y + camY) / zoom }] : [];
+    });
+  });
   /** On a branched lay the edited line's gauges past its first wye carry its name too. */
   const firstWye = $derived(pumpJunction ? 0 : junctions[0]?.joint ?? Infinity);
 
@@ -1126,8 +1166,9 @@
   const LABEL_PX_PER_CHAR = 7;
   // The lock state is drawn as its own SVG pill beside the caption (a badge in
   // --font-mono materials, not an emoji): platform-stable, legible in both themes.
-  const hoseLabelText = (s: Scenario["sections"][number], slackM: number) =>
-    `${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}${slackM >= 0.5 ? ` · holgura ${u.l(slackM, 1)} ${u.length}` : ""}`;
+  // The psi is the hose's friction, the number its panel shows (owner, 2026-12-22); the slack stays in the panel.
+  const hoseLabelText = (s: Scenario["sections"][number], frictionPsi: number) =>
+    `${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}${frictionPsi >= 0.5 ? ` · −${u.p(frictionPsi, 0)} ${u.pressure}` : ""}`;
   // Shorter captions a crowded hose falls back to, longest first; the inspector keeps the rest.
   const hoseLabelShort = (s: Scenario["sections"][number]) => [`${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}`, `${u.l(s.lengthM)} ${u.length}`];
   const measureLabel = (text: string) => LABEL_PX_PER_CHAR * text.length + 8;
@@ -1140,7 +1181,7 @@
     const maxW = Math.max(0, viewWidth - 16);
     for (const h of layout.hoses) {
       const s = scenario.sections[h.index];
-      const full = hoseLabelText(s, h.slackM);
+      const full = hoseLabelText(s, readings.hoses.get(authoredId(h.index))?.frictionLossPsi ?? 0);
       let text = full;
       let w = measureLabel(full);
       if (w > maxW) {
@@ -1182,9 +1223,22 @@
       const bottomMargin = shortPortrait && angle === 0 ? 4 : 8;
       const baseY = shortPortrait && inView && angle === 0 ? Math.min(labelY, viewHeight - bottomMargin) : labelY;
       const clampX = (sx: number, half: number) => (inView ? Math.max(8 + half, Math.min(viewWidth - 8 - half, sx)) : sx);
-      const clear = (sx: number, sy: number, bw: number, bh: number) => {
+      // Pushed in from the canvas's edge, a caption still belongs over its own hose: beside it, its psi reads as another hose's.
+      const [hoseL, hoseR] = [h.geom.a.x, h.geom.b.x].map((x) => x * zoom - camX).sort((p, q) => p - q);
+      const overHose = (sx: number, bw: number) => {
+        if (sx === baseX) return true;
+        // A coil's caption sits in a lane under it, wider than the coil; a stretched hose's lies along it.
+        if (low) return sx + bw / 2 >= hoseL && sx - bw / 2 <= hoseR;
+        const spare = Math.max(0, (bw - (hoseR - hoseL)) / 2) + 8;
+        return sx - bw / 2 >= hoseL - spare && sx + bw / 2 <= hoseR + spare;
+      };
+      const touchesCaption = (sx: number, sy: number, bw: number, bh: number) =>
+        boxes.some((b) => sx - bw / 2 < b.x + b.w && sx + bw / 2 > b.x && sy - bh / 2 < b.y + b.h && sy + bh / 2 > b.y);
+      const clear = (sx: number, sy: number, bw: number, bh: number, textW: number) => {
         if (inView && (sy < 8 || sy > viewHeight - bottomMargin)) return false;
-        return !boxes.some((b) => sx - bw / 2 < b.x + b.w && sx + bw / 2 > b.x && sy - bh / 2 < b.y + b.h && sy + bh / 2 > b.y);
+        // The gauges float above the drawing: a caption under one can't be read. Its lock pill leads it by 20 px.
+        if (gaugeBoxes.some((g) => labelHits(g, sx - 10 * Math.cos(rad), sy - 10 * Math.sin(rad), textW + 20, 16, angle))) return false;
+        return !touchesCaption(sx, sy, bw, bh);
       };
       // Coiled hoses sit side by side on the ground: lanes step down below it.
       const offsets = low ? [0, 18, 36] : [0, 18, -18, 36, -36];
@@ -1195,9 +1249,10 @@
       let found = false;
       search: for (const candidate of texts) {
         const box = boxOf(measureLabel(candidate));
+        const cx = clampX(baseX, box.bw / 2);
+        if (!overHose(cx, box.bw)) continue;
         for (const off of offsets) {
-          const cx = clampX(baseX, box.bw / 2);
-          if (clear(cx, baseY + off, box.bw, box.bh)) {
+          if (clear(cx, baseY + off, box.bw, box.bh, measureLabel(candidate))) {
             ({ bw, bh } = box);
             text = candidate;
             sx = cx;
@@ -1207,8 +1262,15 @@
           }
         }
       }
-      // Nothing clear: keep it in view, but never off the canvas.
-      if (!found && inView) sy = Math.max(8 + bh / 2, Math.min(viewHeight - 8 - bh / 2, baseY));
+      if (!found) {
+        // Nothing clear: keep it in view, but never off the canvas.
+        if (inView) sy = Math.max(8 + bh / 2, Math.min(viewHeight - 8 - bh / 2, baseY));
+        // Beside its hose, or printed over another caption, it would only misinform: the hose's panel has it.
+        if (!overHose(sx, bw) || touchesCaption(sx, sy, bw, bh)) {
+          out.push({ index: h.index, text: "", x: h.labelX, y: h.labelY, angle });
+          continue;
+        }
+      }
       // The lock pill rides to the left of the caption: reserve it in the box others clear.
       boxes.push({ x: sx - bw / 2 - 20, y: sy - bh / 2, w: bw + 20, h: bh });
       out.push({ index: h.index, text, x: (sx + camX) / zoom, y: (sy + camY) / zoom, angle });
@@ -1264,7 +1326,7 @@
   /** The phone's tray of pieces, opened from the toolbar. */
   let tray = $state(false);
   let viewDialog = $state<HTMLDialogElement>();
-  const reachText = $derived(result.state === "flowing" ? jetOf(view, result).label : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
+  const reachText = $derived(result.state === "flowing" ? reachLabel(jetOf(view, result), u) : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
   const compactToolbar = $derived(landscape || shortPortrait);
   const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
@@ -1660,9 +1722,6 @@
             <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.view.line.nozzle.aimDeg)}) scale(${nozzleK})`}>
               <NozzleDrawing
                 jet={jetOf(o.view, o.result)}
-                view={jetView(end.x, end.y)}
-                labelSlot={endDrop(o.key)}
-                labelAbove={isTopStream(end.y)}
                 {waterPhase}
                 small={nozzleSmall}
                 nozzle={o.view.line.nozzle}
@@ -1714,15 +1773,17 @@
             onpointerenter={(e) => hoverOn(e, { kind: "section", id: authoredId(hd.index) })}
             onpointerleave={() => (hovered = null)}
           />
-          {@const tagW = lbl.text.length * 5.8}
-          <g transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>
-            <g class="lock-pill" class:free={s.lengthFree} transform={`translate(${-(tagW / 2 + 9) * k} ${-3.5 * k}) scale(${k})`}>
-              <rect class="pill-box" x="-6" y="-6.5" width="12" height="13" rx="3.5" />
-              <rect class="lock-body" x="-2.2" y="-0.3" width="4.4" height="4.4" rx="0.8" />
-              <path class="lock-shackle" d={s.lengthFree ? "M -1.3 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v0.5" : "M -1.4 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v1.2"} />
+          {#if lbl.text}
+            {@const tagW = lbl.text.length * 5.8}
+            <g transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>
+              <g class="lock-pill" class:free={s.lengthFree} transform={`translate(${-(tagW / 2 + 9) * k} ${-3.5 * k}) scale(${k})`}>
+                <rect class="pill-box" x="-6" y="-6.5" width="12" height="13" rx="3.5" />
+                <rect class="lock-body" x="-2.2" y="-0.3" width="4.4" height="4.4" rx="0.8" />
+                <path class="lock-shackle" d={s.lengthFree ? "M -1.3 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v0.5" : "M -1.4 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v1.2"} />
+              </g>
+              <text class="tag">{lbl.text}</text>
             </g>
-            <text class="tag">{lbl.text}</text>
-          </g>
+          {/if}
         {/each}
 
         <!-- Hovered: the line behind comes forward over the edited one. -->
@@ -1897,9 +1958,6 @@
           <NozzleDrawing
             measureSpan
             jet={jetOf(view, result)}
-            view={jetView(layout.nodes[last].x, layout.nodes[last].y)}
-            labelSlot={endDrop(editedKey)}
-            labelAbove={isTopStream(layout.nodes[last].y)}
             {waterPhase}
             small={nozzleSmall}
             nozzle={scenario.nozzle}
@@ -1914,6 +1972,13 @@
         </g>
         {#if nozzleTiny}<circle class="nozzle-pin" cx={layout.nodes[last].x} cy={layout.nodes[last].y} r={3.8 * k} style:fill={otherLines.length ? colorOf(editedKey) : "var(--water)"} stroke-width={1.2 * k} />{/if}
         {#if !otherLines.length || result.flowGpm <= 0 || !Number.isFinite(result.nodes[last]?.pressurePsi)}{@render flowTag(layout.nodes[last], result, scenario.nozzle)}{/if}
+        {#each reachLabels as l (l.key)}
+          <g class="reach-pill" class:fitted={l.fitted} transform={`translate(${l.x} ${l.y}) scale(${k})`}>
+            <rect x={-l.w / 2} y="-9" width={l.w} height="18" rx="9" />
+            {#if l.color}<circle cx={-l.w / 2 + 9} cy="0" r="3.2" fill={l.color} />{/if}
+            <text x={l.color ? 5 : 0} y="3.5">{l.text}</text>
+          </g>
+        {/each}
         {#snippet gaugeReading(g: {x: number; y: number}, anchor: {x: number; y: number} | null, psi: number | null, mark: number | undefined, name: string, key: string, flow: string)}
           {#if showGauges || flow}
             {#if showGauges && anchor}
@@ -2347,6 +2412,10 @@
   .flow-tag.idle { fill: var(--muted); font-weight: 600; }
   .gauge-tag { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
   .gauge-flow { fill: var(--water); font-size: 14px; }
+  .reach-pill { pointer-events: none; }
+  .reach-pill rect { fill: color-mix(in srgb, var(--surface) 94%, transparent); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .reach-pill text { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; fill: var(--muted); }
+  .reach-pill.fitted text { fill: var(--ink); }
   .stack-badge { cursor: pointer; outline: none; }
   .stack-badge rect { fill: var(--ink); }
   .stack-badge text { fill: var(--bg); font-size: 12px; font-weight: 700; text-anchor: middle; }

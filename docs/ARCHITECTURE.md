@@ -801,6 +801,7 @@ Layout model, camera, gesture machine and renderers.
 and fitting geometry, and overlay positions. `camera.svelte.ts` owns camera
 position, fit, zoom, lock and glide; `gestures.svelte.ts` owns pan, pinch
 and tap handling. `CanvasHose.svelte` renders the shared hose strokes.
+`labels.ts` (2026-12-22) places the streams' reach labels together.
 `Canvas.svelte` binds the SVG, hit targets and editor intents.
 
 The 2026-11-29 check compared production builds at 390 and 1024 px with
@@ -915,7 +916,7 @@ status column records the 2026-11-29 review.
 | `lib/library.ts`, `apparatus.ts` (storage), `novedades.ts` (storage), `prefs.svelte.ts`, `display-units.svelte.ts`, page keys, `Tour` key | `state/storage.ts` + `state/prefs.svelte.ts` | Shipped: `state/storage.ts` owns the browser keys |
 | page document/history/session/clock | `state/workspace.svelte.ts` + `model/run.ts` | Shipped: `dispatch(intent)` and `dispatchExercise(intent)` own all edits; the page only composes panels and document loads |
 | `lib/geometry/*`, `nozzle-art/*`, `nozzle-anatomy.ts`, `water-motion.ts`, components | view (`lib/`) | In place |
-| `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) | Partial extraction: `lib/canvas/` has layout, camera, gestures and `CanvasHose`; `Canvas.svelte` still binds the SVG, hit targets and emits intents |
+| `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) | Partial extraction: `lib/canvas/` has layout, camera, gestures, labels and `CanvasHose`; `Canvas.svelte` still binds the SVG, hit targets and emits intents |
 
 ### B · Glossary
 

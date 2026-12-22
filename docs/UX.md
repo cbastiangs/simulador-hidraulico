@@ -89,7 +89,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   2026-10-17); a dial takes no pointer, so the bale under it still works.
 - **Slack is always visible.** A hose in the air sags; slack on the floor
   (it cannot hang) is drawn piled in arches along the chord, taller when the
-  chord is short. Drawing only; the label says "holgura x m".
+  chord is short. Drawing only; the hose's panel says "holgura x m".
   During a drag the world and zoom are frozen (refitting under the pointer
   would move the target) and refit on release. − / + set a manual zoom;
   "Ver todo" shows the whole lay.
@@ -104,6 +104,21 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   2026-10-15: at a fitted phone zoom full-size gauges covered the truck).
   **Nozzles shrink the same way, down to 45 %** (owner, 2026-10-17: they
   were "comically big" zoomed out); their drag handles keep full size.
+- **Labels stay with what they name** (2026-12-22, `src/lib/canvas/labels.ts`).
+  A hose's caption reads length, size and the psi its friction takes,
+  `30.0 m · 2½″ · −8 psi` (owner, 2026-12-22; it replaces the slack, which the
+  hose's panel shows). It is the panel's "Fricción en este tramo", so a line's
+  captions add up to the `Fricción` of its pressure bar; what a climb costs is
+  `Desnivel` there, not on the hose. Under 0.5 psi, or with no flow, the psi is
+  left out. A caption stays over its own hose and off the gauges: it shortens,
+  then goes, rather than sit on another hose or under a dial.
+  Reach labels are placed together, so none covers a gauge, another line's
+  nozzle or stream, another label or the canvas's edge. The highest stream
+  carries its label above its arc, the others inside their own arch, and on
+  their own water as a last resort. They keep off the floor names when there
+  is room, and take a shorter wording that keeps the caveat
+  (`Ilustrativo · 37.4 m`, `≈ 43.2 m · sin validar`) before giving up. One
+  with no place is not drawn: the reach button and the nozzle's panel have it.
 - **Each nozzle shows its flow** (owner, 2026-10-17): "95 gpm" under it, or
   "cerrado", on every line. The header's gpm is what leaves the pump: on a
   single line the same number, on a branched lay the total of the lines.
@@ -540,7 +555,10 @@ and dropped: the pump was edited in two places and line settings in three.
 - **The "Bifurcada" example** (the starting lay from 2026-10-18 until the
   Turbojet reach example replaced it on 2026-11-21). Its hoses keep
   their 30 m but are laid short and snaked on the ground (`runM`, drawing
-  only). Branched lays open in overview so both streams fit. Group each flowing
+  only). Branched lays open like every other lay, close enough to read and tap
+  (owner, 2026-12-22; they opened in overview so both streams fit, and on a
+  phone none of 15 taps along this lay's hoses opened one; 7 of 15 do now).
+  **Ver todo** shows where the streams land. Group each flowing
   nozzle’s flow with its named gauge above the stream. The truck, wye and both
   nozzles fit the start view at 390 and 1024 px. Línea 2 goes up to the 2nd floor: the two nozzles never
   share a spot, and the two lines differ, which the welcome tour uses
@@ -669,8 +687,10 @@ welcome tour is interactive.
 - **The start view names every floor** (owner, 2026-10-16; replaces "fit
   shows the whole lay", which opened a phone at 29 %, a floor 18 px tall):
   the automatic zoom is the whole-lay fit or the zoom at which floors are
-  24 px apart, whichever is closer. It opens at the truck with the ground at
-  the foot; the rest of a long lay is a pan away. **"Ver todo"** (and a
+  24 px apart, whichever is closer. Branched lays follow it too (owner,
+  2026-12-22); only the starting example, which is about reach, opens on the
+  whole lay. It opens at the truck with the ground at the foot; the rest of a
+  long lay is a pan away. **"Ver todo"** (and a
   double tap) shows the whole lay, truck and nozzle included, however small;
   the badge says "todo". A canvas taller than the lay adds sky above
   only, so the ground stays at the foot (owner, 2026-10-16: the floor line
@@ -1342,7 +1362,8 @@ endpoint. Its toolbar button and inspector report the current span to one
 decimal place in the selected unit so a small pressure adjustment is visible.
 An unsupported span is labelled “Dibujo ilustrativo” to identify what the
 ruler measures. The details also give the closest published test on the chosen ring setting or tip, with its pressure, flow, overall and effective reach.
-A label at an offscreen landing follows the visible arc edge.
+A label rides the visible part of its arc, whole or not at all (§2, "Labels
+stay with what they name").
 A wider fog thickens the arc's halo and shortens it. Text, strokes and drops
 keep their screen size where the nozzle icon shrinks (from zoom 1.2 down).
 The world reserves room past each line for its stream at the nozzle's
@@ -2213,8 +2234,8 @@ persistence changes):
   is capped at 0.9 m above the pavement: one fold per ~6 m of chord, more
   folds only as the remaining slack demands them, the folds' arc standing for
   the slack they show (`c + (π·A·N)²/c ≈ c + slack`). Slack stays visible and
-  the label still says "holgura"; extreme slack reads as closely folded hose,
-  not a cartoon coil.
+  the hose's panel says "holgura" (its caption did until 2026-12-22, §2);
+  extreme slack reads as closely folded hose, not a cartoon coil.
 - **Tubular hose** (`CanvasHose.svelte`). A flat stroke gains a soft contact
   shadow, a shaded underside and an off-centre specular, keeping the crisp
   dark rim and the phase-locked water streaks.
@@ -2252,7 +2273,8 @@ persistence changes):
   above the falling shoulder clear of the nozzle and gauges; branched lays use
   compact colour-dotted pills (`● ≈ 44.8 m`), placing the upper stream's pill
   above its arc and the lower stream's pill tucked inside its own arch so
-  neither crosses a stream or gauge on 390 px or 1024 px.
+  neither crosses a stream or gauge on 390 px or 1024 px. *(Since 2026-12-22
+  the canvas places them together: §2, "Labels stay with what they name".)*
 - **X-Ray band note** (`XRayOverlay.svelte`). The static pump head and
   pump→nozzle −ΔP loss form one compact single-line pill (`HGL · 132 psi ·
   −23.2 psi`) pinned inside the visible sky clear of gauges and floor badges.

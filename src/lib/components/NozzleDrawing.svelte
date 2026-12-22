@@ -6,6 +6,7 @@
   import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
   import type { NozzleArt } from "$lib/nozzle-art/types.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
+  import { arcPoint } from "$lib/canvas/labels.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
   // (nozzle-art/, owner 2026-10-19) when one is drawn — its shell, its shutoff
@@ -26,10 +27,7 @@
     color = null,
     small = false,
     measureSpan = false,
-    labelSlot = 0,
-    labelAbove = true,
     jet = null,
-    view = null,
     waterPhase,
   }: {
     nozzle: ScenarioNozzle;
@@ -44,15 +42,9 @@
     color?: string | null;
     /** Drawn too small to aim a finger at: on touch screens the bale is drawing only (UX.md §8.1). */
     small?: boolean;
-    /** The stream (Canvas.svelte jetOf): engine reach, icon units per metre, its label and its drops. */
     measureSpan?: boolean;
-    /** This line's place among the nozzles whose landings coincide (0 = first): stagger the reach pills. */
-    labelSlot?: number;
-    /** Place the reach pill above the arc (true) or tucked inside/under its arch (false, lower branch). */
-    labelAbove?: boolean;
-    jet?: { reachM: number; riseScaleM: number; fitted: boolean; unitsPerM: number; screen: number; label: string; drops: WaterMotion } | null;
-    /** The visible canvas's right, top and bottom edges, icon units from the nozzle, so the stream's label stays on screen. */
-    view?: { right: number; top: number; bottom?: number } | null;
+    /** The stream (Canvas.svelte jetOf): engine reach, icon units per metre and its drops. The canvas places its label (canvas/labels.ts). */
+    jet?: { reachM: number; riseScaleM: number; unitsPerM: number; screen: number; drops: WaterMotion } | null;
     /** The canvas's shared water clock (water-motion.ts). */
     waterPhase?: (node: SVGPathElement, value: WaterMotion) => { update(v: WaterMotion): void; destroy(): void };
   } = $props();
@@ -112,15 +104,8 @@
     if (!arc || streamLength <= 2) return null;
     // How much of the arc the plume covers: the near span, never past half.
     const f = arc.r > 1 ? Math.min(0.45, streamLength / arc.r) : 0.45;
-    const r = arc.r;
-    const c1x = 0.4 * r, c1y = -0.4 * arc.h, c2x = 0.8 * r, c2y = -0.25 * arc.h;
-    const at = (t: number) => {
-      const u = 1 - t;
-      return {
-        x: 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * r,
-        y: 3 * u * u * t * c1y + 3 * u * t * t * c2y,
-      };
-    };
+    const { r, h } = arc;
+    const at = (t: number) => arcPoint(t, r, h);
     const n = 10;
     const w0 = Math.max(0.8, exit.half * 0.7);
     const w1 = Math.max(w0 + 1.2, (exit.half + Math.tan((halfAngleDeg * Math.PI) / 180) * f * r) * 0.75);
@@ -166,45 +151,6 @@
     return { r, h, d, w, px: jet.screen, dasharray: `${dash} ${gap - dash}`, drops: { ...jet.drops, offsetPx: dash / 2 } };
   });
 
-  /** Compact on-canvas pill text: keeps branched pills small and pairs them with their line dot. */
-  const pillText = $derived.by(() => {
-    if (!jet) return "";
-    const raw = jet.label.replace(/^Alcance total\s+/i, "Alcance ");
-    if (!color) return raw;
-    return raw.replace(/^Alcance\s+/i, "");
-  });
-  const pillW = $derived(pillText.length * 6.3 + (color ? 22 : 14));
-
-  /**
-   * The stream's reach pill rides clear of both the nozzle tip, gauges, and
-   * adjacent arcs: above the falling shoulder for single/upper streams, and
-   * tucked cleanly inside its own arch for lower branched streams. Hidden when
-   * the nozzle is offscreen to the right so no half-clipped stub lingers.
-   */
-  const labelAt = $derived.by(() => {
-    if (!jet || !arc || !pillText) return null;
-    const { r, h, px } = arc;
-    const angle = (aim * Math.PI) / 180;
-    const right = view ? view.right - exit.x * Math.cos(angle) - 8 * px : r + pillW * px;
-    if (view && right < 48 * px) return null;
-    const top = view ? view.top + exit.x * Math.sin(angle) + 14 * px : -Infinity;
-    const bottom = view?.bottom ?? Infinity;
-    const xAt = (s: number) => r * s * (1.2 * (1 - s) ** 2 + 2.4 * s * (1 - s) + s * s);
-    const yAt = (s: number) => -h * s * (1 - s) * (1.2 * (1 - s) + 0.75 * s);
-    const halfW = (pillW / 2) * px;
-    const slot = Math.max(0, labelSlot);
-    const above = labelAbove && slot === 0;
-    const s = above ? 0.64 : Math.max(0.46, 0.56 - slot * 0.14);
-    const minX = Math.max(halfW + 18 * px, 28 * px);
-    const maxX = Math.max(minX, right - halfW);
-    const cx = Math.min(maxX, Math.max(minX, xAt(s)));
-    const rawY = above
-      ? yAt(s) - 14 * px
-      : Math.min(-10 * px, yAt(s) + 17 * px + Math.max(0, slot - 1) * 20 * px);
-    const cy = Math.min(bottom - 12 * px, Math.max(top + 10 * px, rawY));
-    return { x: cx, y: cy };
-  });
-
   const shutoffLabel = $derived(
     nozzle.open
       ? `${anatomy.shutoff === "bale" ? "Manija" : "Palanca"} abierta: tocar para cerrar`
@@ -239,17 +185,6 @@
       {#if measureSpan && arc.r > 0}
         <circle class="landing-dot" cx={arc.r} cy="0" r={3.5 * arc.px} />
         <path class="span-measure" d={`M 0 ${4 * arc.px} v ${8 * arc.px} M 0 ${8 * arc.px} H ${arc.r} M ${arc.r} ${4 * arc.px} v ${8 * arc.px}`} />
-      {/if}
-      {#if labelAt}
-        <g class="reach-pill" class:fitted={jet.fitted} transform={`translate(${labelAt.x} ${labelAt.y}) scale(${arc.px})`}>
-          <rect x={-pillW / 2} y="-9" width={pillW} height="18" rx="9" />
-          {#if color}
-            <circle class="pill-dot" cx={-pillW / 2 + 9} cy="0" r="3.2" fill={color} />
-            <text class="reach" x={5} y="3.5" text-anchor="middle">{pillText}</text>
-          {:else}
-            <text class="reach" x="0" y="3.5" text-anchor="middle">{pillText}</text>
-          {/if}
-        </g>
       {/if}
     </g>
   {/if}
@@ -384,10 +319,6 @@
   .auto-band { fill: var(--water); }
   .auto-rib { stroke: var(--equipment-edge); stroke-width: 1.2; }
   .auto-tag { fill: var(--water); font-size: 8.5px; letter-spacing: 0.04em; }
-  .reach { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; fill: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
-  .reach-pill rect { fill: color-mix(in srgb, var(--surface) 94%, transparent); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .reach-pill .pill-dot { pointer-events: none; }
-  .reach-pill.fitted .reach { fill: var(--ink); }
   @media (prefers-reduced-motion: reduce) { .drops { display: none; } }
   .body { fill: var(--equipment-paint); stroke: var(--equipment-edge); }
 
