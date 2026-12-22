@@ -14,6 +14,7 @@
     SPATIAL_PRESETS,
     barrierSegments,
     evaluateHoseRoute,
+    fireFloor,
     fireRoomVents,
     pointOnWall,
     raycastStreamReach,
@@ -156,7 +157,19 @@
   const fireAt180 = $derived(firePreview.samples[firePreview.samples.length - 1]);
 
   // NFA room fire-flow comparison (exact engine conversion)
-  const buildingFloorAreaM2 = $derived(preset.rooms.reduce((sum, r) => sum + r.widthM * r.depthM, 0));
+  // One base for every view: the fire room's floor (MODEL.md `extinguish.fire-flow`).
+  const floor = $derived(fireFloor(preset));
+  const buildingFloorAreaM2 = $derived(floor.areaM2);
+  // The involved share of that floor, drawn from the floor corner nearest the fire room.
+  const involvedBox = $derived.by(() => {
+    const room = preset.rooms.find((r) => r.id === preset.fireRoomId) ?? preset.rooms[0];
+    const k = Math.sqrt(involvedPct / 100);
+    const w = floor.widthM * k;
+    const d = floor.depthM * k;
+    const right = room.x + room.widthM / 2 >= floor.x + floor.widthM / 2;
+    const bottom = room.y + room.depthM / 2 > floor.y + floor.depthM / 2;
+    return { x: right ? floor.x + floor.widthM - w : floor.x, y: bottom ? floor.y + floor.depthM - d : floor.y, w, d };
+  });
   const nfa = $derived(
     compareNfaFireFlow(
       { floorAreaM2: buildingFloorAreaM2, involvedFraction: involvedPct / 100 },
@@ -408,10 +421,16 @@
           <button type="button" class="act primary" onclick={() => addHoseLength(15)}>+ Agregar 15 m</button>
           <button type="button" class="act" onclick={() => addHoseLength(30)}>+ Agregar 30 m</button>
         </div>
-      {:else if elevationDiffers}
-        <span>El tendido sube a <b>+{u.l(route.endElevationM, 1)} {u.length}</b> por escalera (tu tendida está en {u.l(currentEndElevationM, 1)} {u.length}).</span>
+      {:else if route.endElevationM > currentEndElevationM}
+        <span>La ruta sube a <b>+{u.l(route.endElevationM, 1)} {u.length}</b> por escalera (tu tendida está en {u.l(currentEndElevationM, 1)} {u.length}).</span>
         <button type="button" class="act primary" onclick={syncElevationToLay}>
-          Sincronizar +{u.l(route.endElevationM, 1)} {u.length} a la hidráulica
+          Subir mi tendida a +{u.l(route.endElevationM, 1)} {u.length}
+        </button>
+      {:else}
+        <!-- The lay is higher than this plan: lowering it is offered, never suggested. -->
+        <span>Tu tendida sube a <b>{u.l(currentEndElevationM, 1)} {u.length}</b>, pero la ruta en este plano termina en +{u.l(route.endElevationM, 1)} {u.length}. El plano no cambia tu tendida.</span>
+        <button type="button" class="act" onclick={syncElevationToLay}>
+          Bajar mi tendida a +{u.l(route.endElevationM, 1)} {u.length}
         </button>
       {/if}
     </div>
@@ -502,18 +521,10 @@
           height={rm.depthM}
           class={rm.isFireRoom ? "room-fire" : "room-floor"}
         />
-        {#if rm.isFireRoom}
-          {@const invW = rm.widthM * Math.sqrt(involvedPct / 100)}
-          {@const invD = rm.depthM * Math.sqrt(involvedPct / 100)}
-          <rect
-            x={rm.x + rm.widthM - invW}
-            y={rm.y}
-            width={invW}
-            height={invD}
-            fill="url(#fire-hatch)"
-            class="involved-box"
-          />
-        {/if}
+      {/each}
+      <!-- Involved share of the floor: the same area the NFA figure below uses -->
+      <rect x={involvedBox.x} y={involvedBox.y} width={involvedBox.w} height={involvedBox.d} fill="url(#fire-hatch)" class="involved-box" />
+      {#each preset.rooms as rm (rm.id)}
         <text x={rm.x + rm.widthM / 2} y={rm.y + rm.depthM / 2 - 0.15} text-anchor="middle" class="room-lbl">
           {rm.name}
         </text>

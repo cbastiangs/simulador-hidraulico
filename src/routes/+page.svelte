@@ -505,6 +505,9 @@
 
   function chooseSpecialScenario(id: SpecialScenarioId) {
     sceneSession.specialScenario = id;
+    clearTimeout(noticeTimer);
+    notice = "";
+    noticeAction = null;
     deselect();
   }
 
@@ -568,6 +571,10 @@
   /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
   function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
     sceneSession.specialScenario = null;
+    // A notice about the lay being replaced (e.g. "Tendida anterior") must not outlive it.
+    clearTimeout(noticeTimer);
+    notice = "";
+    noticeAction = null;
     pauseClock();
     workspace.load(next, undoable, preset);
     practiceOpen = NFA_PRACTICE && !!next.exercise;
@@ -625,7 +632,7 @@
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
       // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
-      if (restored) say(`Tendida anterior: ${workspace.document.scenario.name.trim() || "sin nombre"}`, { label: "Ejemplo inicial", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
+      if (restored) say(`Tendida anterior: ${workspace.document.scenario.name.trim() || "sin nombre"}`, { label: "Cargar el ejemplo inicial", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
       else if (unread.length > 0) novedadesOpen = true;
     });

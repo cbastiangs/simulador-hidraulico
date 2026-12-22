@@ -16,11 +16,14 @@
   let {
     outlets,
     flows = {},
+    scale = 1,
     onGate,
   }: {
     outlets: { id: string; path: string[]; name: string; open: boolean; active?: boolean; empty?: boolean }[];
     /** Flow per outlet path ("a/b"), gpm. */
     flows?: Record<string, number | null>;
+    /** Share of full screen size this is drawn at. Under 70 % the gates are too small to tap, so a tap selects the wye. */
+    scale?: number;
     onGate: (path: string[]) => void;
   } = $props();
 
@@ -37,7 +40,7 @@
   };
 </script>
 
-<g class="wye-side">
+<g class="wye-side" class:small={scale < 0.7}>
   <!-- Far outlets behind, each a little higher, so the split reads. -->
   {#each Array.from({ length: far }, (_, i) => far - i) as n (n)}
     <rect class="spout far" x="6" y={-4 - 4 * n} width="15" height="8" rx="2" />
@@ -45,7 +48,7 @@
     {@const sp = spill(n)}
     {#if sp && sp.gpm > 0}
       <path class="spill" d={`M 24 ${-6 - 4 * n} Q 44 ${-12 - 4 * n} 58 ${8 - 4 * n} L 50 ${14 - 4 * n} Q 40 ${2 - 4 * n} 24 ${-2 - 4 * n} Z`} />
-      <text class="spill-tag" x="40" y={-14 - 4 * n}>{u.q(sp.gpm, 0)} {u.flow}</text>
+      <text class="spill-tag" x="40" y={-14 - 4 * n} style:font-size={`${8 / scale}px`} style:stroke-width={`${2 / scale}px`}>{u.q(sp.gpm, 0)} {u.flow}</text>
     {:else if sp && !sp.open}
       <rect class="cap" x="23" y={-6 - 4 * n} width="3" height="12" rx="1" />
     {/if}
@@ -109,6 +112,7 @@
   .spill { fill: var(--water); opacity: 0.55; pointer-events: none; }
   .spill-tag { font-size: 8px; font-weight: 700; fill: var(--warn); text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: var(--bg, #fff); stroke-width: 2px; }
   .valve { cursor: pointer; outline: none; }
+  .small .valve { pointer-events: none; }
   .hit { fill: transparent; }
   .handle { transform-box: view-box; transform-origin: 0 0; transition: transform 0.22s ease; pointer-events: none; }
   /* A fixed dark bar with a milled top stripe: the lever reads on light and dark alike. */

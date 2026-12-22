@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   SPATIAL_PRESETS,
   evaluateHoseRoute,
+  fireFloor,
   fireRoomVents,
   raycastStreamReach,
 } from "../src/model/spatial.ts";
@@ -148,4 +149,13 @@ test("all authored spatial presets route cleanly around walls, report realistic 
   });
   assert.equal(edif.endElevationM, 3);
   assert.equal(edif.maxElevationM, 3);
+});
+
+test("fireFloor: the NFA base is the fire room's whole floor, by hand from the authored rooms", () => {
+  // Casa: 5.5×4.5 + 4.5×4.5 + 5.5×3.5 + 4.5×3.5 = 80 m² (10 × 8 m footprint).
+  assert.deepEqual(fireFloor(SPATIAL_PRESETS["casa-1piso"]), { areaM2: 80, x: 6, y: 2, widthM: 10, depthM: 8 });
+  // Comercio: 16×3.5 + 16×3 + 16×3 = 152 m².
+  assert.equal(fireFloor(SPATIAL_PRESETS["comercio-pasillos"]).areaM2, 152);
+  // Edificio: only the +3 m level counts: 10×4 + 5.5×4 + 4.5×4 = 80 m².
+  assert.equal(fireFloor(SPATIAL_PRESETS["edificio-2piso"]).areaM2, 80);
 });

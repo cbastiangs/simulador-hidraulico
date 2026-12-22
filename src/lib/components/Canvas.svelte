@@ -314,6 +314,8 @@
   const NOZZLE_WORLD_SCALE = 0.25;
   const truckK = $derived(trueScale ? TRUCK_WORLD_SCALE : k * Math.min(1, Math.max(0.64, zoom / 0.55)));
   const nozzleK = $derived(trueScale ? NOZZLE_WORLD_SCALE : k * Math.min(1, Math.max(0.3, zoom / 1.2)));
+  /** Wyes draw at the nozzles' scale, but never under 40 % of their screen size: smaller, they stop reading as a wye. */
+  const wyeK = $derived(Math.max(nozzleK, 0.4 * k));
   /** Under 70 % of full size the bale's target is under 31 px: too small for a finger (UX.md §8.1). */
   const nozzleSmall = $derived(nozzleK * zoom < 0.7);
   /** When zoomed out in 1:1 mode so the physical nozzle is tiny, show a crisp screen-size marker dot. */
@@ -1093,6 +1095,7 @@
       last,
       zoom,
       k,
+      wyeScale: wyeK * zoom,
       hoseWidth,
       view,
       result,
@@ -1300,7 +1303,7 @@
           from: { x: truckX + 70 * truckK, y } };
       }
       // Above and ahead of its far spout, clear of the wye's own spot.
-      const spout = local(jd, 24, -4 * spot.slot);
+      const spout = local(jd, 24 * wyeK * zoom, -4 * spot.slot * wyeK * zoom);
       return { ...local(jd, 44, -4 * spot.slot - 34 - 34 * (spot.slot - 1)), from: spout };
     }
     // At a wye a hose goes in before it: the spot sits on its inlet side.
@@ -1833,8 +1836,8 @@
         {#each junctions as wye (wye.joint)}
           {@const jd = drawing.joints[wye.joint]}
           {#if jd}
-            <g transform={`translate(${jd.x} ${jd.y}) scale(${k}) rotate(${jd.angle})`}>
-              <WyeDrawing outlets={wye.outlets} flows={outletFlows} onGate={(path: string[]) => tap(() => onIntent({ kind: "toggle-gate", path }))()} />
+            <g transform={`translate(${jd.x} ${jd.y}) scale(${wyeK}) rotate(${jd.angle})`}>
+              <WyeDrawing scale={wyeK * zoom} outlets={wye.outlets} flows={outletFlows} onGate={(path: string[]) => tap(() => onIntent({ kind: "toggle-gate", path }))()} />
             </g>
           {/if}
         {/each}

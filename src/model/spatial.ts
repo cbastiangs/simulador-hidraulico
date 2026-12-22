@@ -376,6 +376,27 @@ export function raycastStreamReach(params: {
   return { end: bestEnd, distanceM: bestDist, blockedByWall };
 }
 
+export type FireFloor = { areaM2: number; x: number; y: number; widthM: number; depthM: number };
+
+/**
+ * The floor the NFA fire-flow convention measures (MODEL.md `extinguish.fire-flow`:
+ * "one fully involved floor"): the rooms on the fire room's level, with their
+ * bounding box for drawing. Every view reads its NFA area from here.
+ */
+export function fireFloor(preset: Pick<SpatialPlanPreset, "rooms" | "fireRoomId">): FireFloor {
+  const fire = preset.rooms.find((r) => r.id === preset.fireRoomId) ?? preset.rooms[0];
+  const rooms = preset.rooms.filter((r) => r.floorZ === fire.floorZ);
+  const x = Math.min(...rooms.map((r) => r.x));
+  const y = Math.min(...rooms.map((r) => r.y));
+  return {
+    areaM2: rooms.reduce((sum, r) => sum + r.widthM * r.depthM, 0),
+    x,
+    y,
+    widthM: Math.max(...rooms.map((r) => r.x + r.widthM)) - x,
+    depthM: Math.max(...rooms.map((r) => r.y + r.depthM)) - y,
+  };
+}
+
 /**
  * Extracts CompartmentVent[] for every door/window serving the preset's fire room,
  * directly coupling the 2D floorplan's interactive doors/windows to the two-zone fire solver.

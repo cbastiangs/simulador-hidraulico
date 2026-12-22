@@ -270,7 +270,7 @@
 
   {#if dangerPeak}
     <p class="alert danger" role="status">
-      ⚠ Pico de {u.p(sim.peakNozzlePsi, 0)} {u.pressure} (supera 300 psi): el cierre en {closureSec.toFixed(2)} s es {rapidClosure ? `más rápido que el tiempo crítico 2L/a (${sim.criticalTimeSec.toFixed(2)} s)` : "muy rápido para esta velocidad de onda"}. Cierra la manija en ≥ 3 s para amortiguar el golpe de ariete.
+      ⚠ Pico de {u.p(sim.peakNozzlePsi, 0)} {u.pressure} (supera 300 psi): el cierre en {closureSec.toFixed(2)} s es {rapidClosure ? `${closureSec < sim.criticalTimeSec ? "más rápido que" : "tan rápido como"} el tiempo crítico 2L/a (${sim.criticalTimeSec.toFixed(2)} s)` : "muy rápido para esta velocidad de onda"}. Cierra la manija en ≥ 3 s para amortiguar el golpe de ariete.
     </p>
   {:else if warnPeak}
     <p class="alert warn" role="status">

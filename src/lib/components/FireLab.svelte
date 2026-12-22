@@ -14,7 +14,7 @@
     type VentChangeEvent,
     type WallMaterialId,
   } from "../../extinguishment/compartment.ts";
-  import { SPATIAL_PRESETS } from "../../model/spatial.ts";
+  import { SPATIAL_PRESETS, fireFloor } from "../../model/spatial.ts";
   import {
     fireRoomDoorOpen,
     fireRoomWindowOpen,
@@ -277,9 +277,11 @@
   const doorVent = $derived(frame.vents.find((v) => v.id === "door"));
   const windowVent = $derived(frame.vents.find((v) => v.id === "window"));
 
-  // NFA room fire-flow convention (exact engine calculation from same room dimensions).
+  // NFA fire-flow convention on the building's fire floor, the same base Planta 2D uses
+  // (MODEL.md `extinguish.fire-flow`: one involved floor, not the compartment modelled above).
+  const nfaFloorAreaM2 = $derived(fireFloor(spatialPreset).areaM2);
   const nfaCompare = $derived(
-    compareNfaFireFlow({ floorAreaM2: lengthM * widthM, involvedFraction: involvedPct / 100 }, effectiveFlowGpm),
+    compareNfaFireFlow({ floorAreaM2: nfaFloorAreaM2, involvedFraction: involvedPct / 100 }, effectiveFlowGpm),
   );
 
   // Phase map target HRR (either the room's peak actual HRR or a named NIST Design Fire specimen).
@@ -864,17 +866,17 @@
         con 2½″ ({u.q(250, 0)} {u.flow}) bastaría η = <b>{etaNeededFor250 !== null ? `${Math.round(etaNeededFor250 * 100)} %` : "—"}</b>.
       </p>
 
-      <!-- NFA fire-flow convention tied to the exact same room footprint -->
+      <!-- NFA fire-flow convention on the plan's fire floor (same figure as Planta 2D) -->
       <div class="nfa-box">
         <div class="nfa-top">
           <span>Convención NFA · Q = A<sub>ft²</sub>/3 × f</span>
           <label class="nfa-pct">
-            Comprometido: <b>{involvedPct} %</b>
+            Piso comprometido: <b>{involvedPct} %</b>
             <input type="range" min="10" max="100" step="5" bind:value={sceneSession.involvedPct} />
           </label>
         </div>
         <div class="nfa-nums">
-          <span>Área: <b>{u.length === "ft" ? `${Math.round(u.to(lengthM, "m") * u.to(widthM, "m"))} ft²` : `${(lengthM * widthM).toFixed(0)} m²`}</b></span>
+          <span>Piso del plano: <b>{u.length === "ft" ? `${Math.round(nfaCompare.involvedAreaFt2 / (involvedPct / 100))} ft²` : `${nfaFloorAreaM2.toFixed(0)} m²`}</b></span>
           <span>Ref. NFA: <b>{u.q(nfaCompare.requiredFlowGpm, 0)} {u.flow}</b></span>
           <span class:ok={nfaCompare.coverageRatio !== null && nfaCompare.coverageRatio >= 1} class:warn={nfaCompare.coverageRatio !== null && nfaCompare.coverageRatio < 1}>
             Cobertura: <b>{nfaCompare.coverageRatio !== null ? `${Math.round(nfaCompare.coverageRatio * 100)} %` : "—"}</b>

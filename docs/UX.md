@@ -2359,6 +2359,11 @@ the constant-size truck towered over them.
   disappear at 100 m overview. An explicit **`Nav`** toolbar toggle (mobile:
   `Vista → Escala de navegación`; `Ajustes → Escala real 1:1`) switches on
   opt-in ease-of-navigation enlargement alongside `V×2`.
+  **Wyes follow the nozzles' scale** (2026-12-22; owner: one "looked huge when
+  zoomed out"). Left at a fixed screen size, a wye drew 15 m long on a phone,
+  three times the truck. It never draws under 40 % of its screen size, so it
+  still reads as a wye. Under 70 % its valve handles stop taking taps: a tap
+  selects the wye, and its panel works the valves.
 - **Gauge > 300 psi overpressure state** (`Gauge.svelte`). Preserves the
   authentic 0–300 psi dial face for normal readability, pins the needle at 300,
   and marks readings above 300 psi with warn-red bezel/pill styling, `▲`

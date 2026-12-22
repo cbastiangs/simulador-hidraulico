@@ -239,6 +239,8 @@ export type DrawingParams = {
   last: number;
   zoom: number;
   k: number;
+  /** The wye's drawn size, as a share of its full screen size. */
+  wyeScale: number;
   hoseWidth: (thicknessPx: number, diameterIn: number) => number;
   view: LineView;
   result: SeriesResult;
@@ -281,8 +283,8 @@ export function buildDrawing(p: DrawingParams): Drawing {
     let afterX = 0;
     if (p.isWye(i)) {
       // The wye's side view: inlet swivel to outlet couplings (WyeDrawing).
-      beforeX = -19;
-      afterX = 24;
+      beforeX = -19 * p.wyeScale;
+      afterX = 24 * p.wyeScale;
     } else if (j.auto || j.placed.includes("adapter")) {
       const ratio = (j.upIn ?? 1) / (j.downIn || 1);
       const l = i > 0 ? halfWidth(i - 1) : halfWidth(i) * ratio;
