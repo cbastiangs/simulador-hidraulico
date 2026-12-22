@@ -266,9 +266,9 @@ Phase 1 (`TARGET-PLAN.md`) closed out at `v2026.12.18` + `2991683` (Vercel PWA c
 
 | Priority | Scope | Goal / Deliverable |
 | --- | --- | --- |
-| **1** | **Real-Phone Field-Test Polish Pass** | Test live `v2026.12.19` Vercel deploy on station phones/tablets (daylight readability on dark CAD stage, touch drag, `V×2`, offline PWA update banner, classroom QR drills) and fix any friction surfaced. |
+| **1** | **Real-Phone Field-Test Polish Pass** | Test live `v2026.12.19` Vercel deploy on station phones/tablets (daylight readability on dark CAD stage, touch drag, `V×2`, offline PWA update banner, classroom QR drills) and fix any friction surfaced. On phones, only what breaks one of the three phone jobs (`ROADMAP.md` §1 "Phone scope", 2026-12-22). |
 | **2** | **Pump Panel Clarity, In-App Field Manual & Contextual Help** | Split into focused sub-chunks **2A / 2B / 2C** below: `Panel de bomba` water-flow order, explicit pump/supply transitions and inline `?` help (2A); structured in-app **Manual de uso** + stale-copy cleanup (2B); cross-lab micro-UX fixes (2C). |
-| **3** | **Progressive Focus & Cross-Tab Polish** | Optional browser-local workspace focus preference (**Operar** = `Tendida` + `Panel de bomba` vs **Laboratorio completo** = `+ Redes, Fuego, Simulacros`) to keep first-load calm for station crews, plus matching visual/ergonomics polish on `Redes`, `Fuego`, and `Planta 2D` / `Corte 3D`. |
+| **3** | **Seamlessness & Cross-View Cohesion Pass** | Close the seams grouped by root cause in `UX.md` ("Tracked seamlessness & cohesion backlog", regrouped 2026-12-22), in impact order: wrong or contradictory information (3A, done), `Planta 2D` pixel-sized markers and labels (3B), duplicated controls and `Tendida` density (3C), the three phone jobs (3D), vocabulary and tour (3E), canvas off-screen cue (3F, owner decision), then `FireLab`↔plan coupling, legacy `/hidrante` & `/piscina`, and unified theming (3G). |
 | **4** | **`AppDocument` v5 (Spatial Persistence) + Wye-on-Outlet** | Additive `v4 → v5` migration persisting `Planta 2D` / `Corte 3D` waypoints, open/closed doors & windows, and NFA `%` across Undo, `Mis líneas`, share links, and `.pack.json`; plus `ROADMAP.md` §10e.0b (wye directly on pump outlet & all-empty wye, `MODEL.md` first). |
 | **5** | **Phase 2 Physics & Station Twins** | Calibrate real company profiles (M11-5 acceptance curve, M11-1 pump plate, measured station hose `C`, PLT-11 OEM specs) as evidence arrives; optionally add illustrative `hose.kink` in `MODEL.md` coupled to `Planta 2D` bends & `Simulacros`. |
 | **6** | **Code Health & Automated UI Smoke CI** | Decompose `Canvas.svelte` (~2,400 lines) and `+page.svelte` (~1,570 lines) (`ARCHITECTURE.md` §7), propagate `ParsedScenario` types, and add headless Playwright smoke/overflow checks to CI (`QUALITY.md` P1). |
@@ -285,6 +285,19 @@ Phase 1 (`TARGET-PLAN.md`) closed out at `v2026.12.18` + `2991683` (Vercel PWA c
   - *(Stale-copy cleanup in `Tour.svelte`, `Settings.svelte`, and `/acerca-de` remains in Chunk 2C below.)*
 - [x] **Chunk 2C — High-Signal Micro-UX Fixes Across Labs** *(completed 2026-12-20)*
   - Added the `"Laboratorio independiente · no modifica tu tendida"` pill in `NetworksLab.svelte`, fixed `bar`-mode `PSI` labels in `OperatorDeck.svelte` and `NetworksLab.svelte`, hardened `LiveRunBar.svelte` marker `pointer-events`, fixed the `QR` count (`DRILLS.length`), and updated the stale water-hammer copy in `/acerca-de`.
+
+### Priority 3 detail — Seamlessness & Cross-View Cohesion Pass *(tracked 2026-12-21, regrouped 2026-12-22)*
+
+Groups and their sources are in `UX.md` ("Tracked seamlessness & cohesion backlog"). Order is by user impact.
+
+- [x] **3A — Wrong or contradictory information** *(2026-12-22)*: one NFA base (`fireFloor()` in `src/model/spatial.ts`) for `Planta 2D` and `Curvas de fuego`; `Planta 2D` no longer suggests lowering an elevated lay; stale "Tendida anterior" notice cleared on load; water-hammer warning wording. *Open:* `Detener` label on `Tendida` (owner call).
+- [ ] **3B — `Planta 2D` pixel-sized markers:** door/window badges, waypoint hit areas and labels sized in screen pixels (44 px targets), room labels clear of the route. Tablet and larger only (`ROADMAP.md` §1 "Phone scope").
+- [ ] **3C — One thing in two places:** hose `hose-bar` vs. `Inspector`, duplicate apparatus choice in `Panel de bomba`, repeated pump readings, duplicate scenario name, and `Tendida` chrome density at `1024×768`.
+- [ ] **3D — The three phone jobs** *(rescoped 2026-12-22, `ROADMAP.md` §1 "Phone scope")*: walk every drill to its end on a phone, including steps that need `Panel de bomba`. Network, tower, water hammer and fire views get no more phone work.
+- [ ] **3E — Vocabulary and tour:** canvas toolbar labels and 32 px targets, `Curvas de fuego` wording, `Tour.svelte` refresh for 1:1 scale and unified views.
+- [ ] **3F — Canvas off-screen cue** *(owner decision first)*: cue that the lay continues off-screen, floor pills only where a lay reaches, `Nav` named as the legibility aid.
+- [ ] **3G — Carried over:** `FireLab` presets vs. drawn plan and building-by-elevation, retire/absorb `/hidrante` & `/piscina`, unified surface theming (cosmetic, last).
+- *(Persisting `Escena y Fuego` in share links and `Mis líneas` is tracked under **Priority 4: `AppDocument` v5**, pending schema sign-off.)*
 
 ### Cross-cutting correctness & accessibility audit (2026-12-20)
 

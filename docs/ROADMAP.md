@@ -846,6 +846,11 @@ Automatic nozzles, reach and the aerial module remain later work.
 
 ### Extinguishment (owner, 2026-10-15)
 
+**Order (owner, 2026-12-22): hydraulics first.** Fire and extinguishing work,
+including fire load against flow, waits until the regular hydraulics
+simulator is as good as it can be. Whether the fire views already built stay
+visible meanwhile is still open.
+
 8. **Fire flow first, heat balance later** (§7.6). Needs only the solved
    nozzle flow. **Engine first (2026-10-16):** the law and the comparison are
    built in `src/extinguishment/`; the screen's visuals are deferred

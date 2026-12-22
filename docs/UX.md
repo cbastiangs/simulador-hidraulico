@@ -2434,3 +2434,94 @@ the constant-size truck towered over them.
   claiming the single-truck lay is active), hides the single-truck-only tabs
   (`Tendida`, `Panel de bomba`, `Escena y Fuego`), and offers a one-tap
   **`← Volver a mi tendida`** escape hatch while preserving the user's lay.
+- **Availability principle (owner, 2026-12-21).** Start from physical honesty
+  with opt-in aids (1:1 scale → `Nav` / `V×2`), and scope views to what is
+  physically valid for the active scenario: hide single-truck views on
+  multi-truck/aerial scenarios, while keeping always-valid active-lay tools
+  (`Escena y Fuego`, `Golpe de ariete`) one tap away without setup gates.
+
+#### Tracked seamlessness & cohesion backlog (2026-12-21, regrouped 2026-12-22)
+
+A walk of the built app at 390 and 1024 px (2026-12-22) regrouped the backlog
+by root cause. Order is by user impact: information that is wrong comes before
+anything cosmetic.
+
+**A. Wrong or contradictory information** *(fixed 2026-12-22 unless noted)*
+
+- **One NFA base for every view.** `Planta 2D` and `Curvas de fuego` showed
+  different NFA figures for the same line (whole floor vs. fire room). Both now
+  read the area from `fireFloor()` in `src/model/spatial.ts`: the fire room's
+  whole floor, as `MODEL.md` `extinguish.fire-flow` defines it. The hatched
+  involved area in `Planta 2D` is drawn as that share of the floor. No view
+  computes its own NFA area.
+- **`Planta 2D` never suggests lowering the lay.** When the route climbs above
+  the lay, raising the lay is the primary action. When the lay is already
+  higher than the plan, the banner says the plan does not change the lay and
+  offers lowering it as a secondary action only.
+- **A notice never outlives the lay it names.** Loading another lay or a
+  special scenario clears the "Tendida anterior" notice; its action reads
+  `Cargar el ejemplo inicial`.
+- **Water-hammer warning** no longer says a closure is "faster than" a critical
+  time that prints as the same value.
+- *Open:* `Detener` on `Tendida` vs. `Detener bomba` on `Panel de bomba` (the
+  short label is specified in "Pump control"; needs an owner call).
+
+**B. `Planta 2D` markers sized in metres, not pixels.** The SVG `viewBox` is in
+metres, so door/window badges, waypoint hit areas and labels shrink with the
+drawing: badges are 11 px and hit areas 27 px at 390 px, and room labels
+collide with each other and the hose at both widths. Size markers, hit areas
+and labels in screen pixels (44 px targets), and place room labels clear of the
+route. On tablets and larger only: placing a route is outside the phone scope
+(`ROADMAP.md` §1, 2026-12-22).
+
+**C. Camera and 1:1 scale: a cue, not a reversal.** Opening readable at the
+truck (owner, 2026-10-16) and the 1:1 default (owner, 2026-12-21) stand. The
+gaps: nothing says the lay continues off-screen (an elevated preset opens with
+the nozzle clipped or hidden; since branched lays open closer, 2026-12-22,
+`G-Force` on a phone starts with its second nozzle just past the right edge),
+floor pills are drawn on ground-level lays up to
+floors no lay reaches, and `Nav` does not say it is the legibility aid.
+*Needs an owner decision before work.*
+
+**D. One thing in two places** *(absorbs the former `Tendida` density item)*
+
+- Selecting a hose opens the floating `hose-bar` and the `Inspector` with the
+  same controls; the bar covers much of the canvas.
+- `Panel de bomba` offers the apparatus choice at the top and again under
+  `Descargas y compuertas`.
+- Pump pressure and flow repeat in the telemetry strip, pump panel, canvas
+  gauge and budget bar, formatted as both `96` and `96.4`.
+- The scenario name is truncated in the header and repeated in `Línea`.
+- Five chrome bands surround the canvas at `1024×768`, and the right-column
+  idle stack pushes `Partes` to the fold.
+
+**E. The three phone jobs** *(rescoped 2026-12-22, `ROADMAP.md` §1 "Phone
+scope")*. Opening a shared lay and changing its pressure, a hose, a nozzle or a
+valve work at 390 px. Still to do: walk every drill to its end on a phone,
+including any step that needs `Panel de bomba`, which is about 1,850 px tall
+with the pressure control three screens down. Dropped from the phone list:
+`Relevo de bombas` (four full-width KPI cards, clipped diagram) and the other
+network, tower, water hammer and fire views.
+
+**F. Vocabulary and discoverability.** Canvas toolbar labels (`Rayos X`,
+`Fijar A`, `Nav`, `V×2`, `Seguir`, `Enfocar`) at 32 px height; engineer's
+vocabulary in `Curvas de fuego` (`flow path`, `η`, `HRR`, `zᵢ` unframed); and
+`Tour.svelte` still to be refreshed for 1:1 scale and the unified views
+(ergonomic nozzle-bale step; introduce `Panel de bomba`, `Escena y Fuego`,
+`Simulacros`).
+
+**G. Carried over unchanged**
+
+- **`FireLab` presets vs. the drawn plan.** Fire presets change compartment
+  dimensions without matching `SpatialPlanLab`'s walls; bind them to real plans
+  or distinguish *Acoplado al plano* from *Cuarto teórico libre*. Pick the
+  building from the lay's elevation when an elevated preset loads.
+- **Unified surface theming.** Light cards in `Tendida` / `Planta 2D` vs.
+  always-dark `Panel de bomba`, `Curvas de fuego`, `Golpe de ariete`, `Redes`;
+  move every view onto one surface language obeying `Auto / Claro / Oscuro`.
+  Cosmetic, so last.
+- **Retire or absorb `/hidrante` and `/piscina`** into guided `Panel de bomba`
+  scenarios.
+- **Persist `Escena y Fuego` in `AppDocument` v5** (schema sign-off): share
+  links and `Mis líneas` save only the hydraulic lay, not the building, vents,
+  route or `η`.
