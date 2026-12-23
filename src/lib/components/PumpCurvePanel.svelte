@@ -71,7 +71,7 @@
           {/if}
           {#if ghostPoint}
             <circle class="ghost-point" cx={x(ghostPoint.flowGpm)} cy={y(ghostPoint.pressurePsi)} r="5" />
-            <text class="ghost-tag" x={x(ghostPoint.flowGpm) + 7} y={y(ghostPoint.pressurePsi) - 6}>A</text>
+            <text class="ghost-tag" x={x(ghostPoint.flowGpm) + 7} y={y(ghostPoint.pressurePsi) - 6}>Guardado</text>
           {/if}
           {#if operation.pressurePsi !== null && operation.flowGpm !== null}
             <circle class="point" cx={x(operation.flowGpm)} cy={y(operation.pressurePsi)} r="5" />

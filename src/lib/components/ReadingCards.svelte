@@ -26,6 +26,7 @@
     tankOpen = false,
     compact = false,
     short = false,
+    changes = null,
   }: {
     lineScenario: LineData;
     result: SeriesResult;
@@ -43,6 +44,8 @@
     /** A phone's width; `short` also a phone's height. */
     compact?: boolean;
     short?: boolean;
+    /** While comparing: what each card changed since the saved lay. */
+    changes?: readonly (string | null)[] | null;
   } = $props();
 
   const unavailable = $derived(pumpResult.pump?.pressurePsi === null && pumpResult.pump?.status !== "empty");
@@ -90,29 +93,30 @@
   const showTank = $derived(tank !== null && !lineScenario.source.hydrant && !lineScenario.source.pool);
   const whole = (x: number) => String(Math.round(x));
 
-  type Card = { name: string; value: string; unit: string; sub: string; on: boolean; warn: boolean; open?: () => void };
+  type Card = { name: string; value: string; unit: string; sub: string; on: boolean; warn: boolean; change?: string | null; open?: () => void };
   const cards = $derived<Card[]>([
-    { name: "Bomba", value: unavailable ? "—" : u.p(pumpPsi, 0), unit: u.pressure, sub: pumpSub, on: selection?.kind === "pump", warn: pumpWarn, open: () => onSelect({ kind: "pump" }, 0) },
-    { name: line?.name ?? (openEnd && hasLine ? "Punta" : "Pitón"), value: nozzlePsi === null ? "—" : u.p(nozzlePsi, 0), unit: u.pressure, sub: nozzleSub, on: selection?.kind === "nozzle", warn: nozzleWarn, open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 1) : undefined },
-    { name: "Fricción", value: !hasLine || unavailable ? "—" : u.p(frictionPsi, 0), unit: u.pressure, sub: frictionPct === null ? "sin caudal" : compact ? `${frictionPct} %` : `${frictionPct} % de la bomba`, on: selection?.kind === "section", warn: false, open: hasLine && lineScenario.sections[0].id ? () => onSelect({ kind: "section", id: lineScenario.sections[0].id! }, 2) : undefined },
+    { name: "Bomba", value: unavailable ? "—" : u.p(pumpPsi, 0), unit: u.pressure, sub: pumpSub, on: selection?.kind === "pump", warn: pumpWarn, change: changes?.[0], open: () => onSelect({ kind: "pump" }, 0) },
+    { name: line?.name ?? (openEnd && hasLine ? "Punta" : "Pitón"), value: nozzlePsi === null ? "—" : u.p(nozzlePsi, 0), unit: u.pressure, sub: nozzleSub, on: selection?.kind === "nozzle", warn: nozzleWarn, change: changes?.[1], open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 1) : undefined },
+    { name: "Fricción", value: !hasLine || unavailable ? "—" : u.p(frictionPsi, 0), unit: u.pressure, sub: frictionPct === null ? "sin caudal" : compact ? `${frictionPct} %` : `${frictionPct} % de la bomba`, on: selection?.kind === "section", warn: false, change: changes?.[2], open: hasLine && lineScenario.sections[0].id ? () => onSelect({ kind: "section", id: lineScenario.sections[0].id! }, 2) : undefined },
     showTank && tank
       ? { name: "Tanque", value: whole(tank.remainingGal), unit: "gal", sub: tank.remainingGal === 0 ? "vacío" : pumpFlow === 0 ? "sin consumo" : enduranceMin !== null ? enduranceLabel(enduranceMin) : "—", on: tankOpen, warn: tank.remainingGal === 0, open: onOpenTank ?? (() => onSelect({ kind: "pump" }, 3)) }
-      : { name: "Reacción", value: !hasLine || unavailable ? "—" : whole(flowing && reaction ? reaction.lbf : 0), unit: "lbf", sub: flowing && reaction ? `${whole(reaction.kgf)} kgf` : "0 kgf", on: false, warn: false, open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 3) : undefined },
+      : { name: "Reacción", value: !hasLine || unavailable ? "—" : whole(flowing && reaction ? reaction.lbf : 0), unit: "lbf", sub: flowing && reaction ? `${whole(reaction.kgf)} kgf` : "0 kgf", on: false, warn: false, change: changes?.[3], open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 3) : undefined },
   ]);
 </script>
 
-<section class="cards st" class:compact class:short aria-label="Lecturas clave">
+<section class="cards st" class:compact class:short class:comparing={changes !== null} aria-label="Lecturas clave">
   {#each cards as c, i (i)}
     <button type="button" class:on={c.on} class:warn={c.warn} disabled={!c.open} onclick={c.open}>
-      <span class="name"><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={short ? 15 : 18} />{/if}</span>
+      <span class="name"><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={short ? 15 : 18} />{/if}{#if c.change && !compact}<b class="change">{c.change}</b>{/if}</span>
       <strong><Digits text={c.value} /><em>{c.unit}</em></strong>
-      <small>{c.sub}</small>
+      {#if c.change && short}<b class="change">{c.change}</b>{:else}<small>{c.sub}</small>{/if}
+      {#if compact && !short && c.change}<b class="change">{c.change}</b>{/if}
     </button>
   {/each}
 </section>
 
 <style>
-  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 86px; border: 2.5px solid var(--street-ink); border-radius: 4px; overflow: hidden; }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 86px; border: 2.5px solid var(--street-ink); border-radius: var(--cards-radius, 4px); overflow: hidden; }
   button { display: grid; grid-template: auto auto / auto minmax(0, 1fr); align-content: center; align-items: baseline; column-gap: 10px; min-width: 0; padding: 0 12px; border: 0; background: none; text-align: left; white-space: nowrap; }
   button + button { border-left: 2.5px solid var(--street-ink); }
   .cards button:disabled { opacity: 1; }
@@ -122,6 +126,10 @@
   strong { font-size: 41px; font-weight: 700; line-height: 1; }
   em { margin-left: 5px; font-size: 21px; font-style: normal; font-weight: 600; }
   small { overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 500; }
+  .change { flex: none; padding: 1px 6px 0; border-radius: 3px; background: var(--street-ink); color: var(--street-sign); font-size: 0.94em; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .name .change { margin-left: auto; }
+  .on .change { background: var(--street-sign); color: var(--street-ink); }
+  .warn .change { background: var(--street-on-warn); color: var(--street-warn); }
   .on { background: var(--street-ink); color: var(--street-sign); }
   .warn { background: var(--street-warn); color: var(--street-on-warn); }
   .warn.on { box-shadow: inset 0 0 0 4px var(--street-ink); }
@@ -137,6 +145,9 @@
   .compact :is(.name, em, small) { font-size: 14px; }
   .compact strong { font-size: 26px; }
   .compact em { margin-left: 3px; }
+  .compact .change { justify-self: start; padding-inline: 4px; font-size: 13px; }
+  .compact.comparing:not(.short) { height: 96px; }
+  .compact.comparing:not(.short) button { grid-template-rows: auto auto auto 18px; }
   /* A landscape phone: the detail goes beside the name. */
   .short { height: 50px; }
   .short button { grid-template: auto auto / minmax(0, 1fr) auto; column-gap: 4px; padding: 0 6px; }
@@ -144,4 +155,5 @@
   .short small { grid-area: 1 / 2; }
   .short strong { grid-area: 2 / 1 / 3 / 3; }
   .short strong { font-size: 21px; }
+  .short .change { grid-area: 1 / 2; justify-self: end; font-size: 12px; }
 </style>

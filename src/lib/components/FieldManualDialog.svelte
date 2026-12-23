@@ -44,7 +44,7 @@
         },
         {
           title: "Comparar",
-          body: "En «Vista», «Guardar» congela la tendida actual como referencia A y muestra en vivo el cambio de caudal, fricción, presión en pitón, alcance y reacción (lbf y kgf) al cambiar diámetro, largo o presión.",
+          body: "En «Vista», «Guardar» conserva la tendida de ahora. Al cambiar diámetro, largo o presión, cada tarjeta dice cuánto cambió y la línea de abajo cuánto más lejos llega el chorro.",
         },
         {
           title: "Caudal objetivo (Q → P) y Calibrar C",

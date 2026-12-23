@@ -1,7 +1,7 @@
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
   import { u } from "$lib/display-units.svelte.ts";
-  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpLimitMessage, supplyFails } from "$lib/readings.ts";
+  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpLimitMessage, pumpNoteText, supplyFails } from "$lib/readings.ts";
   import { outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
   import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
@@ -36,9 +36,10 @@
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
-  import GuideCard from "$lib/components/GuideCard.svelte";
   import ReadingCards from "$lib/components/ReadingCards.svelte";
-  import CompareBar from "$lib/components/CompareBar.svelte";
+  import Strip from "$lib/components/strip/Strip.svelte";
+  import { GuideRun } from "$lib/guide-run.svelte.ts";
+  import { changeTags, changeText } from "$lib/format/xray.ts";
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
   import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
@@ -65,7 +66,7 @@
     captureSnapshot,
     compareSnapshots,
     operatingCliffs,
-    type CliffTarget,
+    type OperatingCliff,
     type PinnedSnapshot,
   } from "../model/selectors/xray.ts";
   import { parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
@@ -125,6 +126,8 @@
   const canRedo = $derived(workspace.canRedo);
   // Counts loads, so reloading the same preset also refits the canvas.
   let loads = $state(0);
+  /** Counts lays opened or started over, which starts their guide over too. */
+  let opened = $state(0);
   const scrubbed = $derived(workspace.scrubbedFrame);
   const scenario = $derived(scrubbed ? scrubbed.scenario : activeDocument.scenario);
   const scenarioTitle = $derived(scenario.name.trim() || "Escenario sin nombre");
@@ -494,6 +497,7 @@
     applyDocument(base);
     workspace.resetRun();
     selectedPath = [];
+    opened += 1;
     loads += 1;
     deselect();
   }
@@ -507,7 +511,8 @@
     notice = text;
     noticeAction = action;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => ((notice = ""), (noticeAction = null)), action ? 8000 : 3000);
+    // Long enough to read, and to reach its button.
+    noticeTimer = setTimeout(() => ((notice = ""), (noticeAction = null)), Math.max(action ? 8000 : 3000, text.length * 70));
   }
   /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
   function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
@@ -520,6 +525,7 @@
     workspace.load(next, undoable, preset);
     practiceOpen = NFA_PRACTICE && !!next.exercise;
     selectedPath = [];
+    opened += 1;
     loads += 1;
     deselect();
   }
@@ -571,7 +577,7 @@
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
       // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
-      if (restored) say(`Tendida anterior: ${workspace.document.scenario.name.trim() || "sin nombre"}`, { label: "Cargar el ejemplo inicial", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
+      if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
       else if (unread.length > 0) novedadesOpen = true;
     });
@@ -652,12 +658,18 @@
   const togglePinA = () => { pinnedA = pinnedA ? null : liveSnapshot; };
   const updatePinA = () => { pinnedA = liveSnapshot; };
   const clearPinA = () => { pinnedA = null; };
-  function selectCliff(target: CliffTarget) {
-    if (target === "tank") return openPanel("water");
+  // The list says beside the part what is already wrong; the strip says what is close, and what the list leaves out.
+  const pumpSays = $derived(pumpNoteText(scenario, pumpResult, network, u, true) !== "");
+  const unsaid = (c: OperatingCliff) => c.code === "step-350" && c.severity === "active" && !pumpSays;
+  const layLimits = $derived(cliffs.filter((c) => c.severity === "approaching" || unsaid(c) || (c.code === "automatic-under-pumped" && selection?.kind !== "nozzle")));
+  const changes = $derived(compareDelta ? changeTags(compareDelta, u) : null);
+  const compare = $derived(pinnedA && compareDelta ? { with: pinnedA.label === liveSnapshot.label ? "Comparas con lo guardado." : `Comparas con «${pinnedA.label}».`, text: changeText(compareDelta, u) } : null);
+  function showLimit({ code, target }: OperatingCliff) {
+    if (code === "tank-low" || code === "hydrant-zero-intake" || code === "pool-envelope") return openPanel("water");
     if (workspaceView === "pump-panel" && target === "pump") return openPanel("pump");
     workspaceView = "lay";
     if (target === "pump") { select({ kind: "pump" }); return; }
-    if (target === "nozzle") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
+    if (typeof target === "string") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
     const section = lineScenario.sections[target.index - 1];
     if (section?.id) select({ kind: "joint", id: section.id });
   }
@@ -694,7 +706,7 @@
     select(s);
   }
   // What the list already says at `Agua` or `Bomba` is not said again above it.
-  const panelCliffs = $derived(cliffs.filter((c) => c.severity !== "active" || (c.target !== "pump" && c.target !== "tank") || (c.code === "pool-envelope" && !supplyFails(pumpResult.pump))));
+  const panelCliffs = $derived(cliffs.filter((c) => c.severity !== "active" || unsaid(c) || (c.target !== "pump" && c.target !== "tank") || (c.code === "pool-envelope" && !supplyFails(pumpResult.pump))));
   const drillEvaluation = $derived(activeDrill ? activeDrill.evaluate(scenario, solution, liveTank) : null);
   const quickEvents = $derived(timeline.active ? quickEventsFor(activeDocument.scenario) : []);
 
@@ -803,11 +815,15 @@
     addEventListener("pagehide", leaving);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", hidden); removeEventListener("pagehide", leaving); };
   });
-  // The guide card (UX.md "Guided scenarios"): hidden for this sitting only; any load shows it again.
-  let guideHiddenAt = $state(-1);
+  // The lay's guide (UX.md §6): it starts over when a lay is opened, never because of an edit.
   const guide = $derived(activeDocument.guide);
-  const showGuide = $derived(!!guide && guideHiddenAt !== loads);
-  const hideGuide = () => (guideHiddenAt = loads);
+  const guideRun = $derived.by(() => {
+    void opened;
+    return guide ? new GuideRun() : null;
+  });
+  const showGuide = $derived(!!guideRun && !guideRun.hidden);
+  /** On the panel only a guide under way: some of its steps are done there. */
+  const panelGuide = $derived(showGuide && guideRun!.page > 0);
 
 
   // ── The menu (UX.md §6) ───────────────────────────────────────────────────
@@ -858,7 +874,8 @@
   const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * 0.44, viewportHeight * 0.4))));
   // While typing on a phone the keyboard takes half the window; the cards give way.
   const typing = $derived(phone && keyboardBottom > 100);
-  const hasNotices = $derived(!!activeDrill || timeline.active || !!pinnedA || cliffs.length > 0 || (showGuide && !!guide) || dischargePractice || (nfa && !!practiceReadings));
+  const layStrip = $derived(showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
+  const panelStrip = $derived(panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
 </script>
 
 <svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
@@ -893,7 +910,7 @@
   {/if}
 {/snippet}
 
-{#snippet runBar(limits: typeof cliffs)}
+{#snippet runBar()}
   {#if activeDrill || timeline.active}
     <LiveRunBar
       drill={activeDrill}
@@ -908,27 +925,30 @@
       onExitDrill={exitDrill}
     />
   {/if}
-  {#if pinnedA || limits.length > 0}
-    <CompareBar {pinnedA} delta={compareDelta} cliffs={limits} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
-  {/if}
 {/snippet}
 
-<!-- The guide, comparisons and limits: under the cards on a computer, atop the drawer on a phone. -->
+{#snippet discharges()}
+  <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
+{/snippet}
+
+<!-- The guide, the comparison and near limits: joined under the cards on a computer, atop the list on a phone. -->
+{#snippet strip(withGuide: boolean, limits: readonly OperatingCliff[])}
+  <Strip guide={withGuide ? guide : null} run={guideRun} {compare} {limits} stacked={phone} extra={dischargePractice ? discharges : undefined} onSaveAgain={updatePinA} onStopComparing={clearPinA} onLimit={showLimit} />
+{/snippet}
+
 {#snippet notices()}
-  {#if hasNotices}
+  {#if layStrip}{@render strip(showGuide, layLimits)}{/if}
+  {#if activeDrill || timeline.active || (nfa && practiceReadings)}
     <div class="notices">
-      {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
-      {@render runBar(cliffs)}
+      {@render runBar()}
       {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
-      {#if dischargePractice}
-        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
-      {/if}
     </div>
   {/if}
 {/snippet}
 
 {#snippet panelNotices()}
-  {#if activeDrill || timeline.active || pinnedA || panelCliffs.length}<div class="notices">{@render runBar(panelCliffs)}</div>{/if}
+  {#if panelStrip}{@render strip(panelGuide, panelCliffs)}{/if}
+  {#if activeDrill || timeline.active}<div class="notices">{@render runBar()}</div>{/if}
 {/snippet}
 
 {#snippet headerTools()}
@@ -994,7 +1014,7 @@
 
 {#snippet cards()}
   <div class="cards-wrap">
-    <ReadingCards {lineScenario} {result} {pumpResult} branched={!!network} line={budgetLine} {totalFlow} tank={liveTank} enduranceMin={endurance} selection={layView ? selection : panelSelection} onSelect={(s, i) => (layView ? select(s) : openCard(s, i))} onOpenTank={() => (layView ? openPanel("water") : togglePanel("water"))} tankOpen={!layView && panelOpen === "water"} compact={phone} short={landscape} />
+    <ReadingCards {lineScenario} {result} {pumpResult} branched={!!network} line={budgetLine} {totalFlow} tank={liveTank} enduranceMin={endurance} selection={layView ? selection : panelSelection} onSelect={(s, i) => (layView ? select(s) : openCard(s, i))} onOpenTank={() => (layView ? openPanel("water") : togglePanel("water"))} tankOpen={!layView && panelOpen === "water"} compact={phone} short={landscape} {changes} />
   </div>
 {/snippet}
 
@@ -1038,7 +1058,7 @@
 
 <div class="app" class:split class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`}>
   {#if split}
-    <div class="stage" class:tall={!layView}>
+    <div class="stage" class:tall={!layView} class:joined={!phone && (layView ? layStrip : panelStrip)}>
       {@render header(phone && !landscape)}
       {#if !typing}{@render cards()}{/if}
       {#if layView}
@@ -1212,9 +1232,9 @@
 />
 <ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
-  <div class="notice" role="status">
-    {notice}
-    {#if noticeAction}<button type="button" onclick={noticeAction.run}>{noticeAction.label}</button>{/if}
+  <div class="notice st" class:beside={wide && split} role="status">
+    <span>{notice}</span>
+    {#if noticeAction}<button type="button" class="st-pill" onclick={noticeAction.run}>{noticeAction.label}</button>{/if}
   </div>
 {/if}
 <Tour running={touring} {phone} {scenario} {selection} onFit={() => (fitSignal += 1)} onDeselect={deselect} onEnd={() => (touring = false)} />
@@ -1341,6 +1361,10 @@
   .portrait .cards-wrap { padding: 0 10px 8px; }
   .landscape .cards-wrap { padding: 0 8px 6px; }
   @media (min-width: 1024px) and (max-width: 1240px) { .wide .cards-wrap { padding: 0 14px 12px; } }
+  /* The strip closes the cards' board from below. */
+  .joined .cards-wrap { --cards-radius: 4px 4px 0 0; padding-bottom: 0; }
+  .stage :global(.strip) { flex: none; margin: 0 20px 14px; }
+  @media (min-width: 1024px) and (max-width: 1240px) { .stage :global(.strip) { margin: 0 14px 12px; } }
   .notices { display: grid; gap: 6px; }
   /* Above the street they never take more than a third of the window. */
   .stage .notices { flex: none; max-height: 34dvh; overflow-y: auto; padding: 0 20px 12px; }
@@ -1463,9 +1487,12 @@
     cursor: pointer;
   }
   .plt-btn:hover { color: #fff; border-color: var(--accent); }
-  .notice { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--panel); color: var(--panel-ink); border: 1px solid var(--panel-line); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-float); }
-  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: max-content; }
-  .notice button { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  /* A brief message: a filled sign at the bottom, clear of the header and the drawer. */
+  .notice { position: fixed; left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: min(640px, calc(100vw - 40px)); min-height: 56px; padding: 6px 16px; border: 2.5px solid var(--street-sign); border-radius: 6px; background: var(--street-ink); color: var(--street-sign); font-weight: 600; }
+  .notice.beside { max-width: min(640px, calc(100vw - 376px)); }
+  .notice:has(button) { padding-right: 7px; }
+  .notice .st-pill { border-color: var(--street-sign); background: none; }
+  @media (max-width: 639px) { .notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: none; } }
   .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
   .card summary { cursor: pointer; color: var(--accent); }
   .card[open] summary { margin-bottom: 12px; }

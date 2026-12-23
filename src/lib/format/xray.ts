@@ -1,84 +1,62 @@
-import type { u as unitHelper } from "$lib/display-units.svelte.ts";
-import type { OperatingCliff } from "../../model/selectors/xray.ts";
+import type { UnitFormatter } from "../readings.ts";
+import type { CompareDelta, OperatingCliff } from "../../model/selectors/xray.ts";
 
-export function cliffText(cliff: OperatingCliff, u: typeof unitHelper): { title: string; detail: string } {
-  switch (cliff.code) {
+/** A limit in one line: what it is, what it means, and the part that shows it. */
+export function limitText(limit: OperatingCliff, u: UnitFormatter): { lead: string; text: string; go: string } {
+  const near = limit.severity === "approaching";
+  switch (limit.code) {
     case "governor-ceiling":
-      return cliff.severity === "active"
-        ? {
-            title: "Límite de giro alcanzado",
-            detail: `La bomba llegó a ${cliff.maxRpm} rpm de eje y la presión cae.`,
-          }
-        : {
-            title: `Poca reserva de bomba (+${u.p(cliff.marginPsi, 0)} ${u.pressure})`,
-            detail: `Cerca del techo de ${cliff.maxRpm} rpm de eje si se abre otra línea o sube el caudal.`,
-          };
+      return near
+        ? { lead: `A la bomba le quedan ${u.p(limit.marginPsi ?? 0, 0)} ${u.pressure}.`, text: "Si abres otra línea, la presión puede caer.", go: "Ver Bomba" }
+        : { lead: "La bomba llegó a su giro máximo.", text: "Da menos presión de la que pides.", go: "Ver Bomba" };
     case "hydrant-zero-intake":
-      return cliff.severity === "active"
-        ? {
-            title: "Admisión en 0 (límite de hidrante)",
-            detail: "La demanda supera la presión disponible del hidrante sin vacío.",
-          }
-        : {
-            title: `Admisión baja (${u.p(cliff.intakePsi, 0)} ${u.pressure})`,
-            detail: "Cerca de 0 en admisión: otra salida puede agotar la alimentación.",
-          };
+      return near
+        ? { lead: `Admisión baja: ${u.p(limit.intakePsi ?? 0, 0)} ${u.pressure}.`, text: "Si abres otra salida, el hidrante puede no alcanzar.", go: "Ver Agua" }
+        : { lead: "El hidrante no da más.", text: "La admisión llegó a cero.", go: "Ver Agua" };
     case "pool-envelope":
-      return cliff.severity === "active"
-        ? {
-            title: "Fuera del rango de succión",
-            detail: "El caudal o la altura exceden la tabla soportada de piscina cebada.",
-          }
-        : {
-            title: `Aspiración exigente (${u.l(cliff.liftM, 1)} ${u.length})`,
-            detail: "Altura de succión alta: vigila la caída de admisión.",
-          };
+      return near
+        ? { lead: `Aspiras desde ${u.l(limit.liftM, 1)} ${u.length}.`, text: "Es una altura exigente: vigila la admisión.", go: "Ver Agua" }
+        : { lead: "Fuera de la tabla de succión.", text: "No hay datos para este caudal o esta altura.", go: "Ver Agua" };
     case "step-350":
-      return cliff.severity === "active"
-        ? {
-            title: `Escalón de ${u.q(cliff.stepGpm, 0)} ${u.flow}`,
-            detail: "Dentro de la discontinuidad de accesorios: sin raíz exacta.",
-          }
-        : {
-            title: `Cerca del escalón de ${u.q(cliff.stepGpm, 0)} ${u.flow}`,
-            detail: "El caudal está cerca del umbral de pérdida por accesorios.",
-          };
+      return near
+        ? { lead: `Estás cerca de ${u.q(limit.stepGpm, 0)} ${u.flow}.`, text: "Al pasarlos, la regla suma pérdida en los accesorios.", go: "Ver Bomba" }
+        : { lead: `Justo en ${u.q(limit.stepGpm, 0)} ${u.flow}.`, text: "La regla salta ahí y no hay un caudal exacto.", go: "Ver Bomba" };
     case "high-point":
-      return cliff.severity === "active"
-        ? {
-            title: `Sin presión en acople ${cliff.target.index}`,
-            detail: "La bomba no alcanza el punto más alto: la manguera no sifona.",
-          }
-        : {
-            title: `Punto alto bajo (${u.p(cliff.pressurePsi, 1)} ${u.pressure})`,
-            detail: `Acople ${cliff.target.index} cerca de 0: más fricción o altura cortará el flujo.`,
-          };
+      return near
+        ? { lead: `Poca presión en el acople ${limit.target.index}: ${u.p(limit.pressurePsi ?? 0, 0)} ${u.pressure}.`, text: "Con más altura o más fricción se corta el agua.", go: "Ver acople" }
+        : { lead: "El agua no pasa del punto más alto.", text: "Sube la presión o baja la manguera.", go: "Ver acople" };
     case "nozzle-under-rated":
-      return {
-        title: `Pitón bajo (${u.p(cliff.nozzlePsi, 0)} / ${u.p(cliff.ratedPsi, 0)} ${u.pressure})`,
-        detail: "Entrega menos caudal que su ajuste nominal.",
-      };
+      return { lead: `Pitón bajo: ${u.p(limit.nozzlePsi, 0)} ${u.pressure}.`, text: `Pide ${u.p(limit.ratedPsi, 0)} ${u.pressure}.`, go: "Ver pitón" };
     case "automatic-under-pumped":
-      return {
-        title: `Automático engañando (${u.p(cliff.nozzlePsi, 0)} ${u.pressure} · solo ${u.q(cliff.flowGpm, 0)} ${u.flow})`,
-        detail: `El bafle sostiene la presión, pero el caudal cayó muy por debajo de su máximo (${u.q(cliff.maxFlowGpm, 0)} ${u.flow}).`,
-      };
+      return { lead: `El pitón automático engaña: ${u.p(limit.nozzlePsi, 0)} ${u.pressure}, pero solo ${u.q(limit.flowGpm, 0)} ${u.flow}.`, text: `Puede dar hasta ${u.q(limit.maxFlowGpm, 0)} ${u.flow}.`, go: "Ver pitón" };
     case "tank-low":
-      return cliff.severity === "active"
-        ? {
-            title: "Tanque vacío",
-            detail: "Sin agua en tanque; rellena o conecta un hidrante.",
-          }
-        : {
-            title: `Tanque bajo (${Math.round(cliff.remainingGal)} gal)`,
-            detail: "Queda menos del 20 % de agua en el tanque.",
-          };
+      return near
+        ? { lead: `Quedan ${Math.round(limit.remainingGal)} gal en el tanque.`, text: "Es menos de la quinta parte.", go: "Ver Agua" }
+        : { lead: "Tanque vacío.", text: "Rellénalo o conecta un hidrante.", go: "Ver Agua" };
   }
 }
 
-export function signed(value: number | null, format: (v: number) => string, unit: string): string {
-  if (value === null || !Number.isFinite(value)) return "—";
-  if (Math.abs(value) < 0.05) return `0 ${unit}`;
-  const sign = value > 0 ? "+" : "−";
-  return `${sign}${format(Math.abs(value))} ${unit}`;
+/** A change as it is shown on a card; null when the shown figure would be zero. */
+function change(value: number | null, shown: (v: number) => string, unit: string): string | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  const text = shown(Math.abs(value));
+  return /[1-9]/.test(text) ? `${value > 0 ? "+" : "−"}${text} ${unit}` : null;
+}
+
+/** What each reading card changed since the saved lay: pump, nozzle, friction, reaction. The pump gives its flow while its pressure stays. */
+export function changeTags(delta: CompareDelta, u: UnitFormatter): (string | null)[] {
+  const p = (v: number) => u.p(v, 0);
+  return [
+    change(delta.pumpPsi, p, u.pressure) ?? change(delta.totalFlowGpm ?? delta.flowGpm, (v) => u.q(v, 0), u.flow),
+    change(delta.nozzlePsi, p, u.pressure),
+    change(delta.frictionPsi, p, u.pressure),
+    change(delta.reactionLbf, (v) => String(Math.round(v)), "lbf"),
+  ];
+}
+
+/** The comparison in a sentence: the reach where both are published, since no card shows it. */
+export function changeText(delta: CompareDelta, u: UnitFormatter): string {
+  const reach = change(delta.reachM, (v) => u.l(v, 0), u.length);
+  if (reach) return `El chorro llega ${reach.slice(1)} más ${reach[0] === "+" ? "lejos" : "cerca"}.`;
+  return changeTags(delta, u).some(Boolean) ? "Cada lectura dice cuánto cambió." : "Todavía no cambia nada.";
 }

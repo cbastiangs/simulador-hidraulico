@@ -734,7 +734,8 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 | `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
 | Pressure breakdown bar | gone: the list shows each loss |
 | `Ver cálculo`, power split, table of lines, sources, concepts | under the street on a computer; at the end of the drawer on a phone |
-| Guide of a lay, comparisons, limits, the live run bar | between the cards and the street; at the top of the drawer on a phone |
+| Guide of a lay, comparisons, near limits | the strip joined under the cards; at the top of the drawer on a phone ("The strip and brief messages") |
+| Live run bar | between the cards and the street, in its older look; at the top of the drawer on a phone |
 | Tank, hydrant or pool readings | the `Agua` row under the pump, which opens `Agua` in `Panel de bomba`; with a tank the fourth card is `Tanque`, as before |
 
 - **Start view.** The truck and the nozzle, at one scale with the road as the ruler; on
@@ -819,6 +820,33 @@ the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
   line, with `Descargar respaldo` and `Descartar`; the rest still open. *The list cannot be
   read:* saving is off and nothing is overwritten. *No room to save:* an amber line, and
   the list stays as it was.
+
+### The strip and brief messages (owner, 2026-12-23)
+
+Pictures: `design/strip-computer.png`, `design/strip-phone.png`.
+
+What there is to say about the lay shares one strip, a row each, on `Tendida` and on
+`Panel de bomba`. On a computer it closes the cards' board from below. On a phone it is
+the top of the drawer. With nothing to say it is not there.
+
+- **Guide.** The first page says what the lay is for, with `Empezar` and ✕. Then one step
+  at a time, `Paso 1 de 3`, with round ‹ and ›, and last what you should see. On a phone a
+  step stays at the top while the list scrolls. Editing and changing screen keep the step;
+  opening a lay or `Reiniciar` starts over. `Panel de bomba` shows only a guide under way.
+- **Question first.** With `predict` the question and its choices come before the steps:
+  the chosen one is filled and `Probarlo` waits for a choice. The last page says
+  "Acertaste" or gives the right answer, and from then on the choice is fixed.
+- **Comparison.** Each card carries its own change in a small filled tag: pump, nozzle,
+  friction and reaction. The pump gives its flow while its pressure stays the same. The
+  strip says how much farther or nearer the stream lands, or that nothing changed, with
+  `Guardar de nuevo` and `Quitar`. On another lay it names the saved one.
+- **Limits.** One plain line for a limit that is close, with a link to the part that shows
+  it. It is not amber: nothing is wrong yet. What is already wrong is amber at its part in
+  the list and is not repeated here; the strip says it, in amber, only when the list does
+  not.
+- **Práctica 3** has its own row to save the readings and see the table.
+- **Brief messages** are a filled sign at the bottom, clear of the header, the tabs and a
+  computer's drawer. They stay longer when the text is long or there is a button.
 
 ### Panel de bomba (owner, 2026-12-23)
 
@@ -2166,7 +2194,7 @@ or a share link dropped it. The "Práctica NFA" button sat on every lay.
   document version 3). Numbers in guide text are written as `{p:140}`,
   `{q:95}`, `{l:3}` (psi, US gpm, metres) and shown in the person's units.
   Code no longer keys lesson text by preset id.
-- **One guide card.** Desktop: above the drawing, below the toolbar.
+- **One guide card.** (Its look and place were replaced 2026-12-23 by the strip in §6.) Desktop: above the drawing, below the toolbar.
   Phone: between the pump strip and the drawing. Closed, it is one line, the
   purpose, with "Pasos" (44 px) to open the steps and the expected
   result. "Ocultar" hides it for this sitting (view state); loading another
@@ -2188,7 +2216,8 @@ or a share link dropped it. The "Práctica NFA" button sat on every lay.
   control mode, why (fixed throttle: the curve; pressure mode: the governor
   held it). Unavailable readings say so; no sentence without both readings.
 - **A restored lay is named.** When the app reopens the last working lay,
-  the notice says "Tendida anterior: <name>" and offers "Ejemplo inicial".
+  the header has its name, and a brief message says "Abrimos tu tendida anterior" and
+  offers `Volver al ejemplo`.
 - **One default.** The starting lay (30 m of 1½″, Turbojet 1720) is the
   default and its guide introduces reach and the pump. The duplicate
   "Línea básica" entry is removed.
@@ -2213,7 +2242,7 @@ look-alike examples leave the menu (their files stay as v3 test fixtures).
   and the index of the right one (document version 4). Choices are ranges
   or outcomes the solve can decide, never trick wording. A test solves each
   practice before and after its change and checks the marked choice.
-- **Flow.** Closed, the card's button reads "Predecir" instead of "Pasos".
+- **Flow.** (Its screens were replaced 2026-12-23 by the strip in §6.) Closed, the card's button reads "Predecir" instead of "Pasos".
   Open: the question and its choices (44 px buttons, one pressed). Picking a
   choice shows the steps; the person may change the pick until they press
   "Ver resultado", which shows "Acertaste" or "No era esa: <right choice>"
@@ -2333,7 +2362,8 @@ adds an undo entry (pure session/view state).
      crimson collapse highlight when a coupling approaches or hits 0 psi.
   Toggled via **Rayos X** in the canvas toolbar (desktop) or **Vista** / toolbar
   (phone). Off by default so first-load drawings stay calm.
-- **A/B Ghost Compare (`CompareBar.svelte` + `XRayOverlay.svelte` + `PumpCurvePanel.svelte`).**
+- **A/B Ghost Compare (`XRayOverlay.svelte` + `PumpCurvePanel.svelte`).** The bar was
+  replaced 2026-12-23 by the strip and card tags in §6; `Fijar A` is `Guardar` in `Vista`.
   **Fijar A** pins a derived snapshot of the current lay in session state.
   While pinned:
   - A compact **CompareBar** shows signed deltas (`Δ caudal` + `%`, `Δ fricción`,
@@ -2344,7 +2374,8 @@ adds an undo entry (pure session/view state).
     connector to Live Point B.
   Switching presets or reloading clears the pin only when the user clicks
   **Quitar A** (letting instructors even compare two presets!).
-- **Operating-Cliff Indicators (`operatingCliffs`).**
+- **Operating-Cliff Indicators (`operatingCliffs`).** The chips became the strip's limit
+  line (§6).
   Surfaces active or approaching physical/model limits—governor RPM ceiling,
   hydrant zero-gauge intake margin, pool draft envelope, 350 gpm appliance
   step, high-point collapse margin, under-pumped rated nozzle, and low/empty
@@ -2725,8 +2756,7 @@ anything cosmetic.
   higher than the plan, the banner says the plan does not change the lay and
   offers lowering it as a secondary action only.
 - **A notice never outlives the lay it names.** Loading another lay or a
-  special scenario clears the "Tendida anterior" notice; its action reads
-  `Cargar el ejemplo inicial`.
+  special scenario clears the "Abrimos tu tendida anterior" message.
 - **Water-hammer warning** no longer says a closure is "faster than" a critical
   time that prints as the same value.
 - *Settled (owner, 2026-12-22):* `Detener` leaves `Tendida` and lives in

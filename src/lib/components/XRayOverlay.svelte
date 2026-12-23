@@ -89,7 +89,7 @@
       d: polyline(points.map((p) => ({ x: x0 + p.x * PX_PER_M, y: y0 + p.y * PX_PER_M * vScale }))),
       x1: x0 + (pinnedA.reachM ?? 0) * PX_PER_M,
       y0,
-      label: pinnedA.reachM === null ? null : `A, ${Math.round(Number(u.l(pinnedA.reachM, 1)))} ${u.length}`,
+      label: pinnedA.reachM === null ? null : `Guardado, ${Math.round(Number(u.l(pinnedA.reachM, 1)))} ${u.length}`,
     };
   });
 
@@ -102,7 +102,7 @@
     <path class="ghost-stream" d={ghostStream.d} stroke-width={3 * k} stroke-dasharray={`${7 * k} ${5 * k}`} />
     {#if ghostStream.label}
       <line class="ghost-tick" x1={ghostStream.x1} y1={ghostStream.y0 - 7 * k} x2={ghostStream.x1} y2={ghostStream.y0 + 7 * k} stroke-width={1.8 * k} />
-      <text class="ghost-label" x={ghostStream.x1} y={ghostStream.y0 + 22 * k} font-size={14 * k}>{ghostStream.label}</text>
+      <text class="ghost-label" x={ghostStream.x1 + 4 * k} y={ghostStream.y0 + 22 * k} font-size={14 * k}>{ghostStream.label}</text>
     {/if}
   {/if}
 
@@ -205,7 +205,7 @@
   .ghost-label {
     font-family: var(--font-street);
     font-weight: 700;
-    text-anchor: middle;
+    text-anchor: end;
     fill: var(--elevation);
     paint-order: stroke;
     stroke: var(--surface);

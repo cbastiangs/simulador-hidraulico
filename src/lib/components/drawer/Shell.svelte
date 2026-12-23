@@ -40,8 +40,10 @@
       const part = scroller?.querySelector<HTMLElement>("[data-open]");
       if (!part || !scroller) return;
       const box = scroller.getBoundingClientRect();
+      // A guide under way stays at the top of a phone's list.
+      const ceiling = box.top + (scroller.querySelector<HTMLElement>("[data-pinned]")?.offsetHeight ?? 0);
       const { top, bottom } = part.getBoundingClientRect();
-      const move = top < box.top || bottom - top > box.height ? top - box.top - 6 : bottom > box.bottom ? bottom - box.bottom + 6 : 0;
+      const move = top < ceiling || bottom - top > box.bottom - ceiling ? top - ceiling - 6 : bottom > box.bottom ? bottom - box.bottom + 6 : 0;
       if (move) scroller.scrollBy({ top: move, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     });
   });

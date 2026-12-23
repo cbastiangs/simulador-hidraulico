@@ -82,7 +82,7 @@
     }
   },
   "guide": {
-    "purpose": "Una línea de {l:30} de 1½″ con un Turbojet 1720 y una bomba Waterous CX: mira hasta dónde llega el chorro y en qué se gasta la presión.",
+    "purpose": "Mira hasta dónde llega el chorro de un Turbojet 1720 y en qué se gasta la presión.",
     "steps": [
       "La bomba pide {p:125} y el gobernador sube el giro hasta mantenerla. Mira la lista: cuánto quita la manguera y cuánto llega al pitón.",
       "Mira en la calle hasta dónde llega el chorro. Toca el pitón y «Cómo se calcula» para ver con qué datos.",

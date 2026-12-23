@@ -24,9 +24,11 @@ it reads) and `src/lib/components/panel/` (the steel, the list and the water set
 It shares the drawer's frame, rows and scales with `Tendida`.
 
 **Choosing a lay is built** (2026-12-23), from approved drawings: `ScenarioPicker`,
-`SavedLays` (its last tab), `LayPicture` and `src/lib/lay-picture.ts`. Next from the same
-drawings: the guide, comparison and limit strip joined to the cards, with brief messages
-at the bottom.
+`SavedLays` (its last tab), `LayPicture` and `src/lib/lay-picture.ts`.
+
+**The strip is built** (2026-12-23), from the same drawings: guide, comparison and near
+limits joined to the cards, and brief messages at the bottom. It lives in
+`src/lib/components/strip/`, `src/lib/guide-run.svelte.ts` and `src/lib/format/xray.ts`.
 
 **`feat/greenfield-upgrade` is a test the owner has not audited** (2026-12-23). It lives in
 its own worktree and has its own picker and strip. Take nothing from it before the audit.
@@ -36,8 +38,8 @@ Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open
 `src/lib/canvas/tools.ts` (what the drawer asks of the street). The old side panel, pump
 header, bottom sheet and pressure bar are deleted.
 
-Still in the older look, on purpose: the guide and comparison bars, the results under the
-street, the dialogs other than the lay picker, a pump without hoses,
+Still in the older look, on purpose: the live run bar, the results under the street,
+the practice 3 table, the dialogs other than the lay picker, a pump without hoses,
 `Escena y Fuego` and the special scenarios.
 
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.

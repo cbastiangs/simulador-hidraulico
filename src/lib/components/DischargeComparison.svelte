@@ -30,22 +30,13 @@
   });
 </script>
 
-<section class="comparison" aria-label="Cambios de descargas">
-  {#if baseline}
-    <dl aria-live="polite" aria-atomic="true">
-      {#each ['Δ Descarga 1', 'Δ Total bomba', 'Δ Presión'] as label, index}
-        <div><dt>{label}</dt><dd>{delta(values[index], index)} <small>{index === 2 ? u.pressure : u.flow}</small></dd></div>
-      {/each}
-    </dl>
-  {/if}
-  {#if outcome}<p class="outcome" role="status">{outcome}</p>{/if}
-  <div class="quick-actions">
-    {#if !baseline}<button type="button" disabled={!canCapture || values.some(v => v === null)} onclick={onCapture}>Guardar lecturas iniciales</button>{/if}
-    <button type="button" onclick={() => dialog?.showModal()}>{baseline ? 'Ver comparación y explicación' : 'Cómo comparar'} ›</button>
+<div class="line">
+  <p role="status"><b>Descargas</b>&ensp;{#if values.some((v) => v === null)}No se puede comparar ahora.{:else if outcome}{outcome}{:else if baseline}Lecturas guardadas. Abre Descarga 2 y mira qué cambia.{:else if canCapture}Guarda las lecturas antes de abrir Descarga 2.{:else}Cierra Descarga 2 para guardar el inicio.{/if}</p>
+  <div class="acts">
+    {#if !baseline}<button type="button" class="st-pill" disabled={!canCapture || values.some((v) => v === null)} onclick={onCapture}>Guardar lecturas</button>{/if}
+    <button type="button" class="st-pill" onclick={() => dialog?.showModal()}>{baseline ? "Ver tabla" : "Cómo comparar"}</button>
   </div>
-  {#if !baseline && !canCapture}<p>Cierra Descarga 2 para guardar el inicio.</p>{/if}
-  {#if values.some(v => v === null)}<p role="status">Comparación no disponible.</p>{/if}
-</section>
+</div>
 <dialog bind:this={dialog} aria-label="Comparación de descargas" onclick={event => event.target === dialog && dialog?.close()}>
   <div class="dialog-content">
     <header><h2>Comparación de descargas</h2><button type="button" aria-label="Cerrar comparación" onclick={() => dialog?.close()}>✕</button></header>
@@ -85,27 +76,20 @@
   </div>
 </dialog>
 <style>
-  dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding-top: 6px; }
-  dt { font-size: 11px; color: var(--muted); }
-  dd { margin: 2px 0 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
-  dd small { font-size: 10px; }
-  .quick-actions { display: flex; gap: 8px; }
-  .quick-actions button { margin: 0; padding: 6px 2px; background: transparent; border: 0; }
-  dialog { width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+  dialog { width: min(540px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; font-family: var(--font-ui); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
   dialog::backdrop { background: #10182088; }
   .dialog-content { padding: 16px; font-size: 13px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
   h2 { margin: 0; font-size: 18px; }
-  header button { width: 44px; flex: none; margin: 0; }
+  dialog header button { width: 44px; flex: none; margin: 0; }
   .return { font-weight: 700; }
-  .comparison { padding: 0 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
   .outcome { color: var(--ink); font-weight: 600; }
   .conditions { font-weight: 600; color: var(--ink); }
-  strong { font-size: 13px; } p { margin: 8px 0; line-height: 1.4; color: var(--muted); }
+  dialog strong { font-size: 13px; } dialog p { margin: 8px 0; line-height: 1.4; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 6px 2px; border-bottom: 1px solid var(--line); }
   th:first-child { text-align: left; } small { display: inline; color: var(--muted); font-weight: 400; }
   summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); }
-  button { min-height: 44px; width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: inherit; cursor: pointer; }
-  button:disabled { opacity: .55; cursor: default; }
+  dialog button { min-height: 44px; width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: inherit; cursor: pointer; }
+  dialog button:disabled { opacity: .55; cursor: default; }
 </style>
