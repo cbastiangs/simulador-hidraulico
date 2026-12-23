@@ -1,29 +1,26 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { tick, untrack } from "svelte";
-  import { HOSE_SIZES } from "$hydraulics/references.ts";
-  import { joints, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
   import type { LineView } from "../../model/line.ts";
   import {
     PX_PER_M,
+    climbLeadM,
     fillViewport,
     layoutWorld,
+    runsOf,
     snapHeightM,
     type Bounds,
+    type WorldLayout,
   } from "$lib/geometry/world.ts";
-  import { hoseSizeName, jointName, jointNameIn } from "$lib/names.ts";
+  import { jointName, jointNameIn } from "$lib/names.ts";
   import { jointIndex, sectionIndex, type Selection } from "../../model/selection.ts";
   import { pathKey } from "../../model/document.ts";
   import type { Intent, JointTarget } from "../../model/commands/intents.ts";
   import type { Target } from "../../model/commands/actions.ts";
-    import ContextMenu from "./ContextMenu.svelte";
-  import Actions from "./Actions.svelte";
-  import Gauge from "./Gauge.svelte";
-  import { rearOutletY, rearTruckHeight } from "$lib/geometry/rear-truck";
-  import RearTruck from "./RearTruck.svelte";
-  import JointControls from "./JointControls.svelte";
+  import ContextMenu from "./ContextMenu.svelte";
   import NozzleDrawing from "./NozzleDrawing.svelte";
   import { lineColor } from "$lib/line-colors.ts";
   import WyeDrawing from "./WyeDrawing.svelte";
@@ -34,11 +31,19 @@
   import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
   import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
-  import { jointFlowGpm, deliveredFlow, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { isUnderRated, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { viewPrefs } from "../../state/prefs.svelte.ts";
   import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
   import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
   import CanvasHose from "$lib/canvas/CanvasHose.svelte";
-  import { labelHits, placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
+  import Firefighter from "$lib/canvas/Firefighter.svelte";
+  import Street from "$lib/canvas/Street.svelte";
+  import StreetSign from "$lib/canvas/StreetSign.svelte";
+  import StreetTruck from "$lib/canvas/StreetTruck.svelte";
+  import type { Site } from "$lib/canvas/scenery.ts";
+  import { placeSigns, signSize, type SignRow } from "$lib/canvas/signs.ts";
+  import { HANDS, TRUCK_BACK_M, TRUCK_HEIGHT_M, TRUCK_LENGTH_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
+  import { placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
     GALLONS_PER_PARTICLE,
     branchHoseLayout,
@@ -74,7 +79,6 @@
     selection,
     floorM = 3,
     resetKey,
-    initialOverview = false,
     onShowReach,
     onFocusMissing,
     onSelect,
@@ -116,7 +120,6 @@
     floorM?: number;
     /** Changes when a new lay is loaded: auto-fit is restored. */
     resetKey: string;
-    initialOverview?: boolean;
     onShowReach?: () => void;
     onFocusMissing?: (jointIndex: number) => void;
     /** Select; `open` false when a drag selects, so the phone's sheet stays shut over the canvas. */
@@ -170,8 +173,8 @@
 
   let viewWidth = $state(0);
   let viewHeight = $state(0);
-  // Leave room above the truck for its fixed-size gauge in shallow drawings.
-  const groundInset = $derived(phone ? Math.min(64, Math.max(14, viewHeight - 136)) : 64);
+  // The road under the lay holds the ruler and the hose captions; a shallow drawing keeps its room for the signs.
+  const groundInset = $derived(phone ? Math.min(58, Math.max(30, viewHeight - 136)) : 84);
   let windowHeight = $state(800);
   let scroller: HTMLDivElement | undefined = $state();
   let svg: SVGSVGElement | undefined = $state();
@@ -204,19 +207,25 @@
   /** Ease-of-navigation scaling: opt-in enlargement of truck, nozzle and hose thickness (~7×). Default is true 1:1 physical metres. */
   const navScale = $derived(!trueScale);
   const EXAGGERATION = Math.round(2.5 / (0.0254 * PX_PER_M));
-  const hoseWidth = (thicknessPx: number, diameterIn: number) =>
-    trueScale
-      ? Math.max(diameterIn * 0.0254 * PX_PER_M, (1.1 + diameterIn * 0.35) * k)
-      : Math.max(thicknessPx, 2.4 * k);
+  /** Hoses are drawn thicker than life, at a steady size on screen, so they read from the truck to the nozzle; 2½″ stays wider than 1½″ (UX.md §5). */
+  const hoseWidth = (thicknessPx: number, diameterIn: number) => {
+    const drawn = Math.max(diameterIn * 0.0254 * PX_PER_M, (phone ? 4.6 : 5.2) * (1 + (diameterIn - 1.5) * 0.45) * k);
+    return trueScale ? drawn : Math.max(drawn, thicknessPx);
+  };
 
-  /** A crisp dark rim around every hose (screen px) so stacked lays read apart. */
-  const HOSE_BORDER = 0.75;
+  /** The thin pale outline around every hose (screen px). */
+  const HOSE_BORDER = 1.7;
 
-  /** Unique ids for this canvas's SVG patterns (several canvases can share a page). */
-  const patternSalt = Math.random().toString(36).slice(2, 7);
-  const hatchId = `ground-hatch-${patternSalt}`;
-  const gridMinorId = `cad-minor-${patternSalt}`;
-  const gridMajorId = `cad-major-${patternSalt}`;
+  /** The street by day or by night: the theme, or the device when it is `Auto`. */
+  let deviceNight = $state(false);
+  $effect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => (deviceNight = mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  });
+  const night = $derived(viewPrefs.theme === "auto" ? deviceNight : viewPrefs.theme === "dark");
 
   /** Optional labelled vertical scale exaggeration (1 = 1:1 true scale; 2 = 2× vertical for multi-floor clarity). */
   let vScale = $state<1 | 2>(1);
@@ -231,6 +240,11 @@
   const layBox = $derived(layBounds(scenario, others.map((o) => o.view.line), floorM));
   const hoseBounds = $derived(layBox.hoseBounds);
   const fitted = $derived(layBox.fitted);
+  /** The opening view (UX.md §6): the truck and every nozzle, and on a computer where the water lands. */
+  const startBounds = $derived({
+    ...fitted,
+    maxX: phone ? Math.max(20, ...[scenario, ...others.map((o) => o.view.line)].map((line) => runsOf(line.sections).reduce((a, b) => a + b, 0) + (others.length ? 11 : 7))) : fitted.maxX,
+  });
   let toolbarHeight = $state(82);
 
   // The canvas takes the height the window has (UX.md §2). Open space above
@@ -273,22 +287,23 @@
   let frozen = $state<{ bounds: Bounds; filled: Bounds; zoom: number } | null>(null);
   /** The requested coupling is past its hose's reach: show "Límite de manguera" (§10.8). */
   let constrained = $state(false);
+  /** The paths the dragged coupling's hoses had when it was picked up: a dashed line. */
+  let before = $state.raw<string[]>([]);
 
   const camera = createCanvasCamera({
     world: () => ({ width: layout.widthPx, height: layout.heightPx }),
     viewport: () => ({ width: viewWidth, height: viewHeight }),
     cover: () => coverPx,
     fitBounds: () => fitted,
+    startBounds: () => startBounds,
     // Fit inside the usable height: the bottom inset keeps the ground caption clear.
-    fitViewport: () => ({ width: viewWidth, height: Math.max(80, (phone ? canvasHeight : canvasHeight - 24) - groundInset) }),
+    fitViewport: () => ({ width: viewWidth, height: Math.max(80, canvasHeight - groundInset) }),
     filled: () => filled,
     frozenZoom: () => frozen?.zoom ?? null,
-    floorM: () => floorM,
     vScale: () => vScale,
     reducedMotion: () => reducedMotion,
     viewRect: () => scroller!.getBoundingClientRect(),
     resetKey: () => resetKey,
-    initialOverview: () => initialOverview,
     fitSignal: () => fitSignal,
     isBusy: () => !!press || dragging !== null,
   });
@@ -301,31 +316,23 @@
   /** Multiply screen-size things by k so they stay the same size at any zoom. */
   const k = $derived(1 / zoom);
   /**
-   * Gauges shrink with the zoom below 80 %, down to 75 % of their size, so
-   * they never cover the equipment at a fitted zoom yet stay readable.
+   * Everything is at true 1:1 scale in world metres by default: the truck, the
+   * crew and the nozzle in their hands (0.25 × ~36 drawing units ≈ 0.64 m).
+   * `navScale` enlarges them towards screen size, for scanning long lays.
    */
-  const gaugeK = $derived(k * Math.min(1, Math.max(0.75, zoom / 0.8)));
-  /**
-   * True 1:1 physical scale in world metres (default):
-   * - Truck: 0.74 × 59.1 SVG units = 43.7 world units ≈ 3.12 m tall (matches a real urban pumper under a 3 m 2nd floor).
-   * - Nozzle: 0.25 × ~36 SVG units ≈ 0.64 m silhouette (stream reach stays 1:1 metres in both modes via unitsPerM = PX_PER_M / nozzleK).
-   * In opt-in navigation scaling (`navScale`), equipment enlarges toward screen size for scanning long lays.
-   */
-  const TRUCK_WORLD_SCALE = 0.74;
   const NOZZLE_WORLD_SCALE = 0.25;
-  const truckK = $derived(trueScale ? TRUCK_WORLD_SCALE : k * Math.min(1, Math.max(0.64, zoom / 0.55)));
-  const nozzleK = $derived(trueScale ? NOZZLE_WORLD_SCALE : k * Math.min(1, Math.max(0.3, zoom / 1.2)));
-  /** Wyes draw at the nozzles' scale, but never under 40 % of their screen size: smaller, they stop reading as a wye. */
+  /** World px per metre of truck, and of firefighter. */
+  const truckM = $derived(trueScale ? PX_PER_M : Math.max(PX_PER_M, 19 * k * Math.min(1, Math.max(0.64, zoom / 0.55))));
+  const nozzleK = $derived(trueScale ? NOZZLE_WORLD_SCALE : Math.max(NOZZLE_WORLD_SCALE, k * Math.min(1, Math.max(0.3, zoom / 1.2))));
+  const crewM = $derived((nozzleK / NOZZLE_WORLD_SCALE) * PX_PER_M);
+  /** Wyes draw at the nozzles' scale, but never under 40 % of their screen size. */
   const wyeK = $derived(Math.max(nozzleK, 0.4 * k));
+  /** Under this a wye is a stop like any coupling: its gates are too small to tap. */
+  const wyeSmall = $derived(wyeK * zoom < 0.7);
   /** Under 70 % of full size the bale's target is under 31 px: too small for a finger (UX.md §8.1). */
   const nozzleSmall = $derived(nozzleK * zoom < 0.7);
-  /** When zoomed out in 1:1 mode so the physical nozzle is tiny, show a crisp screen-size marker dot. */
-  const nozzleTiny = $derived(nozzleK * zoom < 0.4);
-  /** Floor labels are constant-size: every Nth floor is named so right-edge pills stay airy (≥32 px apart). */
-  const labelEvery = $derived.by(() => {
-    const need = Math.ceil(32 / (floorM * PX_PER_M * vScale * zoom));
-    return [1, 2, 5, 10, 20, 50].find((n) => n >= need) ?? 100;
-  });
+  /** The hoses lie on the street and the floors, not half sunk in them: everything they rest on is drawn this much lower. */
+  const seat = $derived(4 * k);
 
   // The fill reserves the bottom inset for the ground caption (§10.8); during a
   // press the frozen fill is used so the mapping cannot shift under the pointer.
@@ -334,7 +341,7 @@
   const filled = $derived.by(() => {
     if (frozen) return frozen.filled;
     // Reserve space for the apparatus without shifting hose coordinates.
-    const truckMarginM = (116 * truckK) / PX_PER_M;
+    const truckMarginM = ((TRUCK_BACK_M + TRUCK_LENGTH_M + 0.4) * truckM) / PX_PER_M;
     const sourceBounds = { ...bounds, minX: Math.min(bounds.minX, -truckMarginM) };
     const f = fillViewport(sourceBounds, viewWidth, viewHeight, zoom, groundInset, vScale);
     return { ...f, maxX: Math.max(f.maxX, bounds.maxX + viewWidth / (2 * PX_PER_M * zoom)) };
@@ -362,9 +369,11 @@
   // A wye on a branched lay's drawn path (UX.md §2) is drawn by itself, not as an adapter.
   const pumpJunction = $derived(view.junctions.find((j) => j.pump));
   const truckPorts = $derived(pumpJunction?.outlets ?? [{ name: 'Salida', open: true, active: true, empty: false }]);
-  const truckHeight = $derived(rearTruckHeight(truckPorts.length));
-  const truckX = $derived(layout.nodes[0].x - 89 * truckK);
-  const truckY = $derived(layout.groundY - (truckHeight + 3) * truckK);
+  const streetY = $derived(layout.groundY + seat);
+  const truckHeight = $derived(TRUCK_HEIGHT_M * truckM);
+  /** The truck's rear, world px. */
+  const truckX = $derived(layout.nodes[0].x - TRUCK_BACK_M * truckM);
+  const portAt = (i: number) => ({ x: truckX + TRUCK_OUTLET_X * truckM, y: streetY - outletHeightM(i, truckPorts.length) * truckM });
   const junctions = $derived(view.junctions.filter((j) => !j.pump));
   const junctionAtJoint = (i: number) => view.junctions.find((j) => !j.pump && j.joint === i);
   // The other lines of a branched lay, each laid out like the edited one: the
@@ -375,38 +384,62 @@
   const otherLines = $derived(
     others.map((o) => ({ ...o, key: pathKey(o.path), layout: layoutWorld(o.view.line.sections, layoutPressures(o.view.line, o.result, readings.hoses), filled, floorM, filled.maxY, vScale) })),
   );
-  /** Subtle architectural building cutaway behind elevated sections (street stays open around the truck). */
-  const buildingCutaway = $derived.by(() => {
-    const allNodes = [...layout.nodes, ...otherLines.flatMap((o) => o.layout.nodes)];
-    const elevated = allNodes.filter((n) => n.elevationM > 0.5);
-    if (!elevated.length) return null;
-    const maxElevM = Math.max(...elevated.map((n) => n.elevationM));
-    // Start the façade at the base of the first climbing section (keeping the street/apparatus clear).
-    const climbStarts: number[] = [];
-    for (const lay of [layout, ...otherLines.map((o) => o.layout)]) {
-      for (let i = 1; i < lay.nodes.length; i++) {
-        if (lay.nodes[i].elevationM > 0.5 && lay.nodes[i - 1].elevationM <= 0.5) {
-          climbStarts.push(lay.nodes[i - 1].distanceM);
-        }
+  /**
+   * The buildings the lay climbs (canvas/scenery.ts): one under each stretch of
+   * raised couplings, from where its hose climbs to past its last coupling, up
+   * to the highest one. Lines that share a building share its drawing.
+   */
+  const sites = $derived.by((): Site[] => {
+    const found: Site[] = [];
+    for (const { nodes } of [layout, ...otherLines.map((o) => o.layout)]) {
+      const raised = (i: number) => i < nodes.length && nodes[i].elevationM > 0.5;
+      for (let i = 1; i < nodes.length; i++) {
+        if (!raised(i)) continue;
+        const start = i;
+        while (raised(i + 1)) i++;
+        const wall = (low: number, high: number) => {
+          const run = Math.abs(nodes[high].distanceM - nodes[low].distanceM);
+          return run < 4 ? run - 0.3 : climbLeadM(run, (nodes[high].elevationM - nodes[low].elevationM) * vScale);
+        };
+        const fromM = Math.max(0.5, nodes[start].distanceM - wall(start - 1, start));
+        const past = i + 1 < nodes.length ? wall(i + 1, i) : 1.4;
+        const top = Math.max(...nodes.slice(start, i + 1).map((n) => n.elevationM));
+        found.push({ fromM, toM: Math.max(fromM + 5, nodes[i].distanceM + past), floor: Math.ceil(top / floorM - 0.01) + 1 });
       }
     }
-    const minStartM = climbStarts.length ? Math.min(...climbStarts) : Math.min(...elevated.map((n) => n.distanceM)) - 4;
-    const maxEndM = Math.max(...elevated.map((n) => n.distanceM));
-    const startM = Math.max(4, minStartM - 1.5);
-    const endM = Math.max(startM + 14, maxEndM + 6);
-    const stories = Math.max(2, Math.ceil(maxElevM / floorM) + 1);
-    const topM = stories * floorM;
-    const x = layout.xAt(startM);
-    const w = layout.xAt(endM) - x;
-    const topY = layout.yAt(topM);
-    const h = layout.groundY - topY;
-    const bayStepM = 5;
-    const bayCount = Math.max(2, Math.floor((endM - startM - 2) / bayStepM));
-    const bays = Array.from({ length: bayCount }, (_, i) => layout.xAt(startM + 1.5 + i * ((endM - startM - 3) / bayCount)));
-    const bayW = Math.max(1.8 * PX_PER_M, ((endM - startM - 3) / bayCount) * 0.52 * PX_PER_M);
-    const floorYs = Array.from({ length: stories }, (_, i) => layout.yAt((i + 1) * floorM));
-    return { x, w, topY, h, stories, bays, bayW, floorYs };
+    const out: Site[] = [];
+    for (const s of found.sort((a, b) => a.fromM - b.fromM)) {
+      const before = out.at(-1);
+      if (before && s.fromM < before.toM + 1) Object.assign(before, { toM: Math.max(before.toM, s.toM), floor: Math.max(before.floor, s.floor) });
+      else out.push({ ...s });
+    }
+    return out;
   });
+  /**
+   * Where a coupling's mark stands: on it, except the nozzle's, which sits a
+   * little back along its hose so that it never covers the firefighter.
+   */
+  function marksOf(lay: WorldLayout) {
+    return lay.nodes.map((n, i) => {
+      const points = i === lay.nodes.length - 1 ? lay.hoses[i - 1]?.geom.points : undefined;
+      if (!points) return { x: n.x, y: n.y };
+      let left = (phone ? 19 : 27) * k;
+      for (let q = points.length - 1; q > points.length / 2; q--) {
+        const step = Math.hypot(points[q].x - points[q - 1].x, points[q].y - points[q - 1].y);
+        if (step >= left) return { x: points[q].x + ((points[q - 1].x - points[q].x) * left) / step, y: points[q].y + ((points[q - 1].y - points[q].y) * left) / step };
+        left -= step;
+      }
+      return points[Math.floor(points.length / 2)];
+    });
+  }
+  const marks = $derived(marksOf(layout));
+  /** The nozzle's inlet, in the firefighter's hands. */
+  const handsAt = (n: { x: number; y: number }) => ({ x: n.x + HANDS.x * crewM, y: n.y + seat - HANDS.y * crewM });
+  /** The last of the hose, from the floor up to those hands. */
+  function handsPath(n: { x: number; y: number }) {
+    const to = handsAt(n);
+    return `M ${n.x} ${n.y} C ${n.x + 0.3 * crewM} ${n.y} ${n.x - 0.05 * crewM} ${to.y + 0.1 * crewM} ${to.x} ${to.y}`;
+  }
   const editedKey = $derived(pathKey(editedPath));
   const lineOrder = $derived(linePaths.map((p) => pathKey(p)));
   /** A line's colour dot (line-colors.ts), by its place in outlet order. */
@@ -477,6 +510,25 @@
     onPick?.(pathOf(next), id === undefined ? { kind: "pump" } : { kind: "section", id });
     say(`${nameOf(next)} · toca de nuevo para la siguiente`);
   }
+
+  /** Drawn as a plain stop: too small to work its gates, unless one of them is spilling. */
+  const wyeShut = (i: number) => wyeSmall && !junctionAtJoint(i)?.outlets.some((o) => o.empty && o.open);
+  /** Beside the nozzle's building, how many floors up it is (a computer only: a phone has the panel). */
+  const floorBar = $derived.by(() => {
+    const n = layout.nodes[last];
+    const text = floorTag(n?.elevationM ?? 0);
+    if (phone || dragging !== null || !text || n.elevationM < 0.5) return null;
+    const site = sites.find((one) => n.distanceM >= one.fromM && n.distanceM <= one.toM);
+    const x = layout.xAt(Math.max(n.distanceM + 2.4, (site?.toM ?? 0) + 1.8));
+    const levels = Array.from({ length: Math.floor(n.elevationM / floorM + 0.01) }, (_, i) => layout.yAt((i + 1) * floorM) + seat);
+    const y = n.y + seat;
+    const place = (label: string, at: number) => ({ text: label, x: x + (16 + label.length * 4.15 + 9) * k, y: at + 17 * k });
+    const half = Math.floor(levels.length / 2);
+    return {
+      d: `M ${x} ${streetY - 2 * k} V ${y} M ${x - 5 * k} ${y} h ${10 * k}${levels.map((l) => `M ${x - 5 * k} ${l} h ${10 * k}`).join("")}`,
+      tags: [place(text, y), ...(levels.length > 5 ? [place(`Piso ${half + 1}`, layout.yAt(half * floorM) + seat)] : [])],
+    };
+  });
 
   /** Line ends that coincide on screen: a "×n" badge there picks the next line's nozzle. */
   const endGroups = $derived.by(() => {
@@ -625,7 +677,7 @@
     let bestD = Infinity;
     let preferredD = Infinity;
     for (let i = 0; i < layout.nodes.length; i++) {
-      const n = layout.nodes[i];
+      const n = marks[i];
       const d = Math.hypot(cx - (n.x * zoom - camX + rect.left), cy - (n.y * zoom - camY + rect.top));
       if (i === preferred) preferredD = d;
       if (d < bestD) {
@@ -713,6 +765,8 @@
       if (Math.hypot(dx, dy) < TAP_PX) return;
       cancelHold();
       dragging = press.node;
+      // The view is frozen for the whole press, so the old hose can be drawn where it lay.
+      before = drawing.hoses.filter((h) => h.index === press!.node - 1 || h.index === press!.node).map((h) => h.d);
       const id = dragging === last ? scenario.nozzle.id : scenario.sections[dragging - 1]?.id;
       if (id !== undefined) onSelect(dragging === last ? { kind: "nozzle", id } : { kind: "section", id }, false);
     }
@@ -777,11 +831,16 @@
     }
   }
 
-  /** "piso 4 · 9 m": the floor first, since its label hides at a fitted zoom (UX.md §10.3 T3). */
-  const floorName = (m: number) => {
+  /** A number without a pointless ",0": 9 m, 4.5 m. */
+  const plain = (m: number) => u.l(m).replace(/\.0+$/, "");
+  /** "Piso 4", or the floor below it when it stands between two; null under the street. */
+  const floorTag = (m: number) => {
     const n = Math.round((m / floorM) * 1000) / 1000;
-    if (!Number.isInteger(n)) return m <= 0 ? `${u.l(m)} ${u.length}` : n < 1 ? `sobre piso 1 · ${u.l(m)} ${u.length}` : `sobre piso ${Math.floor(n) + 1} · ${u.l(m)} ${u.length}`;
-    return n < 0 ? `${u.l(m)} ${u.length}` : `piso ${n + 1} · ${u.l(m)} ${u.length}`;
+    return n < 0 ? null : Number.isInteger(n) ? `Piso ${n + 1}` : `Sobre piso ${Math.floor(n) + 1}`;
+  };
+  const heightText = (m: number) => {
+    const tag = floorTag(m);
+    return tag === null ? `A ${plain(m)} ${u.length}` : m === 0 ? tag : `${tag}, a ${plain(m)} ${u.length}`;
   };
   const sizeLabel = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
   /**
@@ -818,6 +877,8 @@
   const nozzleReading = (line: LineView) => readings.nozzles.get(line.nozzleId);
   /** The nozzle's flow by id; the path reading only stands in when the tree has no entry. */
   const nozzleFlowGpm = (line: LineView, r: SeriesResult) => nozzleReading(line)?.flowGpm ?? r.flowGpm;
+  /** The aim as drawn: V×2 stretches heights, and the water still has to leave along the barrel. */
+  const tiltOf = (aimDeg: number) => (Math.atan2(vScale * Math.sin((aimDeg * Math.PI) / 180), Math.cos((aimDeg * Math.PI) / 180)) * 180) / Math.PI;
   function jetOf(line: LineView, r: Pick<SeriesResult, "flowGpm" | "nozzlePressurePsi">) {
     const nozzle = nozzleReading(line);
     const flowGpm = nozzle ? nozzle.flowGpm : r.flowGpm;
@@ -833,7 +894,18 @@
       offsetPx: 0,
       reduced: reducedMotion,
     };
-    return { ...reach, unitsPerM, screen: k / nozzleK, drops };
+    const { aimDeg } = line.line.nozzle;
+    const heightM = line.line.sections.at(-1)?.endElevationM ?? 0;
+    return {
+      ...reach,
+      unitsPerM,
+      screen: k / nozzleK,
+      drops,
+      vScale,
+      tiltDeg: tiltOf(aimDeg),
+      // Under the street there is no ground to fall to.
+      groundUnits: heightM < 0 ? null : (heightM * PX_PER_M * vScale + HANDS.y * crewM) / nozzleK,
+    };
   }
 
   const selectedHose = $derived(selectedSectionIndex >= 0 ? layout.hoses[selectedSectionIndex] : undefined);
@@ -859,10 +931,10 @@
     if (!p) return;
     const index = sel.kind === "nozzle" ? last : sel.kind === "pump" ? 0 : sel.kind === "section" ? sectionIndex(scenario, sel.id) + 1 : jointIndex(scenario, sel.id) ?? 0;
     const g = showGauges ? gaugeAt(index) : null;
-    const left = Math.min(p.x * zoom - 36, g ? g.x * zoom - 38 * gaugeK * zoom : Infinity);
-    const right = Math.max(p.x * zoom + 60, g ? g.x * zoom + 38 * gaugeK * zoom : -Infinity);
-    const top = Math.min(p.y * zoom - 28, g ? g.y * zoom - 44 * gaugeK * zoom : Infinity);
-    const bottom = Math.max(p.y * zoom + 38, g ? g.y * zoom + 40 * gaugeK * zoom : -Infinity);
+    const left = Math.min(p.x * zoom - 36, g ? g.x * zoom - 56 : Infinity);
+    const right = Math.max(p.x * zoom + 60, g ? g.x * zoom + 56 : -Infinity);
+    const top = Math.min(p.y * zoom - 28, g ? g.y * zoom - 34 : Infinity);
+    const bottom = Math.max(p.y * zoom + 38, g ? g.y * zoom + 34 : -Infinity);
     const visible = Math.max(80, viewHeight - cover);
     const reveal = (start: number, end: number, camera: number, size: number) =>
       end - start > size - 16 ? start - 8 : Math.max(end - size + 8, Math.min(camera, start - 8));
@@ -920,92 +992,73 @@
     if (p) centreOn(p, coverPx, true);
   }
 
-  /** A gauge's centre: above its coupling; the pump's above the truck, its reading clear of the roof (UX.md §8.1). */
-  const gauges = $derived.by(() => {
-    const truckTop = truckY;
-    const at = layout.nodes.map((n, i) => {
-      const x = i === 0 ? truckX + 12 * truckK : n.x;
-      let y = i === 0 ? Math.min(layout.groundY - 4.4 * PX_PER_M * vScale, truckTop - 38 * gaugeK) : n.y - GAUGE_RISE * gaugeK;
-      // The nozzle gauge clears the bale above it (§10.8).
-      if (i === last) y = n.y - nozzleGaugeRise * gaugeK;
-      return { x, y };
+  /** What each sign says (UX.md §6, "States"): the pressure, and one line when its part needs a word. */
+  type Sign = { line: string; index: number; mark: { x: number; y: number }; value: string; rows: SignRow[]; warn: boolean; on: boolean; end: boolean; label: string };
+  const SIGN_SIZE = $derived(phone ? 21 : 26);
+  /** Post between a sign and its hose. */
+  const SIGN_RISE = $derived(phone ? 25 : 46);
+  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  function signsOf(line: LineView, r: SeriesResult, lay: WorldLayout, at: { x: number; y: number }[], key: string, name: string, from: number): Sign[] {
+    const edited = key === editedKey;
+    const end = lay.nodes.length - 1;
+    return lay.nodes.flatMap((n, i) => {
+      if (i < from) return [];
+      const psi = n.pressurePsi !== null && Number.isFinite(n.pressurePsi) ? n.pressurePsi : null;
+      const rows: SignRow[] = [];
+      let warn = false;
+      const wrong = (text: string) => {
+        rows.push({ text });
+        warn = true;
+      };
+      if (i === end) {
+        const nozzle = line.line.nozzle;
+        const flowGpm = nozzleFlowGpm(line, r);
+        const flows = flowGpm > 0 && psi !== null;
+        // On a branched lay the sign also says which line it is and what it gives.
+        if (otherLines.length) rows.push({ dot: colorOf(key), text: flows ? `${name} · ${u.q(flowGpm, 0)} ${u.flow}` : name });
+        if (!flows) {
+          const text = capital(flowLabel(r, nozzle));
+          if (r.state === "isolated" || r.state === "nozzle-closed" || r.pump?.status === "stopped") rows.push({ text });
+          else wrong(text);
+        } else if (isUnderRated(nozzle, r.state, psi))
+          wrong(`Da ${u.q(flowGpm, 0)} ${u.flow}, no ${u.q(resolvedNozzle(line.line.sections, nozzle).ratedFlowGpm, 0)}`);
+      }
+      if (i === 0 && r.pump?.pressurePsi === null) wrong(pumpLimitMessage(r.pump, u, true));
+      if (psi !== null && psi < 0) wrong("Presión negativa");
+      if (edited && missing.some((j) => j.index === i)) wrong("Falta adaptador");
+      const on = edited && (i === 0 ? selection?.kind === "pump" : i === end ? selection?.kind === "nozzle" : selection?.kind === "joint" && selectedJointIndex === i);
+      return [{ line: key, index: i, mark: at[i], value: psi === null ? "—" : u.p(psi, 0), rows, warn, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
     });
-    // Greedy clearance: while its dial-and-reading box covers a sampled hose
-    // contour point, lift it a whole gauge height and retry; then step it
-    // sideways clear of the gauges already placed. The box and the step are in
-    // gauge units, like the dial: in `k` they outgrew a zoomed-out gauge and
-    // reached down to its coupling, lifting it off any gently rising hose.
-    // Bounded by the node count, so a coil can't loop forever.
-    const hosePts = layout.hoses.flatMap((h) => h.geom.points);
-    const onHose = (g: { x: number; y: number }) =>
-      hosePts.some(
-        (p) => Math.abs(p.x - g.x) <= CLEAR_HALF_W * gaugeK && p.y >= g.y - CLEAR_ABOVE * gaugeK && p.y <= g.y + CLEAR_BELOW * gaugeK,
-      );
-    const placed: { x: number; y: number }[] = [];
-    for (const g of at) {
-      let guard = at.length + 1;
-      while (guard-- > 0 && onHose(g)) g.y -= LIFT_STEP * gaugeK;
-      Object.assign(g, besideClear(g, placed));
-      placed.push({ x: g.x, y: g.y });
-    }
-    return at;
-  });
-  const nozzleSpots = $derived([layout.nodes[last], ...otherLines.map((o) => o.layout.nodes.at(-1)!)]);
-  /** The right edge of the fitted view ("Ver todo"): past it a gauge would be cut off. */
-  const viewEndX = $derived(layout.xAt(fitted.maxX));
-  /** Gauge footprint in gauge units (scaled by `gaugeK`), the line's name above the dial included. */
-  const gaugeWidth = $derived(otherLines.length ? (u.flow === "L/min" ? 112 : 92) : 76);
-  const gaugeHeight = $derived(otherLines.length ? 104 : 84);
-  /** How high a gauge's centre starts above its coupling; a nozzle's goes higher to clear the bale (§10.8). */
-  const GAUGE_RISE = 72;
-  const nozzleGaugeRise = $derived(GAUGE_RISE + 34 + (otherLines.length ? 25 : 0));
-  /** A hose inside this box around the dial's centre (gauge units) lifts the gauge by `LIFT_STEP`; the reading ends about 36 below. */
-  const CLEAR_HALF_W = 36;
-  const CLEAR_ABOVE = 24;
-  const CLEAR_BELOW = 40;
-  const LIFT_STEP = 68;
-  /**
-   * Gauges that would overlap sit in a row, not a column (owner, 2026-10-17):
-   * the nearest free slot left or right of the coupling, one gauge width apart.
-   * Left first: a lay runs left to right, so past its nozzle the view ends.
-   * A slot stays inside the fitted view and next to its coupling. Besides its own height, a gauge may
-   * join the row of a gauge already placed just above it, beside that gauge
-   * (owner, 2026-10-17: two nozzles a floor apart, the lower one a little
-   * ahead, read as one row, not one gauge shot up over the other). Of the
-   * free slots the nearest wins; lifted rows are the last resort.
-   */
-  function besideClear(g: { x: number; y: number }, placed: { x: number; y: number }[]) {
-    const w = gaugeWidth * gaugeK;
-    const h = gaugeHeight * gaugeK;
-    // The dial and its name (about 32 either side of its centre) stay inside the frame; the spacing may not.
-    const inside = (x: number) => x - 32 * gaugeK >= 0 && x + 32 * gaugeK <= viewEndX;
-    // 1 % slack: a slot exactly one width away is free, whatever the rounding.
-    // A dial is drawn over everything, so it must also keep off every nozzle (its body and bale, not its spray).
-    const onNozzle = (x: number, y: number) =>
-      nozzleSpots.some((n) => x + w / 2 > n.x - 30 * nozzleK && x - w / 2 < n.x + 50 * nozzleK && y + h / 2 > n.y - 30 * nozzleK && y - h / 2 < n.y + 16 * nozzleK);
-    const hits = (x: number, y: number) => onNozzle(x, y) || placed.some((p) => Math.abs(p.x - x) < w * 0.99 && Math.abs(p.y - y) < h);
-    const free = (x: number, y: number) => (x === g.x || inside(x)) && !hits(x, y);
-    const cost = (x: number, y: number) => Math.hypot(x - g.x, y - g.y);
-    // Own height and the rows of nearby gauges up to one row above: the next slot either side of
-    // the coupling, and beside each gauge on that row. Farther out a dial loses its coupling.
-    // A nozzle's gauge counts even before it is placed: whichever line is drawn first, both find the same row.
-    const near = (p: { x: number; y: number }) => p.y < g.y - 1 && g.y - p.y <= h && Math.abs(p.x - g.x) <= 2 * w;
-    const neighbours = [...placed, ...nozzleSpots.map((n) => ({ x: n.x, y: n.y - nozzleGaugeRise * gaugeK }))];
-    const rows = [g.y, ...neighbours.filter(near).map((p) => p.y)];
-    const slots = rows.flatMap((y) => [
-      ...[g.x, g.x - w, g.x + w].map((x) => ({ x, y })),
-      ...neighbours.filter((p) => Math.abs(p.y - y) < h && Math.abs(p.x - g.x) <= 2 * w).flatMap((p) => [{ x: p.x - w, y }, { x: p.x + w, y }]),
-    ]);
-    // A row in reach is joined exactly: two gauges a few pixels apart in height read as a mistake.
-    const joins = (s: { y: number }) => (s.y !== g.y ? 0 : 1);
-    const best = slots.filter((s) => free(s.x, s.y)).sort((a, b) => joins(a) - joins(b) || cost(a.x, a.y) - cost(b.x, b.y))[0];
-    if (best) return best;
-    for (let row = 1; row <= placed.length + nozzleSpots.length; row++) {
-      const y = g.y - row * h;
-      for (const x of [g.x, g.x - w, g.x + w]) if (free(x, y)) return { x, y };
-    }
-    return g;
   }
+  const signs = $derived([
+    ...signsOf(view, result, layout, marks, editedKey, editedName, 0),
+    ...otherLines.flatMap((o) => signsOf(o.view, o.result, o.layout, marksOf(o.layout), o.key, o.name, o.from + 1)),
+  ]);
+  const signBoxes = $derived(signs.map((s) => signSize(s.value, u.pressure, SIGN_SIZE, s.rows, s.warn)));
+  const allEnds = $derived([layout.nodes[last], ...otherLines.map((o) => o.layout.nodes.at(-1)!)]);
+  /** The plates' centres, world px. Measured in screen px, so they only move with the zoom and the lay. */
+  const signSpots = $derived(
+    placeSigns(
+      signs.map((s, i) => ({ x: s.mark.x * zoom, y: s.mark.y * zoom, ...signBoxes[i], first: s.end })),
+      SIGN_RISE,
+      [
+        { x1: (truckX - TRUCK_LENGTH_M * truckM) * zoom, x2: truckX * zoom, y1: (streetY - truckHeight) * zoom, y2: streetY * zoom },
+        ...allEnds.map((n) => ({ x1: (n.x - 0.5 * crewM) * zoom, x2: (n.x + 1.4 * crewM) * zoom, y1: (n.y - 2.1 * crewM) * zoom, y2: n.y * zoom })),
+      ],
+      [layout, ...otherLines.map((o) => o.layout)].flatMap((l) => l.hoses.flatMap((h) => h.geom.points.map((q) => ({ x: q.x * zoom, y: q.y * zoom })))),
+      6,
+      layout.xAt(filled.maxX) * zoom - 6,
+    ).map((at, i) => {
+      // At the edge of the view a plate slides along its post to stay whole, while its coupling is in view.
+      const mark = signs[i].mark.x * zoom;
+      const half = signBoxes[i].w / 2;
+      const inView = mark > camX && mark < camX + viewWidth;
+      const slid = inView ? Math.max(mark - half + 8, Math.min(mark + half - 8, Math.max(camX + half + 4, Math.min(camX + viewWidth - half - 4, at.x)))) : at.x;
+      return { x: slid / zoom, y: at.y / zoom };
+    }),
+  );
+  const gauges = $derived(signSpots.slice(0, layout.nodes.length));
   const gaugeAt = (i: number) => gauges[i];
   /**
    * Where the X-Ray band note pins: the top-centre of the visible canvas,
@@ -1019,17 +1072,7 @@
     const wS = 228;
     const hS = 24;
     const maxY = Math.max(6, viewHeight - coverPx - hS - 6);
-    const boxes: { x1: number; x2: number; y1: number; y2: number }[] = [];
-    for (const g of [...gauges, ...otherGauges.flat().filter((g): g is { x: number; y: number } => g !== null)]) {
-      boxes.push({
-        x1: g.x * zoom - camX - 42 * gaugeK * zoom, x2: g.x * zoom - camX + 42 * gaugeK * zoom,
-        y1: g.y * zoom - camY - 46 * gaugeK * zoom, y2: g.y * zoom - camY + 42 * gaugeK * zoom,
-      });
-    }
-    for (const f of layout.floors) {
-      if (f.above > 0 && f.above % labelEvery === 0)
-        boxes.push({ x1: viewWidth - 118, x2: viewWidth - 4, y1: f.y * zoom - camY - 10, y2: f.y * zoom - camY + 10 });
-    }
+    const boxes: Box[] = [...gaugeBoxes];
     for (const l of hoseLabels) {
       const half = measureLabel(l.text) / 2 + 16;
       boxes.push({ x1: l.x * zoom - camX - half, x2: l.x * zoom - camX + half, y1: l.y * zoom - camY - 9, y2: l.y * zoom - camY + 9 });
@@ -1044,37 +1087,19 @@
     }
     return { left: camX / zoom, center: (camX + Math.min(viewWidth - wS / 2 - 8, Math.max(wS / 2 + 8, viewWidth / 2))) / zoom, top: (camY + 8) / zoom };
   });
-  /** Every line's gauges (owner, 2026-10-17: none hidden), beside those already placed and tagged with the line. */
-  const otherGauges = $derived.by(() => {
-    const placed = gauges.map((g) => ({ x: g.x, y: g.y }));
-    return otherLines.map((o) =>
-      o.layout.nodes.map((n, i) => {
-        if (i <= o.from || !Number.isFinite(o.result.nodes[i]?.pressurePsi)) return null;
-        const g = { x: n.x, y: n.y - (i === o.layout.nodes.length - 1 ? nozzleGaugeRise : GAUGE_RISE) * gaugeK };
-        Object.assign(g, besideClear(g, placed));
-        placed.push(g);
-        return g;
-      }),
-    );
-  });
-  /** Every drawn gauge with its reading (and, on a branched lay, its line's name and flow), in screen px: labels keep off them. */
-  const gaugeBoxes = $derived.by((): Box[] => {
-    const scale = gaugeK * zoom;
-    const box = (g: { x: number; y: number }, name: string): Box => {
-      const x = g.x * zoom - camX;
-      const y = g.y * zoom - camY;
-      const half = (name ? Math.max(gaugeWidth / 2, name.length * 3.4 + 10) : CLEAR_HALF_W) * scale;
-      return { x1: x - half, x2: x + half, y1: y - (name ? 46 : CLEAR_ABOVE) * scale, y2: y + (name ? 58 : CLEAR_BELOW) * scale };
-    };
-    return [
-      ...gauges.flatMap((g, i) => (Number.isFinite(layout.nodes[i].pressurePsi) ? [box(g, i > firstWye ? editedName : "")] : [])),
-      ...otherLines.flatMap((o, li) => otherGauges[li].flatMap((g) => (g ? [box(g, o.name)] : []))),
-    ];
-  });
+  /** Every sign on the visible canvas, in screen px: labels keep off them. */
+  const gaugeBoxes = $derived.by((): Box[] =>
+    showGauges
+      ? signSpots.map((at, i) => {
+          const x = at.x * zoom - camX;
+          const y = at.y * zoom - camY;
+          return { x1: x - signBoxes[i].w / 2, x2: x + signBoxes[i].w / 2, y1: y - signBoxes[i].h / 2, y2: y + signBoxes[i].h / 2 };
+        })
+      : [],
+  );
 
   /**
-   * Every flowing stream and what its label says: "Alcance" is implied on a branched lay, where the line's dot leads.
-   * The shorter wording keeps the caveat, so an untested distance never reads as a tested one.
+   * Every flowing stream and what its label says (readings.ts): metres only where a table backs them.
    */
   const streams = $derived(
     [
@@ -1082,42 +1107,50 @@
       ...otherLines.map((o) => ({ key: o.key, view: o.view, result: o.result, node: o.layout.nodes.at(-1)! })),
     ].flatMap(({ key, view: line, result: r, node }) => {
       const jet = jetOf(line, r);
-      const size = Math.hypot(jet.reachM, jet.riseScaleM) * PX_PER_M;
-      if (size * zoom < 1) return [];
-      const aim = (line.line.nozzle.aimDeg * Math.PI) / 180;
+      const { aimDeg } = line.line.nozzle;
+      if (Math.max(jet.reachM, jet.riseScaleM) * PX_PER_M * zoom < 1) return [];
+      const tilt = (jet.tiltDeg * Math.PI) / 180;
       const color = otherLines.length ? colorOf(key) : null;
-      const text = reachLabel(jet, u).replace(/^Alcance total\s+/, color ? "" : "Alcance ");
-      const texts = [...new Set([text, text.replace(/^Dibujo i/, "I").replace(/^Proyección /, "")])];
+      const text = reachLabel(jet, aimDeg, u);
+      const texts = [...new Set([text, text.replace(/^Dibujo i/, "I")])];
       // The nozzle drawings are 47 to 66 units long: the tip, near enough to seat a label.
-      const tip = { x: node.x + 62 * nozzleK * Math.cos(aim), y: node.y - 62 * nozzleK * Math.sin(aim) };
-      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => t.length * 6.3 + (color ? 22 : 14)), reach: size * Math.cos(aim), rise: size * Math.sin(aim) }];
+      const hands = handsAt(node);
+      const tip = { x: hands.x + 56 * nozzleK * Math.cos(tilt), y: hands.y - 56 * nozzleK * Math.sin(tilt) };
+      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => t.length * 8.9 + (color ? 30 : 16)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
     }),
   );
   /** Each stream's reach label, placed together (canvas/labels.ts); one with no clear place is left to the reach button and its panel. */
   const reachLabels = $derived.by(() => {
     const top = Math.min(...streams.map((st) => st.node.y));
+    // The edited line's reach sits on its own measure at nozzle height; a phone, where the landing is out of view, keeps it in the corner.
+    const own = streams.find((st) => st.key === editedKey);
+    const ownSpot = (() => {
+      if (!own || armed) return null;
+      const w = own.widths[0];
+      const from = Math.max(8, own.tip.x * zoom - camX + 10);
+      const to = Math.min(viewWidth - 8, (own.tip.x + own.reach) * zoom - camX - 8);
+      const at = phone ? { x: viewWidth - w / 2 - 8, y: 21 } : to - from >= w + 16 ? { x: (from + to) / 2, y: own.tip.y * zoom - camY } : null;
+      if (!at || at.y < 16 || at.y > viewHeight - 16) return null;
+      return gaugeBoxes.some((b) => at.x - w / 2 < b.x2 && at.x + w / 2 > b.x1 && at.y - 13 < b.y2 && at.y + 13 > b.y1) ? null : at;
+    })();
     const sx = (x: number) => x * zoom - camX;
     const sy = (y: number) => y * zoom - camY;
-    const arcs = streams.map((st): ReachStream => ({
+    const free = ownSpot ? streams.filter((st) => st !== own) : streams;
+    const arcs = free.map((st): ReachStream => ({
       key: st.key, widths: st.widths, x: sx(st.tip.x), y: sy(st.tip.y), reach: st.reach * zoom, rise: st.rise * zoom, above: st.node.y <= top + 1,
     }));
     const nozzles = streams.map((st): Box => ({
       x1: sx(Math.min(st.node.x, st.tip.x)) - 8, x2: sx(Math.max(st.node.x, st.tip.x)) + 8,
       y1: sy(st.tip.y) - 8, y2: sy(st.node.y) + 8,
     }));
-    const floorNames = layout.floors
-      .filter((f) => f.above > 0 && f.above % labelEvery === 0)
-      .map((f): Box => ({ x1: viewWidth - 84, x2: viewWidth, y1: sy(f.y) - 9, y2: sy(f.y) + 9 }));
     const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - coverPx - 3 };
-    const spots = placeReachLabels(arcs, inside, [...gaugeBoxes, ...nozzles], floorNames);
+    const taken: Box[] = ownSpot && own ? [{ x1: ownSpot.x - own.widths[0] / 2, x2: ownSpot.x + own.widths[0] / 2, y1: ownSpot.y - 13, y2: ownSpot.y + 13 }] : [];
+    const spots = placeReachLabels(arcs, inside, [...gaugeBoxes, ...nozzles, ...taken], []);
     return streams.flatMap((st) => {
-      const spot = spots.get(st.key);
+      const spot = st === own && ownSpot ? { ...ownSpot, wording: 0 } : spots.get(st.key);
       return spot ? [{ ...st, text: st.texts[spot.wording], w: st.widths[spot.wording], x: (spot.x + camX) / zoom, y: (spot.y + camY) / zoom }] : [];
     });
   });
-  /** On a branched lay the edited line's gauges past its first wye carry its name too. */
-  const firstWye = $derived(pumpJunction ? 0 : junctions[0]?.joint ?? Infinity);
-
   const nodeName = (i: number) => (i === 0 ? "la bomba" : jointNameIn(scenario, i, view.junctions));
   const hgl = $derived(hglProfile(scenario, result, layout.nodes.map((n) => layout.distanceAt(n.x))));
 
@@ -1159,142 +1192,43 @@
     return "sin caudal";
   }
 
-  // Hose labels (UX.md §10.8): screen-aware placement, so a coiled or short
-  // section's caption never covers another, never leaves the canvas, and never
-  // steals a tap. Text is formatted once here, from the same values the
-  // inspector shows; the DOM only renders it.
+  // Hose captions (UX.md §10.8), on the road under each hose until the drawer
+  // lists them: length, size and friction, the number the hose's panel shows
+  // (owner, 2026-12-22). A crowded hose shortens its caption or goes without.
   const LABEL_PX_PER_CHAR = 7;
-  // The lock state is drawn as its own SVG pill beside the caption (a badge in
-  // --font-mono materials, not an emoji): platform-stable, legible in both themes.
-  // The psi is the hose's friction, the number its panel shows (owner, 2026-12-22); the slack stays in the panel.
-  const hoseLabelText = (s: Scenario["sections"][number], frictionPsi: number) =>
-    `${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}${frictionPsi >= 0.5 ? ` · −${u.p(frictionPsi, 0)} ${u.pressure}` : ""}`;
-  // Shorter captions a crowded hose falls back to, longest first; the inspector keeps the rest.
-  const hoseLabelShort = (s: Scenario["sections"][number]) => [`${u.l(s.lengthM)} ${u.length} · ${sizeLabel(s.diameterIn)}`, `${u.l(s.lengthM)} ${u.length}`];
+  const hoseLabelTexts = (s: Scenario["sections"][number], frictionPsi: number) => {
+    const size = `${plain(s.lengthM)} ${u.length} de ${sizeLabel(s.diameterIn)}`;
+    const loss = frictionPsi >= 0.5 ? `, −${u.p(frictionPsi, 0)} ${u.pressure}` : "";
+    return [...new Set([`${size}${s.lengthFree ? ", largo libre" : ""}${loss}`, `${size}${loss}`, ...(loss ? [`${sizeLabel(s.diameterIn)}${loss}`] : []), size, `${plain(s.lengthM)} ${u.length}`])];
+  };
   const measureLabel = (text: string) => LABEL_PX_PER_CHAR * text.length + 8;
 
-  type HoseLabel = { index: number; text: string; x: number; y: number; angle: number };
-
+  type HoseLabel = { index: number; text: string; x: number; y: number };
   const hoseLabels = $derived.by(() => {
-    const out: HoseLabel[] = [];
-    const boxes: { x: number; y: number; w: number; h: number }[] = [];
-    const maxW = Math.max(0, viewWidth - 16);
-    for (const h of layout.hoses) {
+    const taken: { x1: number; x2: number; row: number }[] = [];
+    const rows = groundInset < 50 ? 0 : phone ? 1 : 2;
+    return layout.hoses.map((h): HoseLabel => {
       const s = scenario.sections[h.index];
-      const full = hoseLabelText(s, readings.hoses.get(authoredId(h.index))?.frictionLossPsi ?? 0);
-      let text = full;
-      let w = measureLabel(full);
-      if (w > maxW) {
-        // Too wide for the canvas: compact, and let the inspector keep the rest.
-        text = `Tramo ${h.index + 1} · ${u.l(s.lengthM)} ${u.length}`;
-        w = measureLabel(text);
-      }
-      const chord = Math.hypot(h.geom.b.x - h.geom.a.x, h.geom.b.y - h.geom.a.y);
-      const low = h.geom.piled || chord * zoom < 44;
-      // A scene point in view: only then is the label clamped inside the canvas,
-      // so an offscreen hose keeps its own place rather than pinning to the edge.
-      const inView = [
-        [h.geom.a.x, h.geom.a.y],
-        [h.geom.b.x, h.geom.b.y],
-        [h.labelX, h.labelY],
-      ].some(([wx, wy]) => {
-        const sx = wx * zoom - camX;
-        const sy = wy * zoom - camY;
-        return sx >= -40 && sx <= viewWidth + 40 && sy >= -40 && sy <= viewHeight + 40;
-      });
-      // A coiled or very short hose labels on the ground lane, horizontal; a
-      // regular hose keeps its chord angle only when that fits the canvas.
-      let angle = !low && Math.abs(h.angle) <= 60 ? h.angle : 0;
-      const spanOf = (a: number) => {
-        const r = (a * Math.PI) / 180;
-        return Math.abs(w * Math.cos(r)) + Math.abs(16 * Math.sin(r));
-      };
-      if (angle !== 0 && spanOf(angle) > maxW) angle = 0;
-      const rad = (angle * Math.PI) / 180;
-      const boxOf = (width: number) => ({
-        bw: Math.abs(width * Math.cos(rad)) + Math.abs(16 * Math.sin(rad)),
-        bh: Math.abs(width * Math.sin(rad)) + Math.abs(16 * Math.cos(rad)),
-      });
-      let { bw, bh } = boxOf(w);
-      const baseX = h.labelX * zoom - camX;
-      const labelY = (low ? layout.groundY : h.labelY) * zoom - camY + (low ? 38 : 32);
-      // Horizontal SVG text is positioned by its baseline. Use the bottom row
-      // in a shallow view so the hose caption stays below the nozzle flow.
-      const bottomMargin = shortPortrait && angle === 0 ? 4 : 8;
-      const baseY = shortPortrait && inView && angle === 0 ? Math.min(labelY, viewHeight - bottomMargin) : labelY;
-      const clampX = (sx: number, half: number) => (inView ? Math.max(8 + half, Math.min(viewWidth - 8 - half, sx)) : sx);
-      // Pushed in from the canvas's edge, a caption still belongs over its own hose: beside it, its psi reads as another hose's.
-      const [hoseL, hoseR] = [h.geom.a.x, h.geom.b.x].map((x) => x * zoom - camX).sort((p, q) => p - q);
-      const overHose = (sx: number, bw: number) => {
-        if (sx === baseX) return true;
-        // A coil's caption sits in a lane under it, wider than the coil; a stretched hose's lies along it.
-        if (low) return sx + bw / 2 >= hoseL && sx - bw / 2 <= hoseR;
-        const spare = Math.max(0, (bw - (hoseR - hoseL)) / 2) + 8;
-        return sx - bw / 2 >= hoseL - spare && sx + bw / 2 <= hoseR + spare;
-      };
-      const touchesCaption = (sx: number, sy: number, bw: number, bh: number) =>
-        boxes.some((b) => sx - bw / 2 < b.x + b.w && sx + bw / 2 > b.x && sy - bh / 2 < b.y + b.h && sy + bh / 2 > b.y);
-      const clear = (sx: number, sy: number, bw: number, bh: number, textW: number) => {
-        if (inView && (sy < 8 || sy > viewHeight - bottomMargin)) return false;
-        // The gauges float above the drawing: a caption under one can't be read. Its lock pill leads it by 20 px.
-        if (gaugeBoxes.some((g) => labelHits(g, sx - 10 * Math.cos(rad), sy - 10 * Math.sin(rad), textW + 20, 16, angle))) return false;
-        return !touchesCaption(sx, sy, bw, bh);
-      };
-      // Coiled hoses sit side by side on the ground: lanes step down below it.
-      const offsets = low ? [0, 18, 36] : [0, 18, -18, 36, -36];
-      // Each place is tried with the whole caption before a shorter one.
-      const texts = [text, ...hoseLabelShort(s).filter((t) => t !== text)];
-      let sx = clampX(baseX, bw / 2);
-      let sy = baseY;
-      let found = false;
-      search: for (const candidate of texts) {
-        const box = boxOf(measureLabel(candidate));
-        const cx = clampX(baseX, box.bw / 2);
-        if (!overHose(cx, box.bw)) continue;
-        for (const off of offsets) {
-          if (clear(cx, baseY + off, box.bw, box.bh, measureLabel(candidate))) {
-            ({ bw, bh } = box);
-            text = candidate;
-            sx = cx;
-            sy = baseY + off;
-            found = true;
-            break search;
-          }
+      const [hoseL, hoseR] = [h.geom.a.x, h.geom.b.x].map((x) => x * zoom).sort((p, q) => p - q);
+      const middle = (hoseL + hoseR) / 2;
+      for (const text of hoseLabelTexts(s, readings.hoses.get(authoredId(h.index))?.frictionLossPsi ?? 0)) {
+        const w = measureLabel(text);
+        // Wider than its hose it would read as a neighbour's, except the shortest one.
+        if (w > hoseR - hoseL + 40 && text.includes("″")) continue;
+        for (let row = 0; row < rows; row++) {
+          const box = { x1: middle - w / 2 - 6, x2: middle + w / 2 + 6, row };
+          if (taken.some((b) => b.row === row && b.x1 < box.x2 && b.x2 > box.x1)) continue;
+          taken.push(box);
+          return { index: h.index, text, x: middle / zoom, y: streetY + (47 + 18 * row) * k };
         }
       }
-      if (!found) {
-        // Nothing clear: keep it in view, but never off the canvas.
-        if (inView) sy = Math.max(8 + bh / 2, Math.min(viewHeight - 8 - bh / 2, baseY));
-        // Beside its hose, or printed over another caption, it would only misinform: the hose's panel has it.
-        if (!overHose(sx, bw) || touchesCaption(sx, sy, bw, bh)) {
-          out.push({ index: h.index, text: "", x: h.labelX, y: h.labelY, angle });
-          continue;
-        }
-      }
-      // The lock pill rides to the left of the caption: reserve it in the box others clear.
-      boxes.push({ x: sx - bw / 2 - 20, y: sy - bh / 2, w: bw + 20, h: bh });
-      out.push({ index: h.index, text, x: (sx + camX) / zoom, y: (sy + camY) / zoom, angle });
-    }
-    return out;
+      return { index: h.index, text: "", x: middle / zoom, y: streetY };
+    });
   });
 
   // Floating overlays are clamped to the visible canvas in screen space, then
   // mapped back into stage coordinates (§10.8, UX-05). The old translate(-50%)
   // let a bar clip past x = 0.
-  let hoseBarW = $state(0);
-  let hoseBarH = $state(0);
-  let jointBarW = $state(0);
-  let jointBarH = $state(0);
-  let wyeBarW = $state(0);
-  let wyeBarH = $state(0);
-  let nozzleBarW = $state(0);
-  let nozzleBarH = $state(0);
-  /** The pattern collar's three stops on the toolbar; the panel's slider sets anything between. */
-  const PATTERN_STOPS = [
-    { label: "Directo", value: 0 },
-    { label: "Medio", value: 0.5 },
-    { label: "Neblina", value: 1 },
-  ];
   let readingW = $state(0);
   let readingH = $state(0);
   const overlayGeometry = $derived.by(() => ({
@@ -1303,17 +1237,11 @@
     camX,
     camY,
     zoom,
-    gaugeK,
-    nozzleK,
-    truckX,
-    truckHeight,
-    groundY: layout.groundY,
+    truck: { x1: truckX - TRUCK_LENGTH_M * truckM, x2: truckX + TRUCK_BACK_M * truckM, y1: streetY - truckHeight, y2: streetY },
     layouts: [layout, ...otherLines.map((o) => o.layout)],
     hoseLabels,
     labelWidth: measureLabel,
-    gauges,
-    otherGauges,
-    showGauges,
+    signs: gaugeBoxes,
   }));
   function overlayPos(sx: number, sy: number, w: number, h: number, prefer: "above" | "below") {
     return overlayPosition(overlayGeometry, sx, sy, w, h, prefer);
@@ -1326,7 +1254,7 @@
   /** The phone's tray of pieces, opened from the toolbar. */
   let tray = $state(false);
   let viewDialog = $state<HTMLDialogElement>();
-  const reachText = $derived(result.state === "flowing" ? reachLabel(jetOf(view, result), u) : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
+  const reachText = $derived(result.state === "flowing" ? reachLabel(jetOf(view, result), scenario.nozzle.aimDeg, u) : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
   const compactToolbar = $derived(landscape || shortPortrait);
   const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
@@ -1360,9 +1288,7 @@
     if (spot.kind === "outlet") {
       if (spot.joint === 0 && pumpJunction) {
         const index = pumpJunction.outlets.findIndex(o => pathKey(o.path) === pathKey(spot.path));
-        const y = truckY + rearOutletY(Math.max(0, index)) * truckK;
-        return { x: layout.nodes[0].x + 28 * k, y: layout.groundY - (24 + Math.max(0, index) * 44) * k,
-          from: { x: truckX + 70 * truckK, y } };
+        return { x: layout.nodes[0].x + 34 * k, y: streetY - (28 + Math.max(0, index) * 44) * k, from: portAt(Math.max(0, index)) };
       }
       // Above and ahead of its far spout, clear of the wye's own spot.
       const spout = local(jd, 24 * wyeK * zoom, -4 * spot.slot * wyeK * zoom);
@@ -1371,7 +1297,7 @@
     // At a wye a hose goes in before it: the spot sits on its inlet side.
     if (isAdding(piece) && piece.startsWith("hose") && junctionAtJoint(spot.index)) return local(jd, -40, 0);
     // A nozzle piece, or the eraser on the nozzle: on the nozzle's body.
-    if (spot.index === last && !piece.startsWith("hose")) return { x: jd.x + 18 * nozzleK, y: jd.y };
+    if (spot.index === last && !piece.startsWith("hose")) return handsAt(layout.nodes[last]);
     return { x: jd.x, y: jd.y };
   }
   /**
@@ -1392,7 +1318,7 @@
       const len = Math.hypot(n.x - p.x, n.y - p.y) || 1;
       return { x: n.x - ((n.x - p.x) / len) * 40 * k, y: n.y - ((n.y - p.y) / len) * 40 * k };
     }
-    if (i === o.layout.nodes.length - 1 && !piece.startsWith("hose")) return { x: n.x + 18 * nozzleK, y: n.y };
+    if (i === o.layout.nodes.length - 1 && !piece.startsWith("hose")) return handsAt(n);
     return { x: n.x, y: n.y };
   }
   /** An other line's own part: past the wye where it leaves the edited line, which owns the rest. */
@@ -1426,19 +1352,13 @@
   const removable = $derived.by(() => {
     if (!selection || armed || dragging !== null) return null;
     const c = removalFor(selection, view, tree);
-    // Above the thing, never on it: the tap that selected it must not land on the ×.
+    // Beside the thing, never on it: the tap that selected it must not land on the ×. A coupling's sign stands above it.
+    if (selection.kind === "nozzle" || (selection.kind === "joint" && selectedJointIndex !== null)) {
+      const mark = marks[selection.kind === "nozzle" ? last : selectedJointIndex!] ?? layout.nodes[0];
+      return { ...c, at: { x: mark.x - 40 * k, y: mark.y - 24 * k } };
+    }
     const at = c.spot ? spotPoint(c.spot, "eraser") : selectionPoint(selection) ?? layout.nodes[0];
     return { ...c, at: { x: at.x, y: at.y - 34 * k } };
-  });
-  /**
-   * The button just says "Quitar": the selection is highlighted beside it
-   * (owner, 2026-10-18). It says more only when more goes than what is
-   * highlighted, a wye taking its lines; the full sentence is its tooltip
-   * and the notice afterwards.
-   */
-  const removeShort = $derived.by(() => {
-    const lines = removable && /y sus (\d+) líneas/.exec(removable.label);
-    return lines ? `Quitar con sus ${lines[1]} líneas` : "Quitar";
   });
   // A touch selects on the way down and clicks on the way up: a click this
   // soon after the × appeared belongs to the tap that made it appear.
@@ -1486,12 +1406,6 @@
   <button type="button" disabled={!selection} title="Acercar a la selección" onclick={() => { viewDialog?.close(); zoomToSelection(); }}>Enfocar</button>
 {/snippet}
 
-{#snippet removeButton()}
-  {#if removable}
-    <button type="button" class="bar-remove" class:blocked={removable.blocked !== null} title={removable.blocked ?? `${removable.label} (Supr)`} aria-label={removable.label} onclick={removeSelected}>{removeShort}</button>
-  {/if}
-{/snippet}
-
 <svelte:window
   onkeydown={(e) => {
     const t = e.target as Element;
@@ -1516,29 +1430,19 @@
   <div class="body" style:height={phone ? undefined : `${canvasHeight}px`}>
   {#if !phone}<PieceStrip {armed} onPick={pick} />{/if}
   <div class="drawing">
-  <div class="distance-axis compact-axis" role="img" aria-label={`Distancia horizontal en ${u.length}; cero en la salida de la bomba`}>
-    <span title="Cero en la salida de la bomba">{shortPortrait ? `Dist. (${u.length})` : `Dist. (${u.length}) · 0=bomba`}</span>
-    <svg width="100%" height="24" aria-hidden="true">
-      <line x1="0" y1="23" x2="100%" y2="23" />
-      {#each horizontalTicks as tick (tick.value)}
-        <g transform={`translate(${tick.x} 0)`}><line class:minor={tick.minor} y1={tick.minor ? 19.5 : 17} y2="24" />{#if !tick.minor && tick.x > (shortPortrait ? 68 : 114)}<text y="13" text-anchor="middle">{tick.label}</text>{/if}</g>
-      {/each}
-    </svg>
-  </div>
   <div
     class="scroller"
     class:grabbing={gestures.grabbing}
     role="group"
     aria-label="Lienzo: un dedo o arrastrar desplaza, dos dedos acercan"
-    style:height={phone ? undefined : `${canvasHeight - 24}px`}
-    style:--ground-screen={`${layout.groundY * zoom - camY}px`}
+    style:height={phone ? undefined : `${canvasHeight}px`}
+    style:--ground-screen={`${streetY * zoom - camY}px`}
     bind:this={scroller}
     bind:clientWidth={viewWidth}
     bind:clientHeight={viewHeight}
     onpointerdown={gestures.down}
     onclickcapture={gestures.swallowClick}
   >
-    <div class="ground-back" aria-hidden="true"></div>
     <div
       class="stage"
       class:glide={camera.glide}
@@ -1562,69 +1466,15 @@
         onpointerup={cancelHold}
         onpointercancel={cancelHold}
       >
-        <defs>
-          <!-- Subsurface hatch under the curb: a diagonal soil section (UX.md §5, flat lines, no texture). -->
-          <pattern id={hatchId} width={7 * k} height={7 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line class="hatch-line" x1="0" y1="0" x2="0" y2={7 * k} stroke-width={1.1 * k} />
-          </pattern>
-          <!-- Full-bleed CAD engineering grid anchored to (0 m, groundY) so it fills 100% of viewable sky. -->
-          <pattern id={gridMinorId} x={layout.xAt(0)} y={layout.groundY} width={PX_PER_M} height={PX_PER_M * vScale} patternUnits="userSpaceOnUse">
-            <path class="cad-grid-minor" d={`M ${PX_PER_M} 0 L 0 0 0 ${PX_PER_M * vScale}`} stroke-width={0.8 * k} />
-          </pattern>
-          <pattern id={gridMajorId} x={layout.xAt(0)} y={layout.groundY} width={5 * PX_PER_M} height={floorM * PX_PER_M * vScale} patternUnits="userSpaceOnUse">
-            <line class="cad-grid-major" x1="0" y1="0" x2="0" y2={floorM * PX_PER_M * vScale} stroke-width={1 * k} />
-          </pattern>
-        </defs>
-        <!-- Full-viewport dark CAD drafting grid across the entire sky -->
-        <rect class="cad-sky" x="0" y="0" width={layout.widthPx} height={layout.groundY} />
-        {#if PX_PER_M * zoom >= 7}
-          <rect x="0" y="0" width={layout.widthPx} height={layout.groundY} fill={`url(#${gridMinorId})`} />
-        {/if}
-        <rect x="0" y="0" width={layout.widthPx} height={layout.groundY} fill={`url(#${gridMajorId})`} />
-        <!-- Floors: full-bleed subtle bands & lines across 100% of viewable sky -->
-        {#each layout.floors as f (f.elevationM)}
-          {#if f.above > 0 && f.above % 2 === 0}
-            <rect class="band" x="0" y={f.y} width={layout.widthPx} height={floorM * PX_PER_M * vScale} />
-          {/if}
-        {/each}
-        <!-- Architectural building cutaway behind elevated sections (keeps street open around apparatus) -->
-        {#if buildingCutaway}
-          <g class="building-cutaway" aria-hidden="true">
-            <rect class="bldg-shell" x={buildingCutaway.x} y={buildingCutaway.topY} width={buildingCutaway.w} height={buildingCutaway.h} stroke-width={1.4 * k} />
-            <line class="bldg-roof" x1={buildingCutaway.x - 3 * k} y1={buildingCutaway.topY} x2={buildingCutaway.x + buildingCutaway.w + 3 * k} y2={buildingCutaway.topY} stroke-width={2.6 * k} />
-            {#each buildingCutaway.floorYs as fy, fi (fi)}
-              {#if fi < buildingCutaway.stories - 1}
-                <rect class="bldg-slab" x={buildingCutaway.x} y={fy} width={buildingCutaway.w} height={Math.max(2 * k, 0.28 * PX_PER_M * vScale)} />
-              {/if}
-              {#each buildingCutaway.bays as bx (bx)}
-                {@const winH = floorM * PX_PER_M * vScale * 0.44}
-                {@const winY = fy + floorM * PX_PER_M * vScale * 0.22}
-                {#if winY + winH < layout.groundY - 2 * k}
-                  <rect class="bldg-window" x={bx} y={winY} width={buildingCutaway.bayW} height={winH} rx={1.5 * k} stroke-width={0.9 * k} />
-                {/if}
-              {/each}
-            {/each}
-            {#if buildingCutaway.w * zoom >= 90}
-              <text class="bldg-tag" x={buildingCutaway.x + buildingCutaway.w - 6 * k} y={buildingCutaway.topY - 5 * k} text-anchor="end">EDIFICIO · {buildingCutaway.stories} PISOS</text>
-            {/if}
-          </g>
-        {/if}
-        <rect class="ground" x="0" y={layout.groundY} width={layout.widthPx} height={layout.heightPx - layout.groundY} />
-        <rect class="subsurface" x="0" y={layout.groundY + 0.32 * PX_PER_M * vScale} width={layout.widthPx} height={0.9 * PX_PER_M * vScale} fill={`url(#${hatchId})`} />
-        {#each layout.floors as f (f.elevationM)}
-          {#if f.above > 0}
-            <line class="floor" x1="0" x2={layout.widthPx} y1={f.y} y2={f.y} stroke-width={1.1 * k} />
-          {/if}
-        {/each}
-        <line class="ground-line" x1="0" x2={layout.widthPx} y1={layout.groundY} y2={layout.groundY} stroke-width={2 * k} />
-        <line class="curb" x1="0" x2={layout.widthPx} y1={layout.groundY + 0.32 * PX_PER_M * vScale} y2={layout.groundY + 0.32 * PX_PER_M * vScale} stroke-width={1 * k} />
-        <!-- The ground caption sits on its own lance, pinned near the visible right edge (§10.8). -->
-        <text
-          class="floor-label caption"
-          x={(camX + viewWidth) / zoom - 12 * k}
-          y={layout.groundY + groundInset * k}
-          text-anchor="end"
-        >Piso 1 · 0 {u.length}</text>
+        <Street {night} x0={layout.xAt(0)} groundY={streetY} width={layout.widthPx} height={layout.heightPx} {vScale} {sites} {floorM} dashY={phone ? null : Math.max(7.6 * PX_PER_M, 76 * k)} />
+        <!-- The road is the ruler (UX.md §5): distance from the pump's outlet. -->
+        <g class="ruler" role="img" aria-label={`Distancia horizontal en ${u.length}; cero en la salida de la bomba`}>
+          {#each horizontalTicks.filter((t) => !t.minor) as tick, i (tick.value)}
+            {@const x = (tick.x + camX) / zoom}
+            <path d={`M ${x} ${streetY + 3 * k} v ${8 * k}`} stroke-width={2.4 * k} />
+            <text {x} y={streetY + 26 * k}>{tick.label}{i === horizontalTicks.filter((t) => !t.minor).length - 1 ? ` ${u.length}` : ""}</text>
+          {/each}
+        </g>
 
         <!-- Engine: tap to select the pump -->
         <g
@@ -1639,39 +1489,59 @@
         >
           <rect
             class="truck-hit"
-            x={layout.nodes[0].x - Math.max(117 * truckK, 48 * k)}
-            y={layout.groundY - Math.max((truckHeight + 7) * truckK, 48 * k)}
-            width={Math.max(100 * truckK, 52 * k)}
-            height={Math.max((truckHeight + 12) * truckK, 48 * k)}
+            x={Math.min(truckX - TRUCK_LENGTH_M * truckM, truckX - 48 * k)}
+            y={streetY - Math.max(truckHeight + 0.2 * truckM, 48 * k)}
+            width={Math.max(TRUCK_LENGTH_M * truckM, 48 * k)}
+            height={Math.max(truckHeight + 0.4 * truckM, 48 * k)}
             rx={6 * k}
           />
-          <g transform={`translate(${truckX} ${truckY}) scale(${truckK})`}>
-            <RearTruck ports={truckPorts} selected={selection?.kind === "pump"} />
+          <g transform={`translate(${truckX} ${streetY}) scale(${truckM})`}>
+            <StreetTruck ports={truckPorts} selected={selection?.kind === "pump"} {night} />
+            <g transform="translate(-1.35 .05)"><Firefighter pump /></g>
           </g>
         </g>
-        <!-- Connections are smooth manifold leaders from discharge stub to node 0. -->
+        <!-- From each rear outlet down to where the lay starts. An empty outlet has no hose. -->
         {#each truckPorts as port, i}
-          {@const sy = truckY + rearOutletY(i) * truckK}
-          {@const sx = truckX + 71 * truckK}
-          {@const nx = layout.nodes[0].x}
-          {@const ny = layout.nodes[0].y}
-          <path class="source-link" class:active={port.active} class:closed={!port.open}
-            d={port.empty ? `M ${sx} ${sy} h ${10 * truckK}` : `M ${sx} ${sy} C ${sx + 9 * truckK} ${sy} ${nx - 9 * truckK} ${ny} ${nx} ${ny}`}
-            stroke-width={(port.active ? 2.6 : 1.2) * k} />
+          {#if !port.empty}
+            {@const from = portAt(i)}
+            {@const to = layout.nodes[0]}
+            {@const w = hoseWidth(layout.hoses[0]?.thicknessPx ?? 0, scenario.sections[0]?.diameterIn ?? 1.5)}
+            {@const d = `M ${from.x} ${from.y} C ${from.x + 0.75 * truckM} ${from.y} ${to.x - 1.1 * truckM} ${to.y} ${to.x} ${to.y}`}
+            <path class="source-outline" {d} stroke-width={w + 2 * HOSE_BORDER * k} />
+            <path class="source-link" class:closed={!port.open} {d} stroke-width={w} />
+          {/if}
         {/each}
-        <text class="tag" x={truckX + 12 * truckK} y={layout.groundY + 15 * k}>Bomba</text>
 
         <!-- The other lines (owner, 2026-10-17): hoses, couplings and nozzle at their true height.
              A tap makes that line the edited one; the edited line draws on top with its handles. -->
-        <!-- What leaves each nozzle (owner, 2026-10-17): the header's gpm is the pump's total. -->
-        {#snippet flowTag(at: { x: number; y: number }, r: SeriesResult, nozzle: Scenario["nozzle"])}
-          <text class="flow-tag" class:idle={r.flowGpm <= 0} x={at.x + 30 * nozzleK} y={at.y + 16 * nozzleK + 11 * k}>
-            {#if r.pump?.flowGpm === null}<title>{pumpLimitMessage(r.pump, u)}</title>{/if}
-            {flowLabel(r, nozzle)}
-          </text>
+        <!-- One stop on the hose: a ring; the selected one that moves is a grip (UX.md §6). -->
+        {#snippet stop(at: { x: number; y: number }, on: boolean, grips: boolean, heldNow: boolean)}
+          <g class="stop" class:on transform={`translate(${at.x} ${at.y}) scale(${k})`}>
+            {#if grips}
+              {@const size = phone ? 13 : 17}
+              {#if heldNow}<circle class="halo" r={size + 8} />{/if}
+              <circle class="grip" r={size} />
+              <path class="arrows" transform={`scale(${size / 16})`} d="M0 -10.5V10.5M-10.5 0H10.5M-3.2 -7.3L0 -10.5L3.2 -7.3M-3.2 7.3L0 10.5L3.2 7.3M-7.3 -3.2L-10.5 0L-7.3 3.2M7.3 -3.2L10.5 0L7.3 3.2" />
+            {:else}
+              <circle class="ring" r={phone ? 5.5 : 6.5} />
+            {/if}
+          </g>
+        {/snippet}
+        <!-- The last of the hose and the firefighter holding the nozzle: the nozzle itself is drawn over them. -->
+        {#snippet crew(line: LineView, lay: WorldLayout)}
+          {@const n = lay.nodes[lay.nodes.length - 1]}
+          {@const section = line.line.sections[line.line.sections.length - 1]}
+          {@const w = Math.min(hoseWidth(lay.hoses[lay.hoses.length - 1]?.thicknessPx ?? 0, section?.diameterIn ?? 1.5), Math.max(0.3 * crewM, 2.6 * k))}
+          <g class="hands">
+            <path class="source-outline" d={handsPath(n)} stroke-width={w + 2 * k} />
+            <path class="source-link" d={handsPath(n)} stroke-width={w} />
+            <g transform={`translate(${n.x} ${n.y + seat}) scale(${crewM})`}><Firefighter /></g>
+          </g>
         {/snippet}
         {#snippet otherLine(o: (typeof otherLines)[number], peeked: boolean)}
           {@const end = o.layout.nodes[o.layout.nodes.length - 1]}
+          {@const inlet = handsAt(end)}
+          {@const lineMarks = marksOf(o.layout)}
           {@const lastSection = o.view.line.sections.length - 1}
           <g class="other-line" class:peeked>
             {#each branchHoses(o) as { h, sec, d, p, offsetPx } (sec.id)}
@@ -1681,7 +1551,6 @@
                 width={w}
                 {k}
                 border={HOSE_BORDER}
-                idle={!p}
                 {peeked}
                 particle={p ? hoseParticles(w, p.gapPx, p.seconds, offsetPx, streamKey(o.view, h.index)) : null}
                 {waterPhase}
@@ -1701,15 +1570,17 @@
               />
             {/each}
             {#each o.layout.nodes as n, i (i)}
-              {#if i > o.from && i <= lastSection}<circle class="lane-coupling" cx={n.x} cy={n.y} r={4 * k} />{/if}
+              {#if i > o.from && i <= lastSection}{@render stop(n, false, false, false)}{/if}
             {/each}
             <!-- Its couplings and nozzle drag at once, picking the line on the way (owner, 2026-10-17). -->
+            {@render crew(o.view, o.layout)}
+            {@render stop(lineMarks[lineMarks.length - 1], false, false, false)}
             {#each o.layout.nodes as n, i (i)}
               {#if i > o.from}
                 <circle
                   class="handle lane-handle"
-                  cx={n.x}
-                  cy={n.y}
+                  cx={lineMarks[i].x}
+                  cy={lineMarks[i].y}
                   r={18 * k}
                   role="slider"
                   tabindex="-1"
@@ -1719,23 +1590,19 @@
                 />
               {/if}
             {/each}
-            <g transform={`translate(${end.x} ${end.y}) rotate(${-(o.view.line.nozzle.aimDeg)}) scale(${nozzleK})`}>
+            <g transform={`translate(${inlet.x} ${inlet.y}) rotate(${-tiltOf(o.view.line.nozzle.aimDeg)}) scale(${nozzleK})`}>
               <NozzleDrawing
                 jet={jetOf(o.view, o.result)}
                 {waterPhase}
                 small={nozzleSmall}
                 nozzle={o.view.line.nozzle}
-                flowGpm={nozzleFlowGpm(o.view, o.result)}
                 x={0}
                 y={0}
-                selected={false}
                 color={colorOf(o.key)}
                 onToggle={() => onIntent({ kind: "toggle-nozzle", line: o.path })}
                 onGrab={(e) => downOther(e, o, o.layout.nodes.length - 1)}
               />
             </g>
-            {#if nozzleTiny}<circle class="nozzle-pin" cx={end.x} cy={end.y} r={3.5 * k} style:fill={colorOf(o.key)} stroke-width={1.2 * k} />{/if}
-            {#if o.result.flowGpm <= 0 || !Number.isFinite(o.result.nodes.at(-1)?.pressurePsi)}{@render flowTag(end, o.result, o.view.line.nozzle)}{/if}
           </g>
         {/snippet}
         {#each otherLines.filter((o) => o.key !== peek?.key) as o (o.key)}{@render otherLine(o, false)}{/each}
@@ -1750,7 +1617,6 @@
             width={hd.width}
             {k}
             border={HOSE_BORDER}
-            idle={hd.gapPx <= 0}
             selected={sel}
             hovered={!sel && hovered?.kind === "section" && hovered.id === authoredId(hd.index)}
             particle={hoseParticles(hd.width, hd.gapPx, hd.seconds, hd.offsetPx, streamKey(view, hd.index))}
@@ -1773,17 +1639,7 @@
             onpointerenter={(e) => hoverOn(e, { kind: "section", id: authoredId(hd.index) })}
             onpointerleave={() => (hovered = null)}
           />
-          {#if lbl.text}
-            {@const tagW = lbl.text.length * 5.8}
-            <g transform={`translate(${lbl.x} ${lbl.y}) rotate(${lbl.angle})`}>
-              <g class="lock-pill" class:free={s.lengthFree} transform={`translate(${-(tagW / 2 + 9) * k} ${-3.5 * k}) scale(${k})`}>
-                <rect class="pill-box" x="-6" y="-6.5" width="12" height="13" rx="3.5" />
-                <rect class="lock-body" x="-2.2" y="-0.3" width="4.4" height="4.4" rx="0.8" />
-                <path class="lock-shackle" d={s.lengthFree ? "M -1.3 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v0.5" : "M -1.4 -0.3 v-1.2 a1.4 1.4 0 0 1 2.8 0 v1.2"} />
-              </g>
-              <text class="tag">{lbl.text}</text>
-            </g>
-          {/if}
+          {#if lbl.text}<text class="caption" x={lbl.x} y={lbl.y}>{lbl.text}</text>{/if}
         {/each}
 
         <!-- Hovered: the line behind comes forward over the edited one. -->
@@ -1814,26 +1670,12 @@
                   <!-- Milled top edge: the cone reads as machined metal (UX.md §5). -->
                   <line class="adapter-hi" x1={part.x + 1.5} y1={-part.l + 1.2} x2={part.x + part.len - 1.5} y2={-part.r + 1.2} />
                 {/if}
-                {#if i > 0 && i < last}
-                  <!-- The steel coupling rings sit on the cone's outer faces, each as tall as the hose it meets -->
-                  <rect class="coupling" x={part.x - 2} y={-part.l - 2} width="3.5" height={2 * part.l + 4} rx="1.5" />
-                  <rect class="coupling" x={part.x + part.len - 1.5} y={-part.r - 2} width="3.5" height={2 * part.r + 4} rx="1.5" />
-                {/if}
-              {:else if part.kind === "coupling"}
-                <rect class="coupling" x="-3.5" y="-9" width="7" height="18" rx="1.5" />
-                <rect class="coupling-hi" x="-2.3" y="-7.7" width="2.1" height="6.6" rx="1" />
               {:else if part.kind === "valve"}
                 <g class="valve" transform={`translate(${part.x} 0)`}>
                   <path d="M -6 -6 L 6 6 L 6 -6 L -6 6 Z" />
                   <line x1="0" y1="0" x2="0" y2="-11" />
                   <line x1="-5" y1="-11" x2="5" y2="-11" />
                   <title>Válvula en línea</title>
-                </g>
-              {:else if part.kind === "missing"}
-                <g class="missing">
-                  <circle cx="0" cy="0" r="10" />
-                  <text x="0" y="4.5">!</text>
-                  <title>Falta adaptador {sizeLabel(part.upIn)} → {sizeLabel(part.downIn)}</title>
                 </g>
               {/if}
             {/each}
@@ -1857,7 +1699,18 @@
           onpointerdown={(e) => holdStart(e, { kind: "pump" })}
         />
 
-        <!-- Handles: tap selects, drag moves. The three states read apart. -->
+        <!-- Where the hoses lay before this drag. -->
+        {#if dragging !== null}
+          {#each before as d, i (i)}<path class="was" {d} stroke-width={2.4 * k} stroke-dasharray={`${7 * k} ${5 * k}`} />{/each}
+        {/if}
+
+        <!-- The marks on the hose: rings, and a grip on the selected one that can move. -->
+        {#each marks as at, i (i)}
+          {@const chosen = i === 0 ? selection?.kind === "pump" : i === last ? selection?.kind === "nozzle" && selection.id === scenario.nozzle.id : selection?.kind === "joint" && selectedJointIndex === i}
+          {#if i !== last && !(junctionAtJoint(i) && !wyeShut(i))}{@render stop(at, chosen, i > 0 && (chosen || dragging === i), dragging === i)}{/if}
+        {/each}
+
+        <!-- Handles: tap selects, drag moves. -->
         {#each layout.nodes as n, i (i)}
           {#if i > 0}
             <circle
@@ -1865,8 +1718,8 @@
               class:selected={i === last ? selection?.kind === "nozzle" && selection.id === scenario.nozzle.id : selection?.kind === "joint" && selectedJointIndex === i}
               class:active={dragging === i}
               class:constrained={dragging === i && constrained}
-              cx={n.x}
-              cy={n.y}
+              cx={marks[i].x}
+              cy={marks[i].y}
               r={22 * k}
               stroke-width={1.5 * k}
               role="slider"
@@ -1882,12 +1735,6 @@
               oncontextmenu={(e) => openMenu(e, nodeTarget(i))}
               onkeydown={(e) => keyMove(e, i)}
             />
-            {#if dragging === i}
-              <text class="drag-label" class:constrained x={n.x} y={n.y + 40 * k}>
-                {i === last ? "" : `${u.l(scenario.sections[i - 1].lengthM)} ${u.length} · `}{floorName(n.elevationM)}{constrained ? " · Límite de manguera" : ""}
-              </text>
-              {#if i === last}<text class="drag-label secondary" x={n.x + 30 * k} y={n.y + 5 * k}>{u.l(scenario.sections[i - 1].lengthM)} {u.length}</text>{/if}
-            {/if}
           {/if}
         {/each}
 
@@ -1896,45 +1743,31 @@
              are stubs whose label draws that line instead. Stubs are symbols, not to scale. -->
         {#each junctions as wye (wye.joint)}
           {@const jd = drawing.joints[wye.joint]}
-          {#if jd}
+          {#if jd && !wyeShut(wye.joint)}
             <g transform={`translate(${jd.x} ${jd.y}) scale(${wyeK}) rotate(${jd.angle})`}>
               <WyeDrawing scale={wyeK * zoom} outlets={wye.outlets} flows={outletFlows} onGate={(path: string[]) => tap(() => onIntent({ kind: "toggle-gate", path }))()} />
             </g>
           {/if}
         {/each}
 
-        <!-- The elevation axis: compact right-edge architectural pills above "Piso 1 · 0 m",
-             forming one unified vertical ruler that never obscures the fire apparatus. -->
-        {#each layout.floors as f (f.elevationM)}
-          {#if f.above > 0 && f.above % labelEvery === 0 && f.y * zoom - camY >= 14}
-            {@const elevVal = u.to(f.elevationM, "m")}
-            {@const elevStr = Math.abs(elevVal - Math.round(elevVal)) < 0.05 ? String(Math.round(elevVal)) : u.l(f.elevationM, 1)}
-            {@const label = `P${f.above + 1} · ${elevStr} ${u.length}`}
-            {@const w = (label.length * 5.7 + 13) * k}
-            <g class="floor-badge" transform={`translate(${(camX + viewWidth) / zoom - 6 * k} ${f.y})`}>
-              <title>Piso {f.above + 1} · {elevStr} {u.length}</title>
-              <rect x={-w} y={-8 * k} width={w} height={16 * k} rx={4 * k} />
-              <rect class="badge-tick" x={-2.8 * k} y={-8 * k} width={2.8 * k} height={16 * k} rx={1.4 * k} />
-              <text class="floor-label axis" x={-w / 2 - 1 * k} y={3.3 * k} text-anchor="middle">{label}</text>
-            </g>
-          {/if}
-        {/each}
         <!-- Gauge tap targets stay under the nozzle, so its bale takes the tap; the dials are drawn after it (below). -->
         {#if showGauges}
-          {#each layout.nodes as n, i (i)}
-            {@const g = gaugeAt(i)}
-            {#if n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
-            <g class="gauge" transform={`translate(${g.x} ${g.y}) scale(${gaugeK})`}>
-              <circle
+          {#each gauges as g, i (i)}
+            {@const n = layout.nodes[i]}
+            {@const box = signBoxes[i]}
+            {#if n && box && n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
+              <rect
                 class="gauge-hit"
-                r={Math.max(24, 22 / (gaugeK * zoom))}
+                x={g.x - (box.w / 2) * k}
+                y={g.y - (Math.max(44, box.h) / 2) * k}
+                width={box.w * k}
+                height={Math.max(44, box.h) * k}
                 role="button"
                 tabindex="0"
                 aria-label={`Manómetro: ${u.p(n.pressurePsi, 0)} ${u.pressure}, ver lectura`}
                 onclick={tap(() => (inspected = inspected === i ? null : i))}
                 onkeydown={(e) => e.key === "Enter" && (inspected = i)}
               />
-            </g>
             {/if}
           {/each}
         {/if}
@@ -1954,69 +1787,69 @@
           </g>
         {/each}
         <!-- The nozzle above its handle and the gauges: the highest event layer -->
-        <g data-tour="nozzle" transform={`translate(${layout.nodes[last].x} ${layout.nodes[last].y}) rotate(${-(scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
+        {@render crew(view, layout)}
+        <!-- The whole firefighter drags the nozzle, like its body. Pointer only: the mark is the keyboard slider. -->
+        <rect class="crew-grab" role="presentation" x={layout.nodes[last].x - 0.4 * crewM} y={layout.nodes[last].y - 2 * crewM} width={0.9 * crewM} height={2.1 * crewM} onpointerdown={(e) => down(e, last, true)} />
+        <g data-tour="nozzle" transform={`translate(${handsAt(layout.nodes[last]).x} ${handsAt(layout.nodes[last]).y}) rotate(${-tiltOf(scenario.nozzle.aimDeg)}) scale(${nozzleK})`}>
           <NozzleDrawing
-            measureSpan
+            measureSpan={!phone}
             jet={jetOf(view, result)}
             {waterPhase}
             small={nozzleSmall}
             nozzle={scenario.nozzle}
-            flowGpm={nozzleFlowGpm(view, result)}
             x={0}
             y={0}
-            selected={selection?.kind === "nozzle"}
             color={otherLines.length ? colorOf(editedKey) : null}
             onToggle={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: !scenario.nozzle.open })}
             onGrab={(e) => down(e, last, true)}
           />
         </g>
-        {#if nozzleTiny}<circle class="nozzle-pin" cx={layout.nodes[last].x} cy={layout.nodes[last].y} r={3.8 * k} style:fill={otherLines.length ? colorOf(editedKey) : "var(--water)"} stroke-width={1.2 * k} />{/if}
-        {#if !otherLines.length || result.flowGpm <= 0 || !Number.isFinite(result.nodes[last]?.pressurePsi)}{@render flowTag(layout.nodes[last], result, scenario.nozzle)}{/if}
-        {#each reachLabels as l (l.key)}
-          <g class="reach-pill" class:fitted={l.fitted} transform={`translate(${l.x} ${l.y}) scale(${k})`}>
-            <rect x={-l.w / 2} y="-9" width={l.w} height="18" rx="9" />
-            {#if l.color}<circle cx={-l.w / 2 + 9} cy="0" r="3.2" fill={l.color} />{/if}
-            <text x={l.color ? 5 : 0} y="3.5">{l.text}</text>
+        <!-- The nozzle's mark goes over its hose, the crew and the water. -->
+        {@render stop(marks[last], selection?.kind === "nozzle", selection?.kind === "nozzle" || dragging === last, dragging === last)}
+        {#if floorBar}
+          <path class="floor-bar" d={floorBar.d} stroke-width={2.2 * k} />
+          {#each floorBar.tags as t (t.text)}{@render tag(t.x, t.y, t.text, "")}{/each}
+        {/if}
+        {#each reachLabels as l (l.key)}{@render tag(l.x, l.y, l.text, "water", l.color)}{/each}
+        <!-- Something written on the street: a small plain sign, constant in size. -->
+        {#snippet tag(x: number, y: number, text: string, kind: "" | "water" | "held" | "light" | "warn", dot: string | null = null)}
+          {@const w = text.length * 8.9 + 18 + (dot ? 14 : 0)}
+          <g class={`tag ${kind}`} transform={`translate(${x} ${y}) scale(${k})`}>
+            <rect x={-w / 2} y="-13" width={w} height="26" rx="3" />
+            {#if dot}<circle cx={-w / 2 + 12} cy="0" r="4" fill={dot} />{/if}
+            <text x={dot ? 7 : 0} y="6">{text}</text>
           </g>
-        {/each}
-        {#snippet gaugeReading(g: {x: number; y: number}, anchor: {x: number; y: number} | null, psi: number | null, mark: number | undefined, name: string, key: string, flow: string)}
-          {#if showGauges || flow}
-            {#if showGauges && anchor}
-              {@const stemY = g.y + (flow ? 58 : 42) * gaugeK}
-              {#if anchor.y - stemY > 4 * k}
-                <line class="gauge-stem" x1={g.x} y1={stemY} x2={anchor.x} y2={anchor.y} stroke-width={1 * k} stroke-dasharray={`${2.5 * k} ${2.5 * k}`} />
-                <circle class="gauge-anchor" cx={anchor.x} cy={anchor.y} r={2.3 * k} />
-              {/if}
-            {/if}
-            <g class="gauge" transform={`translate(${g.x} ${g.y}) scale(${gaugeK})`}>
-              {#if showGauges}<Gauge {psi} {mark} dark />{/if}
-              {#if name}<text class="gauge-tag" y={showGauges ? -32 : 12}><tspan class="gauge-dot" fill={colorOf(key)}>●</tspan> {name}</text>{/if}
-              {#if flow}<text class="gauge-tag gauge-flow" y={showGauges ? 53 : 30}>{flow}</text>{/if}
-            </g>
-          {/if}
         {/snippet}
-        <!-- Keep the branch name, pressure and flow together above the streams. -->
-        {#each layout.nodes as n, i (i)}
-          {#if n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
-            {@render gaugeReading(gaugeAt(i), i > 0 && !showXRay ? n : null, n.pressurePsi,
-              i === last && scenario.nozzle.design !== "open-end" ? scenario.nozzle.ratedPressurePsi : undefined,
-              i > firstWye ? editedName : "", editedKey,
-              i === last && otherLines.length && result.flowGpm > 0 ? flowLabel(result, scenario.nozzle) : "")}
-          {/if}
-        {/each}
-        {#each otherLines as o, li (o.key)}
-          {#each otherGauges[li] as g, i (i)}
-            {#if g}
-              {@const end = i === o.layout.nodes.length - 1}
-              {@render gaugeReading(g, o.layout.nodes[i], o.layout.nodes[i].pressurePsi,
-                end && o.view.line.nozzle.design !== "open-end" ? o.view.line.nozzle.ratedPressurePsi : undefined,
-                o.name, o.key, end && o.result.flowGpm > 0 ? flowLabel(o.result, o.view.line.nozzle) : "")}
+        <!-- The signs, over the water, with their posts on the hose. -->
+        {#snippet eachSign(post: boolean)}
+          {#each signs as s, i (`${s.line}|${s.index}`)}
+            {@const at = signSpots[i]}
+            {#if at && (showGauges || s.warn || (s.end && s.rows.length))}
+              {@const foot = at.y + (signBoxes[i].h / 2) * k}
+              {@const top = s.mark.y - (s.on && s.index > 0 ? (phone ? 13 : 17) : 6) * k}
+              {#if !post}<g transform={`translate(${at.x} ${at.y}) scale(${k})`}><StreetSign value={s.value} unit={u.pressure} size={SIGN_SIZE} rows={s.rows} on={s.on} warn={s.warn} /></g>
+              {:else if top > foot}<line class="post" x1={s.mark.x} y1={foot} x2={s.mark.x} y2={top} stroke-width={3 * k} />{/if}
             {/if}
           {/each}
-        {/each}
+        {/snippet}
+        {@render eachSign(true)}
+        {@render eachSign(false)}
+        <!-- While a part is held: where it is, and its hose. -->
+        {#if dragging !== null && dragging > 0}
+          {@const at = marks[dragging]}
+          {@const n = layout.nodes[dragging]}
+          {@const text = heightText(n.elevationM)}
+          {@const half = text.length * 4.45 + 9}
+          <!-- On a phone the finger covers what is under the grip: it goes over the sign. -->
+          {@const y = phone && signSpots[dragging] ? signSpots[dragging].y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
+          {@const x = (camX + Math.max(half + 6, Math.min(viewWidth - half - 6, at.x * zoom - camX + 26 + half))) / zoom}
+          {@render tag(x, y, text, "held")}
+          {#if constrained}{@render tag(x, y + (phone ? -30 : 30) * k, "Límite de manguera", "warn")}
+          {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${plain(scenario.sections[dragging - 1].lengthM)} ${u.length}`, "light")}{/if}
+        {/if}
 
         <!-- Remove the selection, where it is (Quitar's rules): the phone's ×, as it has no floating toolbar; not a placement prompt, so it doesn't pulse. -->
-        {#if removable && phone}
+        {#if removable}
           <g
             class="spot erase remove"
             class:blocked={removable.blocked !== null}
@@ -2059,110 +1892,13 @@
         <div class="peek-tag" style:left={`${peek.x + 14}px`} style:top={`${peek.y - 34}px`}><span class="line-dot" style:background={colorOf(peek.key)}></span>{nameOf(peek.key)} · clic para editarla</div>
       {/if}
 
-      {#if selectedHose && dragging === null && !phone}
-        {@const i = selectedHose.index}
-        {@const s = scenario.sections[i]}
-        {@const pos = overlayPos(selectedHose.labelX * zoom - camX, selectedHose.labelY * zoom - camY, hoseBarW, hoseBarH, "below")}
-        <div
-          class="hose-bar"
-          style:left={`${pos.left}px`}
-          style:top={`${pos.top}px`}
-          style:max-width={`${pos.maxWidth}px`}
-          bind:clientWidth={hoseBarW}
-          bind:clientHeight={hoseBarH}
-        >
-          <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
-          <div class="chips" role="radiogroup" aria-label="Diámetro del tramo">
-            {#each HOSE_SIZES as size (size.id)}
-              <button type="button" role="radio" aria-checked={s.hoseSizeId === size.id} class:on={s.hoseSizeId === size.id} onclick={() => onIntent({ kind: "set-section-hose", line: view.path, sectionId: intentSection(i)!, hoseSizeId: size.id })}>{hoseSizeName(size)}</button>
-            {/each}
-          </div>
-          <div class="chips">
-            <button type="button" aria-label={`Acortar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM - 15 })}>−{u.l(15, 0)} {u.length}</button>
-            <span class="len">{u.l(s.lengthM)} {u.length}</span>
-            <button type="button" aria-label={`Alargar ${u.l(15)} ${u.length}`} onclick={() => onIntent({ kind: "set-section-length", line: view.path, sectionId: intentSection(i)!, lengthM: s.lengthM + 15 })}>+{u.l(15, 0)} {u.length}</button>
-            <button type="button" class="lock" class:on={!s.lengthFree} aria-pressed={!s.lengthFree} title={s.lengthFree ? "Largo libre: el largo sigue al acople" : "Largo fijo: el tramo no se estira"} onclick={() => onIntent({ kind: "toggle-length-lock", line: view.path, sectionId: intentSection(i)!, })}>{s.lengthFree ? "Largo libre" : "Largo fijo"}</button>
-          </div>
-          <Actions target={{ kind: "section", id: s.id! }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
-          {@render removeButton()}
-        </div>
-      {/if}
-
-      {#if selectedJoint && dragging === null && selection?.kind === "joint" && !phone}
-        {@const pos = overlayPos(selectedJoint.x * zoom - camX, selectedJoint.y * zoom - camY, jointBarW, jointBarH, "below")}
-        <div
-          class="hose-bar joint-bar"
-          style:left={`${pos.left}px`}
-          style:top={`${pos.top}px`}
-          style:max-width={`${pos.maxWidth}px`}
-          bind:clientWidth={jointBarW}
-          bind:clientHeight={jointBarH}
-        >
-          <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
-          {#if selectedJointIndex !== null}
-            <JointControls {scenario} junctions={view.junctions} flowGpm={jointFlowGpm(result, selectedJointIndex)} joint={selectedJointIndex} onToggle={(kind) => onIntent({ kind: "toggle-fitting", line: view.path, joint: intentJoint(selectedJointIndex!), fitting: kind })} />
-          {/if}
-          <Actions target={selection} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
-          {@render removeButton()}
-        </div>
-      {/if}
-      <!-- A wye's and the pump's controls are their panels'; on the canvas they only offer Quitar, like everything else. -->
-      {#if ((selection?.kind === "joint" && selectedJointIndex !== null && junctionAtJoint(selectedJointIndex)) || selection?.kind === "pump") && removable && dragging === null && !phone}
-        {@const at = selection?.kind === "joint" && selectedJointIndex !== null ? layout.nodes[selectedJointIndex] : selectionPoint(selection!)!}
-        {@const pos = overlayPos(at.x * zoom - camX, (at.y + 30 * k) * zoom - camY, wyeBarW, wyeBarH, "below")}
-        <div class="hose-bar" style:left={`${pos.left}px`} style:top={`${pos.top}px`} style:max-width={`${pos.maxWidth}px`} bind:clientWidth={wyeBarW} bind:clientHeight={wyeBarH}>
-          <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
-          {@render removeButton()}
-        </div>
-      {/if}
-      <!-- The nozzle's shortcuts on the canvas (owner, 2026-10-17), like the hose's: operating it, not configuring it. -->
-      {#if selection?.kind === "nozzle" && dragging === null && !phone}
-        {@const n = scenario.nozzle}
-        {@const at = layout.nodes[last]}
-        {@const pos = overlayPos(at.x * zoom - camX, (at.y + 18 * nozzleK + 20 * k) * zoom - camY, nozzleBarW, nozzleBarH, "below")}
-        <div
-          class="hose-bar"
-          style:left={`${pos.left}px`}
-          style:top={`${pos.top}px`}
-          style:max-width={`${pos.maxWidth}px`}
-          bind:clientWidth={nozzleBarW}
-          bind:clientHeight={nozzleBarH}
-        >
-          <button type="button" class="bar-close" aria-label="Quitar selección (Esc)" title="Quitar selección (Esc)" onclick={onDeselect}>×</button>
-          {#if n.design === "open-end"}
-            <div class="chips"><span class="len">Sin pitón · {u.q(deliveredFlow(result), 0)} {u.flow}</span></div>
-          {:else}
-            <div class="chips" role="radiogroup" aria-label="Manija" data-tour="manija">
-              <button type="button" role="radio" aria-checked={!n.open} class:on={!n.open} onclick={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: false })}>Cerrado</button>
-              <button type="button" role="radio" aria-checked={n.open} class:on={n.open} onclick={() => onIntent({ kind: "set-nozzle-open", line: view.path, open: true })}>Abierto</button>
-            </div>
-            {#if n.kind === "selectable"}
-              <div class="chips" role="radiogroup" aria-label={`Caudal (anillo), ${u.flow}`}>
-                {#each n.settingsGpm as q (q)}
-                  <button type="button" role="radio" aria-checked={q === n.ratedFlowGpm} class:on={q === n.ratedFlowGpm} onclick={() => onIntent({ kind: "set-nozzle-setting", line: view.path, flowGpm: q })}>{u.q(q, 0)}</button>
-                {/each}
-              </div>
-            {/if}
-            {#if n.design === "fog"}
-              <div class="chips" role="radiogroup" aria-label="Patrón">
-                {#each PATTERN_STOPS as stop (stop.value)}
-                  {@const on = stop.value === 0 ? n.pattern === 0 : Math.abs(n.pattern - stop.value) < 0.13}
-                  <button type="button" role="radio" aria-checked={on} class:on onclick={() => onIntent({ kind: "set-nozzle-pattern", line: view.path, pattern: stop.value })}>{stop.label}</button>
-                {/each}
-              </div>
-            {/if}
-          {/if}
-          <Actions target={{ kind: "nozzle", id: scenario.nozzle.id ?? "" }} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} place="quick" {onIntent} />
-          {@render removeButton()}
-        </div>
-      {/if}
       {#if inspected !== null && showGauges && inspected < layout.nodes.length}
         {@const i = inspected}
         {@const currentPressure = result.nodes[i].pressurePsi}
         {@const previousPressure = result.nodes[i - 1]?.pressurePsi}
         {@const g = gaugeAt(i)}
         {@const friction = result.terms.find((t) => t.lawId === "hose.friction" && t.sectionIndex === i - 1)}
-        {@const pos = overlayPos(g.x * zoom - camX, (g.y - 30 * gaugeK) * zoom - camY, readingW, readingH, "above")}
+        {@const pos = overlayPos(g.x * zoom - camX, (g.y - 24 * k) * zoom - camY, readingW, readingH, "above")}
         <div
           class="reading"
           role="status"
@@ -2205,7 +1941,7 @@
     </button>
   {/if}
   {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
-  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText.replace("Alcance total ", "Alc. ").replace("Alcance ", "Alc. ")} ›`}</button>
+  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText} ›`}</button>
   {#if !compactToolbar}{@render aimControl()}{/if}
   {#if !phone}
     {#if onToggleXRay}
@@ -2260,37 +1996,26 @@
 
 <style>
   .canvas { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); overflow: hidden; }
-  /* Background sky/ground continue behind the stage when the camera pans (§10.8). */
-  /* Unified Dark CAD instrument stage (matching Panel de bomba, Planta 2D, and Corte 3D)
-     in both light and dark OS themes, with full-viewport blueprint grid and crisp contrast. */
+  /* The street's own colours and lettering (UX.md §5), by day and by night, for everything drawn on it. */
   .drawing {
     flex: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    --bg: #0f1722;
-    --surface: #141f2d;
-    --surface-2: #111a26;
-    --band: rgba(148, 163, 184, 0.045);
-    --ground: #162130;
-    --line: #27374b;
-    --line-strong: #3c516b;
-    --ink: #e2e8f0;
-    --muted: #94a3b8;
+    --bg: var(--street-sky);
+    --surface: var(--street-sign);
+    --ink: var(--street-ink);
+    --muted: color-mix(in srgb, var(--street-ink) 70%, var(--street-sign));
+    --line: color-mix(in srgb, var(--street-ink) 30%, var(--street-sign));
+    --line-strong: color-mix(in srgb, var(--street-ink) 55%, var(--street-sign));
+    --band: color-mix(in srgb, var(--street-ink) 8%, var(--street-sign));
+    --hose: var(--street-hose);
+    --water: var(--street-water);
+    --accent: var(--street-ink);
+    --accent-soft: color-mix(in srgb, var(--street-ink) 12%, var(--street-sign));
     color: var(--ink);
-    --water: #38bdf8;
-    --water-soft: #1b4d78;
-    --hose: #e06d53;
-    --friction: #fb923c;
-    --elevation: #a78bfa;
-    --fitting: #22d3ee;
-    --accent: #4c9aff;
-    --accent-soft: #152b4a;
-    --equipment-edge: #0c1219;
-    --equipment-metal: #9fb0c2;
-    --equipment-seam: #5b6d80;
-    --equipment-rubber: #2d3845;
+    font-family: var(--font-street);
   }
   .scroller {
     position: relative;
@@ -2300,32 +2025,19 @@
     touch-action: none;
     overscroll-behavior: contain;
     cursor: grab;
-    background: linear-gradient(
-      to bottom,
-      #0c1420 0,
-      #0f1722 var(--ground-screen, 100%),
-      #162130 var(--ground-screen, 100%),
-      #111924 100%
-    );
+    background: linear-gradient(to bottom, var(--street-sky) var(--ground-screen, 100%), var(--street-road) var(--ground-screen, 100%));
   }
   .scroller.grabbing { cursor: grabbing; }
-  .ground-back { position: absolute; left: 0; right: 0; top: var(--ground-screen, 0px); height: 2px; background: linear-gradient(to bottom, rgba(56, 189, 248, 0.25), transparent); pointer-events: none; }
   .canvas.phone { height: 100%; display: flex; flex-direction: column; }
   .body { display: flex; min-width: 0; }
   .body .scroller { flex: 1; min-width: 0; min-height: 0; }
-  .distance-axis { position: relative; height: 24px; flex: none; overflow: hidden; background: #101824; border-bottom: 1px solid #243347; color: #94a3b8; pointer-events: none; }
-  .distance-axis span { position: absolute; top: 0; left: 0; z-index: 1; display: block; height: 23px; padding: 0 8px; background: linear-gradient(to right, #101824 82%, transparent); font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; line-height: 23px; color: #8da2b8; }
-  .distance-axis svg { display: block; }
-  .distance-axis line { stroke: #475e78; }
-  .distance-axis line.minor { stroke: #27374b; }
-  .distance-axis text { fill: #cbd5e1; font-family: var(--font-mono); font-size: 10px; font-variant-numeric: tabular-nums; }
   .canvas.phone .body { flex: 1; min-height: 0; }
   .spot { cursor: pointer; outline: none; }
   .spot-hit { fill: transparent; }
   .spot-line { fill: none; stroke-width: 3; }
   .spot-ring { fill: var(--accent); stroke: var(--surface); stroke-width: 2.5; }
-  .spot-mark { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; fill: none; pointer-events: none; }
-  .spot.erase .spot-ring { fill: var(--warn); }
+  .spot-mark { stroke: var(--surface); stroke-width: 2.6; stroke-linecap: round; fill: none; pointer-events: none; }
+  .spot.erase .spot-ring { fill: var(--ink); }
   .spot.blocked .spot-ring { fill: var(--muted); opacity: 0.45; }
   .spot:not(.blocked):not(.remove) .spot-ring { animation: spot 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .spot:hover:not(.blocked) .spot-ring, .spot:focus-visible .spot-ring { stroke: var(--ink); }
@@ -2350,50 +2062,39 @@
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .cad-sky { fill: #0f1722; }
-  .cad-grid-minor { fill: none; stroke: rgba(148, 163, 184, 0.065); }
-  .cad-grid-major { stroke: rgba(148, 163, 184, 0.14); }
-  .band { fill: rgba(148, 163, 184, 0.032); }
-  .building-cutaway { pointer-events: none; }
-  .bldg-shell { fill: #152233; stroke: #2c425c; }
-  .bldg-roof { stroke: #4b6787; stroke-linecap: square; }
-  .bldg-slab { fill: #23374f; }
-  .bldg-window { fill: #1c314a; stroke: #2f4968; }
-  .bldg-tag { font-family: var(--font-mono); font-size: calc(9px * var(--k)); font-weight: 700; letter-spacing: 0.06em; fill: #7c96b2; }
-  .ground { fill: #162130; }
-  /* Crisp architectural elevation lines across the dark blueprint grid */
-  .floor { stroke: rgba(148, 163, 184, 0.22); }
-  .hatch-line { stroke: rgba(148, 163, 184, 0.16); }
-  .subsurface { opacity: 0.75; }
-  .curb { stroke: rgba(148, 163, 184, 0.28); }
-  .ground-line { stroke: #4c647e; }
-  .gauge-stem { stroke: rgba(148, 163, 184, 0.42); pointer-events: none; }
-  .gauge-anchor { fill: #94a3b8; stroke: #0f1722; stroke-width: calc(1px * var(--k)); pointer-events: none; }
-  .floor-badge rect { fill: color-mix(in srgb, var(--surface) 84%, transparent); stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .floor-badge .badge-tick { fill: var(--elevation); opacity: 0.85; stroke: none; }
-  .floor-badge .floor-label { font-family: var(--font-mono); font-size: calc(9.5px * var(--k)); font-weight: 650; fill: var(--ink); stroke: none; }
-  .floor-label, .tag { font-family: var(--font-mono); font-size: calc(10.5px * var(--k)); fill: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
-  .axis { paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
-  .tag { text-anchor: middle; font-size: calc(11px * var(--k)); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3px * var(--k)); stroke-linejoin: round; }
-  /* Length-lock badge: closed = fixed length, open shackle (accent) = free. */
-  .lock-pill { pointer-events: none; }
-  .lock-pill .pill-box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
-  .lock-pill .lock-body { fill: var(--ink); }
-  .lock-pill .lock-shackle { fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; }
-  .lock-pill.free .pill-box { fill: var(--accent-soft); stroke: var(--accent); }
-  .lock-pill.free .lock-body { fill: var(--accent); }
-  .lock-pill.free .lock-shackle { stroke: var(--accent); }
+  .street-text, .ruler text, .caption, .tag text { font-family: var(--font-street); }
+  .ruler { pointer-events: none; }
+  .ruler path { stroke: #fff; stroke-opacity: 0.85; }
+  .ruler text { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 600; text-anchor: middle; }
+  .caption { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 500; text-anchor: middle; pointer-events: none; }
+  .tag { pointer-events: none; }
+  .tag rect { fill: var(--surface); }
+  .tag text { fill: var(--ink); font-size: 17px; font-weight: 700; text-anchor: middle; }
+  .tag.water text { fill: var(--water); }
+  .tag.light text { font-weight: 500; }
+  .tag.held rect { fill: var(--ink); }
+  .tag.held text { fill: var(--surface); }
+  .tag.warn rect { fill: var(--street-warn); stroke: var(--ink); stroke-width: 2; }
+  .tag.warn text { fill: var(--street-on-warn); }
+  .floor-bar { fill: none; stroke: var(--ink); pointer-events: none; }
+  .post { stroke: var(--ink); pointer-events: none; }
+  .was { fill: none; stroke: var(--ink); pointer-events: none; }
+  .stop { pointer-events: none; }
+  .ring { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
+  .stop.on .ring { fill: var(--ink); }
+  .grip { fill: var(--ink); stroke: var(--surface); stroke-width: 2.5; }
+  .halo { fill: var(--ink); opacity: 0.28; }
+  .arrows { fill: none; stroke: var(--surface); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+  .hands { pointer-events: none; }
+  .crew-grab { fill: transparent; cursor: grab; touch-action: none; }
   .pump { cursor: pointer; outline: none; }
   .truck-hit { fill: transparent; }
-  .nozzle-pin { stroke: #0f1722; pointer-events: none; }
   .pump:focus-visible .truck-hit, .pump:hover .truck-hit { stroke: var(--accent); stroke-width: 2; }
-  .source-link { fill: none; stroke: var(--steel); pointer-events: none; }
-  .source-link.active { stroke: var(--water); }
-  .source-link.closed { stroke-dasharray: 3 3; }
-  .coupling, .lane-coupling { fill: var(--equipment-metal); stroke: var(--equipment-edge); stroke-width: 1; }
-  .coupling-hi { fill: color-mix(in srgb, var(--equipment-metal) 55%, #fff); pointer-events: none; }
-  .adapter-hi { stroke: color-mix(in srgb, var(--fitting) 45%, #fff); stroke-width: 1; stroke-linecap: round; pointer-events: none; }
-  .gauge { pointer-events: none; }
+  .source-link, .source-outline { fill: none; pointer-events: none; }
+  .source-link { stroke: var(--hose); }
+  .source-link.closed { opacity: 0.6; }
+  .source-outline { stroke: var(--surface); }
+  .adapter-hi { stroke: #fff; stroke-width: 1; stroke-linecap: round; pointer-events: none; }
   /* Painted fittings are real targets (the ≥44 px handle circle stays as padding & keyboard focus). */
   .fittings { pointer-events: visiblePainted; }
   .gauge-hit { fill: transparent; pointer-events: auto; cursor: pointer; outline: none; }
@@ -2401,21 +2102,9 @@
   .reading { position: absolute; z-index: 3; min-width: 200px; display: grid; gap: 2px; padding: 8px 34px 8px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); font-size: 13px; color: var(--muted); }
   .reading b { color: var(--ink); font-size: 15px; }
   .fittings title { pointer-events: auto; }
-  .adapter { fill: var(--fitting); stroke: var(--fitting); stroke-width: 1; }
-  .adapter.auto { fill: color-mix(in srgb, var(--fitting) 55%, transparent); stroke-dasharray: 2 2; }
-  .valve path { fill: var(--fitting); }
-  .valve line { stroke: var(--fitting); stroke-width: 2; }
-  .missing circle { fill: var(--warn); }
-  .lane-coupling { pointer-events: none; }
-  .gauge-dot { font-size: 13px; }
-  .flow-tag { font-size: calc(12px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--water); paint-order: stroke; stroke: var(--ground); stroke-width: calc(3.5px * var(--k)); stroke-linejoin: round; pointer-events: none; }
-  .flow-tag.idle { fill: var(--muted); font-weight: 600; }
-  .gauge-tag { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
-  .gauge-flow { fill: var(--water); font-size: 14px; }
-  .reach-pill { pointer-events: none; }
-  .reach-pill rect { fill: color-mix(in srgb, var(--surface) 94%, transparent); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .reach-pill text { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-anchor: middle; fill: var(--muted); }
-  .reach-pill.fitted text { fill: var(--ink); }
+  .adapter { fill: #aeb8c0; stroke: var(--ink); stroke-width: 1; }
+  .valve path { fill: #aeb8c0; stroke: var(--ink); stroke-width: 1; }
+  .valve line { stroke: var(--ink); stroke-width: 2.4; }
   .stack-badge { cursor: pointer; outline: none; }
   .stack-badge rect { fill: var(--ink); }
   .stack-badge text { fill: var(--bg); font-size: 12px; font-weight: 700; text-anchor: middle; }
@@ -2423,7 +2112,6 @@
   .peek-tag { position: absolute; z-index: 6; padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
   .notes { position: absolute; z-index: 8; top: 10px; left: 12px; right: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
   .toast { padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; pointer-events: none; }
-  .missing text { fill: #fff; font-size: 14px; font-weight: 800; text-anchor: middle; }
   @media (prefers-reduced-motion: reduce) { .stage.glide { transition: none; } }
   .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
   .hit:focus-visible { stroke: var(--accent); stroke-opacity: 0.2; }
@@ -2436,70 +2124,25 @@
     .stack-badge:hover rect { stroke: var(--accent); stroke-width: 3; }
   }
   .handle { fill: transparent; stroke: transparent; stroke-dasharray: 3 3; cursor: grab; touch-action: none; outline: none; transition: stroke 0.14s ease, stroke-opacity 0.14s ease; }
-  .handle.selected { stroke: var(--accent); stroke-opacity: 0.78; }
-  .handle.active, .handle:focus-visible { stroke: var(--accent); stroke-opacity: 1; cursor: grabbing; }
+  .handle.selected { stroke: transparent; }
+  .handle.active { cursor: grabbing; }
+  .handle:focus-visible { stroke: var(--accent); stroke-opacity: 1; stroke-dasharray: none; }
   .handle.lane-handle { stroke: none; }
-  .handle.constrained { stroke: var(--warn); stroke-opacity: 1; stroke-width: calc(3px * var(--k)); }
-  .drag-label { font-size: calc(13px * var(--k)); font-weight: 700; text-anchor: middle; fill: var(--accent); pointer-events: none; }
-  .drag-label.secondary { font-size: calc(11px * var(--k)); font-weight: 500; text-anchor: start; fill: var(--muted); }
-  .drag-label.constrained { fill: var(--warn); }
-  .hose-bar { position: absolute; display: grid; gap: 4px; justify-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15); z-index: 2; }
-  .chips { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; }
-  .chips button { min-height: 44px; min-width: 44px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 13px; cursor: pointer; }
-  .chips button:disabled { opacity: 0.4; cursor: default; }
-  .chips .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .len { font-weight: 700; min-width: 3.5rem; text-align: center; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
-  /* Unified Dark CAD instrument footer on desktop: matches Piezas rail, top ruler, and Panel de bomba. */
+  /* The view tools under the street wear its colours until `Vista` gathers them (UX.md §6). */
   .canvas:not(.phone) .toolbar {
-    background: #111a26;
-    border-top: 1px solid #243347;
-    color: #dbe5f0;
+    --surface: var(--street-sign);
+    --ink: var(--street-ink);
+    --line: color-mix(in srgb, var(--street-ink) 35%, var(--street-sign));
+    --accent: var(--street-ink);
+    background: var(--street-sign);
+    border-top: 0;
+    color: var(--street-ink);
+    font-family: var(--font-street);
   }
-  .canvas:not(.phone) .toolbar .reach-control {
-    background: #172334;
-    border-color: #2d425c;
-    color: #7dd3fc;
-  }
-  .canvas:not(.phone) .toolbar .reach-control:hover {
-    background: #1d2d42;
-    border-color: #38bdf8;
-  }
-  .canvas:not(.phone) .toolbar .xray-toggle,
-  .canvas:not(.phone) .toolbar .pin-toggle,
-  .canvas:not(.phone) .toolbar .vscale-toggle,
-  .canvas:not(.phone) .toolbar .zoom button {
-    background: #172231;
-    border-color: #2b3c52;
-    color: #e2e8f0;
-  }
-  .canvas:not(.phone) .toolbar .xray-toggle:hover,
-  .canvas:not(.phone) .toolbar .pin-toggle:hover,
-  .canvas:not(.phone) .toolbar .vscale-toggle:hover,
-  .canvas:not(.phone) .toolbar .zoom button:hover:not(:disabled) {
-    background: #1f2e42;
-    border-color: #476282;
-    color: #ffffff;
-  }
-  .canvas:not(.phone) .toolbar .xray-toggle.on {
-    border-color: #38bdf8;
-    background: rgba(56, 189, 248, 0.16);
-    color: #7dd3fc;
-  }
-  .canvas:not(.phone) .toolbar .pin-toggle.on,
-  .canvas:not(.phone) .toolbar .vscale-toggle.on {
-    border-color: #a78bfa;
-    background: rgba(167, 139, 250, 0.18);
-    color: #c4b5fd;
-  }
-  .canvas:not(.phone) .toolbar .camera-lock.on {
-    border-color: #4c9aff;
-    background: rgba(76, 154, 255, 0.2);
-    color: #93c5fd;
-  }
-  .canvas:not(.phone) .toolbar .canvas-aim { color: #cbd5e1; }
-  .canvas:not(.phone) .toolbar .canvas-aim input { accent-color: #38bdf8; }
-  .canvas:not(.phone) .toolbar .badge { color: #8da2b8; }
+  .canvas:not(.phone) .toolbar button { color: var(--street-ink); font-family: inherit; }
+  .canvas:not(.phone) .toolbar button.on { background: var(--street-ink); border-color: var(--street-ink); color: var(--street-sign); }
+  .canvas:not(.phone) .toolbar .badge { color: inherit; font-family: inherit; }
   /* Desktop (≥1024 px): one compact instrument row that fits inside 1024 px without
      clipping any button (2026-12-18). Missing-adapter notice still wraps cleanly. */
   @media (min-width: 1024px) {
@@ -2518,12 +2161,9 @@
   }
   .badge { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
   .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
-  .joint-bar { justify-items: stretch; padding: 10px; }
-  .hose-bar { padding-right: 46px; }
   .bar-close { position: absolute; top: 2px; right: 2px; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; color: var(--muted); cursor: pointer; }
   .bar-close:hover { background: var(--band); color: var(--ink); }
   .joint0 { cursor: pointer; }
-  .lock.on { background: var(--surface); border-color: var(--accent); }
   .zoom { display: flex; gap: 3px; }
   .zoom button { min-width: 34px; height: 36px; padding: 0 7px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; }
   .zoom button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
@@ -2533,9 +2173,6 @@
   .canvas:not(.phone) .vscale-toggle { min-height: 36px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
   .canvas:not(.phone) .canvas-aim { min-height: 36px; width: 88px; font-size: 11px; }
   .canvas.phone .zoom button { min-width: 44px; height: 44px; font-size: 13px; }
-  .bar-remove { justify-self: center; min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); background: var(--surface); color: var(--warn); font-weight: 600; font-size: 13px; cursor: pointer; }
-  .bar-remove:hover:not(.blocked) { background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
-  .bar-remove.blocked { opacity: 0.5; }
   .zoom button:disabled { opacity: 0.4; cursor: default; }
   .camera-lock.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .canvas.phone .toolbar {

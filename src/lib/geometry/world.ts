@@ -55,11 +55,11 @@ export function growBounds(current: Bounds, sections: readonly Section[], floorM
   };
 }
 
-/** Room past a line's end for its stream (UX.md §10.10), which lands `reachM` beyond the nozzle. */
-export function streamBounds(current: Bounds, sections: readonly Section[], stream: { reachM: number; riseScaleM: number }): Bounds {
+/** Room past a line's end for its stream (UX.md §10.10), which meets the ground `landM` beyond the nozzle. */
+export function streamBounds(current: Bounds, sections: readonly Section[], stream: { landM: number; riseM: number }): Bounds {
   const total = runsOf(sections).reduce((a, b) => a + b, 0);
-  const height = (sections.at(-1)?.endElevationM ?? 0) + 0.4 * stream.riseScaleM;
-  return { ...current, maxX: Math.max(current.maxX, Math.ceil((total + stream.reachM + 4) / 5) * 5),
+  const height = (sections.at(-1)?.endElevationM ?? 0) + 0.4 * stream.riseM;
+  return { ...current, maxX: Math.max(current.maxX, total + stream.landM + 4),
     maxY: Math.max(current.maxY, height + 2) };
 }
 
@@ -154,6 +154,77 @@ const axis = (deg: number): Point => {
   return { x: Math.cos(r), y: Math.sin(r) };
 };
 
+/** The first tenth of a hose's spare length is not drawn: none lies dead straight, and a small bend is not news. */
+const UNSEEN_SLACK = 0.1;
+/** Beyond this rise the hose goes up the wall of a tall building instead of over the edge of a house. */
+const WALL_RISE_M = 9.5;
+/** How far before its upper end a climbing hose meets the building, in metres (canvas/Street.svelte draws the wall there). */
+export function climbLeadM(runM: number, riseM: number) {
+  const tall = Math.abs(riseM) > WALL_RISE_M;
+  const reachM = tall ? 12.2 : 11.2;
+  return (tall ? 9.7 : 7.6) * Math.min(1, runM / reachM);
+}
+
+const cubicPoint = (p: Point, q: Point, r: Point, s: Point, t: number): Point => {
+  const u = 1 - t;
+  const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+  return { x: a * p.x + b * q.x + c * r.x + d * s.x, y: a * p.y + b * q.y + c * r.y + d * s.y };
+};
+
+/**
+ * A hose between two floors lies along the lower one and climbs where the
+ * building stands (UX.md §6), as a crew lays it: not a line through the air.
+ * Visual only. Null when it is too steep or too short to show that.
+ */
+function climbContour(a: Point, b: Point, slackPx: number) {
+  const runPx = b.x - a.x;
+  const risePx = Math.abs(b.y - a.y);
+  if (runPx < 4 * PX_PER_M || risePx < 1.5 * PX_PER_M) return null;
+  const riseM = risePx / PX_PER_M;
+  const tall = riseM > WALL_RISE_M;
+  const reachM = tall ? 12.2 : 11.2;
+  const s = PX_PER_M * Math.min(1, runPx / (reachM * PX_PER_M));
+  const up = b.y < a.y;
+  // Built from the lower end up, then turned round for a hose that goes down.
+  const low = up ? a : { x: -b.x, y: b.y };
+  const high = up ? b : { x: -a.x, y: a.y };
+  const at = (m: number, y: number): Point => ({ x: high.x - m * s, y });
+  const levelPx = Math.max(0, high.x - reachM * s - low.x);
+  const points: Point[] = [];
+  const steps = Math.max(2, Math.ceil(levelPx / (2 * PX_PER_M)));
+  const curve = (p: Point, q: Point, r: Point, e: Point, n: number) => {
+    for (let i = 1; i <= n; i++) points.push(cubicPoint(p, q, r, e, i / n));
+  };
+  for (let i = 0; i <= steps; i++) points.push({ x: low.x + (levelPx * i) / steps, y: low.y });
+  const foot = at(reachM, low.y);
+  if (tall) {
+    const bend = Math.min(3 * PX_PER_M, risePx / 3);
+    curve(foot, at(10.3, low.y), at(10.5, low.y - bend / 2), at(10.5, low.y - bend), 8);
+    points.push(at(10.5, (low.y - bend + high.y + bend * 0.7) / 2));
+    points.push(at(10.5, high.y + bend * 0.7));
+    curve(at(10.5, high.y + bend * 0.7), at(10.5, high.y), at(10.1, high.y), at(8.5, high.y), 8);
+    points.push(at(4, high.y));
+  } else {
+    curve(foot, at(6.6, low.y), at(9, high.y), at(4.6, high.y), 18);
+    points.push(at(2.3, high.y));
+  }
+  points.push(high);
+  // Whatever length this path does not use lies in folds along the level part.
+  const extraPx = Math.hypot(runPx, risePx) + slackPx - polylineLength(points);
+  let amplitudePx = 0;
+  if (extraPx > 0 && levelPx > PX_PER_M) {
+    const waves = Math.min(12, Math.max(1, Math.round(levelPx / (6 * PX_PER_M))));
+    amplitudePx = Math.min(0.55 * PX_PER_M, Math.sqrt(extraPx * levelPx) / (Math.PI * waves));
+    const n = waves * 10;
+    const folds = Array.from({ length: n }, (_, i) => ({ x: low.x + (levelPx * i) / n, y: low.y - amplitudePx * Math.sin((Math.PI * waves * i) / n) ** 2 }));
+    points.splice(0, steps, ...folds);
+  }
+  const drawn = up ? points : points.map((p) => ({ x: -p.x, y: p.y })).reverse();
+  drawn[0] = { x: a.x, y: a.y };
+  drawn[drawn.length - 1] = { x: b.x, y: b.y };
+  return { points: drawn, sagPx: 0, amplitudePx, loopWeight: 0 };
+}
+
 /**
  * The hose's drawn contour: sampled points from `a` to `b` that hang as a sag
  * when there is slack in the air, and drape as a low serpentine where the hose
@@ -170,7 +241,10 @@ const axis = (deg: number): Point => {
  * hose never divides by its chord, never jumps shape, and reads as a short
  * stack, not a tall ring.
  */
-function buildContour(a: Point, b: Point, slackPx: number, floorY: number) {
+function buildContour(a: Point, b: Point, spareSlackPx: number, floorY: number) {
+  const slackPx = Math.max(0, spareSlackPx - UNSEEN_SLACK * (Math.hypot(b.x - a.x, b.y - a.y) + spareSlackPx));
+  const climb = climbContour(a, b, slackPx);
+  if (climb) return climb;
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const chordPx = Math.hypot(dx, dy);

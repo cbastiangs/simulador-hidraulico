@@ -7,7 +7,7 @@
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
   import { HOSE_SIZES, SOURCES, type Source } from "$hydraulics/references.ts";
   import { couplingOf, endBoreIn, reactionAt, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
-  import { jointFlowGpm, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { isUnderRated, jointFlowGpm, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
   import type { LineView } from "../../model/line.ts";
@@ -122,7 +122,7 @@
 
   /** Below its rating by more than 5 %: it gives less than its rated flow (MODEL §3.13). An open end has no rating. */
   const short = $derived(
-    design !== "open-end" && scenario.nozzle.kind !== "automatic" && result.state === "flowing" && nozzlePressurePsi !== null && nozzlePressurePsi < scenario.nozzle.ratedPressurePsi * 0.95,
+    isUnderRated(scenario.nozzle, result.state, nozzlePressurePsi),
   );
   const autoBand = $derived(
     scenario.nozzle.kind === "automatic"
@@ -176,7 +176,7 @@
 
 {#snippet reachReading()}
   <section class="reach-reading" aria-label="Alcance del chorro">
-    <b>{unavailable ? "Alcance sin calcular" : result.state !== "flowing" ? "Sin chorro" : reachLabel(reach, u)}</b>
+    <b>{unavailable ? "Alcance sin calcular" : result.state !== "flowing" ? "Sin chorro" : reachLabel(reach, aim, u)}</b>
     <div class="aim-control">
       <label for="stream-aim">Inclinación sobre la horizontal <strong>{aim}°</strong></label>
       <input id="stream-aim" type="range" min="0" max="90" step="1" value={aim} aria-valuetext={`${aim} grados sobre la horizontal`}
@@ -193,7 +193,7 @@
     {/if}
     {#if result.state === "flowing"}
       {#if reach.angleProjectionM !== null}
-        <p>Distancia horizontal hasta volver a la altura del pitón. La tabla solo documenta el ensayo a {reachTable?.testAngleDeg}°.</p>
+        <p>La tabla solo documenta el ensayo a {reachTable?.testAngleDeg}°. A otro ángulo la curva es solo un dibujo, sin distancia.</p>
       {/if}
       {#if reach.fitted}
         <p>Distancia horizontal hasta donde caen las últimas gotas en chorro directo y aire quieto. La forma del arco es ilustrativa.</p>

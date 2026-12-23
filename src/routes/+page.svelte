@@ -1293,7 +1293,6 @@
           if (section?.id) select({ kind: "joint", id: section.id });
         }
       }}
-      initialOverview={presetId === DEFAULT_PRESET}
       resetKey={`${presetId}#${loads}`}
       onSelect={select}
       onTapEmpty={deselect}

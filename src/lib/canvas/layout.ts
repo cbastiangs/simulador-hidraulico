@@ -5,9 +5,9 @@
  * bounds and overlay boxes.
  */
 
+import { DEFAULT_AIM_DEG, type Joint, type LineData, type ScenarioSection } from "$hydraulics/scenario.ts";
 import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
 import { streamReach } from "$hydraulics/reach.ts";
-import type { Joint, LineData, ScenarioSection } from "$hydraulics/scenario.ts";
 import type { SeriesResult } from "$hydraulics/series.ts";
 import { hoseVelocityMps } from "$hydraulics/velocity.ts";
 import {
@@ -23,6 +23,8 @@ import {
   type WorldLayout,
 } from "$lib/geometry/world.ts";
 import type { LineView } from "../../model/line.ts";
+import { HANDS } from "./street-equipment.ts";
+import { drawnStream } from "./stream.ts";
 
 /**
  * The world makes room for each stream at its nozzle's rating, not its
@@ -44,8 +46,13 @@ export function ratedStream(line: LineData) {
 export function layBounds(line: LineData, others: readonly LineData[], floorM: number): { hoseBounds: Bounds; fitted: Bounds } {
   let hoseBounds = fitBounds(line.sections, floorM);
   for (const other of others) hoseBounds = growBounds(hoseBounds, other.sections, floorM);
-  let fitted = streamBounds(hoseBounds, line.sections, ratedStream(line));
-  for (const other of others) fitted = streamBounds(fitted, other.sections, ratedStream(other));
+  // At the default aim whatever the nozzle's: turning it must not move the view (UX.md §5).
+  const stream = (l: LineData) => {
+    const drawn = drawnStream(ratedStream(l).levelSpanM, DEFAULT_AIM_DEG, (l.sections.at(-1)?.endElevationM ?? 0) + HANDS.y);
+    return { landM: drawn.landM ?? drawn.spanM, riseM: drawn.riseM };
+  };
+  let fitted = streamBounds(hoseBounds, line.sections, stream(line));
+  for (const other of others) fitted = streamBounds(fitted, other.sections, stream(other));
   return { hoseBounds, fitted };
 }
 
@@ -117,19 +124,15 @@ export type OverlayParams = {
   camX: number;
   camY: number;
   zoom: number;
-  gaugeK: number;
-  nozzleK: number;
-  truckX: number;
-  truckHeight: number;
-  groundY: number;
+  /** The truck's box, world px. */
+  truck: { x1: number; x2: number; y1: number; y2: number };
   /** The edited line's layout first, then the other lines'. */
   layouts: readonly WorldLayout[];
   /** Hose captions in world px. */
   hoseLabels: readonly { x: number; y: number; text: string }[];
   labelWidth: (text: string) => number;
-  gauges: readonly { x: number; y: number }[];
-  otherGauges: readonly (readonly ({ x: number; y: number } | null)[])[];
-  showGauges: boolean;
+  /** The signs on the visible canvas, screen px. */
+  signs: readonly { x1: number; x2: number; y1: number; y2: number }[];
 };
 
 export type OverlayPosition = { left: number; top: number; maxWidth: number };
@@ -161,10 +164,9 @@ export function overlayPosition(
     ...p.layouts.flatMap((lay) => [
       ...lay.nodes.map((n, i) => box(n.x, n.y, 30, 30, i === lay.nodes.length - 1 ? 130 : 30, 45)),
     ]),
-    box(p.truckX, p.groundY, 29, p.truckHeight + 12, 74, 24),
+    { ...box(p.truck.x1, p.truck.y1, 0, 0, 0, 0), right: p.truck.x2 * p.zoom - p.camX, bottom: p.truck.y2 * p.zoom - p.camY },
     ...p.hoseLabels.map((l) => box(l.x, l.y, p.labelWidth(l.text) / 2, 12, p.labelWidth(l.text) / 2, 12)),
-    ...(p.showGauges ? [...p.gauges, ...p.otherGauges.flat().filter((g) => g !== null)].map((g) =>
-      box(g.x, g.y, 38 * p.gaugeK * p.zoom, 44 * p.gaugeK * p.zoom, 38 * p.gaugeK * p.zoom, 40 * p.gaugeK * p.zoom)) : []),
+    ...p.signs.map((g): Box => ({ left: g.x1, right: g.x2, top: g.y1, bottom: g.y2 })),
   ];
   const obstacles = [...anchors, ...p.layouts.flatMap((lay) =>
     lay.hoses.flatMap((hose) => hose.geom.points.map((point) => box(point.x, point.y, 10, 10, 10, 10))))];

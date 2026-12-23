@@ -1,27 +1,23 @@
 <script lang="ts">
   import { Tween } from "svelte/motion";
   import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
-  import { smoothBoreFlowGpm } from "$hydraulics/nozzle.ts";
   import { anatomyOf } from "$lib/nozzle-anatomy.ts";
   import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
   import type { NozzleArt } from "$lib/nozzle-art/types.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
-  import { arcPoint } from "$lib/canvas/labels.ts";
+  import { drawnStream, polyline, sprayOutline } from "$lib/canvas/stream.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
   // (nozzle-art/, owner 2026-10-19) when one is drawn — its shell, its shutoff
   // in its two poses, where its stream leaves — and the generic drawing
   // before 2026-10-19 for anything else: a shutoff it really has (bale, slide
   // or ball), its pistol grip, gallonage ring, pressure ring, pattern collar
-  // and teeth. The cone is the spray at the tip (illustrative: it grows with
-  // flow); the arc beyond it is the stream in world metres (MODEL.md §3.14),
+  // and teeth. Beyond the tip is the stream in world metres (MODEL.md §3.14),
   // drawn in the canvas's frame, which tilts the nozzle to the selected aim.
   let {
     nozzle,
-    flowGpm,
     x,
     y,
-    selected,
     onToggle,
     onGrab,
     color = null,
@@ -31,10 +27,8 @@
     waterPhase,
   }: {
     nozzle: ScenarioNozzle;
-    flowGpm: number;
     x: number;
     y: number;
-    selected: boolean;
     onToggle: () => void;
     /** A press on the nozzle's body: the canvas drags it like its coupling handle. */
     onGrab?: (e: PointerEvent) => void;
@@ -43,8 +37,8 @@
     /** Drawn too small to aim a finger at: on touch screens the bale is drawing only (UX.md §8.1). */
     small?: boolean;
     measureSpan?: boolean;
-    /** The stream (Canvas.svelte jetOf): engine reach, icon units per metre and its drops. The canvas places its label (canvas/labels.ts). */
-    jet?: { reachM: number; riseScaleM: number; unitsPerM: number; screen: number; drops: WaterMotion } | null;
+    /** The stream (Canvas.svelte jetOf): the engine's span, how far below the inlet the ground is and icon units per metre. The canvas places its label (canvas/labels.ts). */
+    jet?: { levelSpanM: number; groundUnits: number | null; vScale: number; tiltDeg: number; fitted: boolean; unitsPerM: number; screen: number; drops: WaterMotion } | null;
     /** The canvas's shared water clock (water-motion.ts). */
     waterPhase?: (node: SVGPathElement, value: WaterMotion) => { update(v: WaterMotion): void; destroy(): void };
   } = $props();
@@ -61,13 +55,10 @@
   const fog = $derived(design !== "open-end" && design !== "smooth-bore");
   // One 0 → 1 tween; each shutoff reads its own motion out of it.
   const motion = Tween.of(() => (nozzle.open ? 1 : 0), { duration: 220 });
-  // An open end has no rating; its stream grows with flow against a typical handline flow.
-  const ratedFlow = $derived(design === "smooth-bore" ? smoothBoreFlowGpm(nozzle.tipIn!, nozzle.ratedPressurePsi) : nozzle.ratedFlowGpm);
-  const flow = Tween.of(() => Math.min(flowGpm / (design === "open-end" ? 250 : ratedFlow), 1.3), { duration: 300 });
   const aim = $derived(nozzle.aimDeg);
   // Ease the size as flow changes. Read aim directly so the water always
   // leaves along the barrel while the operator moves the angle control.
-  const arcScale = Tween.of(() => jet ? Math.hypot(jet.reachM, jet.riseScaleM) : 0, { duration: 300 });
+  const levelSpan = Tween.of(() => jet?.levelSpanM ?? 0, { duration: 300 });
   const pattern = Tween.of(() => (fog && anatomy.pattern ? nozzle.pattern : 0), { duration: 200 });
 
   // Stations along the axis, hose at 0: valve body to 22, the gallonage ring
@@ -75,80 +66,48 @@
   const ringEnd = $derived(anatomy.flow === "ring" ? 32 : 22);
   const barrelEnd = $derived(anatomy.flow === "ring" ? ringEnd : ringEnd + 14);
   const collarEnd = $derived(anatomy.pattern ? barrelEnd + 18 : barrelEnd + 2);
-  /** Where the water leaves the drawing, and how wide it is there. */
+  /** Where the water leaves the drawing. */
   const exit = $derived(
     art
       ? art.exit
       : design === "open-end"
-        ? { x: 6, half: 6 }
+        ? { x: 6 }
         : design === "smooth-bore"
-          ? { x: 44, half: 3 }
-          : { x: collarEnd, half: 0 },
+          ? { x: 44 }
+          : { x: collarEnd },
   );
   /** The drawing's own length: the model's, or the generic shape's. */
   const length = $derived(art ? art.length : design === "open-end" ? 14 : collarEnd);
 
-  // The near-tip plume: how far it reaches and how wide it fans. It grows with
-  // flow and, on a fog nozzle, with the selected pattern.
-  const streamLength = $derived((design === "open-end" ? 90 : 140) * (1 - 0.45 * pattern.current) * flow.current);
-  const halfAngleDeg = $derived(design === "open-end" ? 7 : 4 + pattern.current * 41);
-
   /**
-   * The plume the water makes leaving the tip: the jet arc's own cubic,
-   * truncated where the plume ends, fanned by a half-width that grows along
-   * it, its far edge rounded. It shares the arc's frame and trajectory, so the
-   * mist bends with the stream instead of jutting straight out of the nozzle
-   * (owner review 2026-12-18). Illustrative, like the arc: never the engine's reach.
+   * The stream, in a level frame at the tip: the arc back to nozzle height,
+   * then its fall to the ground (MODEL.md §3.14, canvas/stream.ts). Its shape
+   * is illustrative; only a fitted reach at nozzle height is ever given in metres.
    */
-  const plume = $derived.by(() => {
-    if (!arc || streamLength <= 2) return null;
-    // How much of the arc the plume covers: the near span, never past half.
-    const f = arc.r > 1 ? Math.min(0.45, streamLength / arc.r) : 0.45;
-    const { r, h } = arc;
-    const at = (t: number) => arcPoint(t, r, h);
-    const n = 10;
-    const w0 = Math.max(0.8, exit.half * 0.7);
-    const w1 = Math.max(w0 + 1.2, (exit.half + Math.tan((halfAngleDeg * Math.PI) / 180) * f * r) * 0.75);
-    const top: string[] = [];
-    const bottom: string[] = [];
-    for (let i = 0; i <= n; i++) {
-      const t = (i / n) * f;
-      const p = at(t);
-      const q = at(Math.min(f, t + 0.02));
-      const dx = q.x - p.x, dy = q.y - p.y;
-      const m = Math.hypot(dx, dy) || 1;
-      const nx = -dy / m, ny = dx / m;
-      const w = w0 + (w1 - w0) * (i / n);
-      top.push(`${(p.x + nx * w).toFixed(1)} ${(p.y + ny * w).toFixed(1)}`);
-      bottom.unshift(`${(p.x - nx * w).toFixed(1)} ${(p.y - ny * w).toFixed(1)}`);
-    }
-    const tip = at(f);
-    const q2 = at(Math.max(0, f - 0.02));
-    const tx = tip.x - q2.x, ty = tip.y - q2.y;
-    const tm = Math.hypot(tx, ty) || 1;
-    const cap = `${(tip.x + (tx / tm) * w1 * 1.7).toFixed(1)} ${(tip.y + (ty / tm) * w1 * 1.7).toFixed(1)}`;
-    return { d: `M ${top[0]} L ${top.slice(1).join(" L ")} Q ${cap} ${bottom[0]} L ${bottom.slice(1).join(" L ")} Z` };
-  });
-
-  /**
-   * The arc, in a level frame at the tip: it leaves along the nozzle at the selected angle,
-   * peaks past the middle and falls more steeply than it rose, as drag makes a
-   * real stream do, landing at the nozzle's height. Its shape is illustrative;
-   * the landing distance is the engine's.
-   */
-  const arc = $derived.by(() => {
-    if (!jet) return null;
-    const scale = arcScale.current * jet.unitsPerM;
-    const angle = aim * Math.PI / 180;
-    const r = aim === 90 ? 0 : scale * Math.cos(angle);
-    const h = scale * Math.sin(angle);
-    if (Math.max(r, h) < 1) return null;
-    const d = `M 0 0 C ${0.4 * r} ${-0.4 * h} ${0.8 * r} ${-0.25 * h} ${r} 0`;
+  const stream = $derived.by(() => {
+    if (!jet || levelSpan.current * jet.unitsPerM < 1) return null;
+    const { unitsPerM, vScale } = jet;
+    const ground = jet.groundUnits === null ? null : jet.groundUnits + exit.x * Math.sin((jet.tiltDeg * Math.PI) / 180);
+    const drawn = drawnStream(levelSpan.current, aim, ground === null ? 0 : ground / (unitsPerM * vScale));
+    const points = drawn.points.map((p) => ({ x: p.x * unitsPerM, y: p.y * unitsPerM * vScale }));
+    if (points.length < 2) return null;
+    // A fog pattern opens the spray and thins its core.
+    const spray = sprayOutline(points, 0.09 * unitsPerM, 0.027 + 0.2 * pattern.current);
     // Drops: a streak a third of their spacing, centred on their place.
     const gap = jet.drops.gapPx;
-    const w = Math.min(3 * jet.screen, 0.4 * gap);
+    const w = Math.min(1.8 * jet.screen, 0.4 * gap);
     const dash = Math.max(0, 0.33 * gap - w);
-    return { r, h, d, w, px: jet.screen, dasharray: `${dash} ${gap - dash}`, drops: { ...jet.drops, offsetPx: dash / 2 } };
+    return {
+      d: polyline(points),
+      spray,
+      ground: drawn.landM === null ? null : ground,
+      land: drawn.landM === null ? null : drawn.landM * unitsPerM,
+      span: drawn.spanM * unitsPerM,
+      px: jet.screen,
+      w,
+      dasharray: `${dash} ${gap - dash}`,
+      drops: { ...jet.drops, offsetPx: dash / 2 },
+    };
   });
 
   const shutoffLabel = $derived(
@@ -157,34 +116,26 @@
       : `${anatomy.shutoff === "bale" ? "Manija" : "Palanca"} cerrada: tocar para abrir`,
   );
 
-  /** Unique gradient id: several nozzles share a page (branched lays). */
-  const mistId = `mist-${Math.random().toString(36).slice(2, 7)}`;
+  /** Unique clip id: several nozzles share a page (branched lays). */
+  const groundId = `ground-${Math.random().toString(36).slice(2, 7)}`;
 </script>
 
 <g transform={`translate(${x} ${y})`}>
-  <defs>
-    <!-- The fog plume's feather: solid at the tip, mist fading with distance (illustrative water, UX.md §10.10). -->
-    <linearGradient id={mistId} x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="var(--water-soft)" stop-opacity="0.9" />
-      <stop offset="0.55" stop-color="var(--water-soft)" stop-opacity="0.5" />
-      <stop offset="1" stop-color="var(--water-soft)" stop-opacity="0" />
-    </linearGradient>
-  </defs>
-  {#if selected}<rect class="selection" x="-10" y="-34" width={length + 14} height="54" rx="8" />{/if}
-  {#if jet && arc}
-    <g class="jet" transform={`translate(${exit.x} 0) rotate(${aim})`}>
-      {#if plume}
-        <path class="plume" class:solid={design !== "fog"} fill={design === "fog" ? `url(#${mistId})` : undefined} d={plume.d} />
+  {#if jet && stream}
+    <g class="jet" transform={`translate(${exit.x} 0) rotate(${jet.tiltDeg})`}>
+      {#if stream.ground !== null}
+        <clipPath id={groundId}><rect x={-stream.span - 1000} y={-20 * stream.span - 1000} width={12 * stream.span + 4000} height={20 * stream.span + 1000 + stream.ground} /></clipPath>
+        <ellipse class="splash" cx={stream.land} cy={stream.ground} rx={2.4 * jet.unitsPerM} ry={0.34 * jet.unitsPerM} />
       {/if}
-      <path class="arc-mist" d={arc.d} stroke-width={(14 + 20 * pattern.current) * arc.px} />
-      <path class="arc-soft" d={arc.d} stroke-width={(7 + 12 * pattern.current) * arc.px} />
-      <path class="arc" d={arc.d} stroke-width={2.8 * arc.px} />
-      {#if waterPhase && arc.drops.gapPx > 0}
-        <path class="drops" d={arc.d} stroke-width={arc.w} stroke-dasharray={arc.dasharray} use:waterPhase={arc.drops} />
-      {/if}
-      {#if measureSpan && arc.r > 0}
-        <circle class="landing-dot" cx={arc.r} cy="0" r={3.5 * arc.px} />
-        <path class="span-measure" d={`M 0 ${4 * arc.px} v ${8 * arc.px} M 0 ${8 * arc.px} H ${arc.r} M ${arc.r} ${4 * arc.px} v ${8 * arc.px}`} />
+      <g clip-path={stream.ground !== null ? `url(#${groundId})` : undefined}>
+        <path class="spray" d={stream.spray} />
+        <path class="stream" d={stream.d} stroke-width={Math.max(0.36 * jet.unitsPerM, 3.4 * stream.px)} opacity={1 - 0.45 * pattern.current} />
+        {#if waterPhase && stream.drops.gapPx > 0}
+          <path class="drops" d={stream.d} stroke-width={stream.w} stroke-dasharray={stream.dasharray} use:waterPhase={stream.drops} />
+        {/if}
+      </g>
+      {#if measureSpan && jet.fitted && stream.span > 30 * stream.px}
+        <path class="span-measure" d={`M ${8 * stream.px} 0 H ${stream.span} M ${stream.span} ${-7 * stream.px} v ${14 * stream.px}`} />
       {/if}
     </g>
   {/if}
@@ -293,7 +244,7 @@
 
 <style>
   /* Only the shutoff takes pointer input; the rest lets drags reach the coupling handle beneath. */
-  .selection, .jet, .plume, .body, .ring, .ring-label, .collar, .tip, .barrel, .pressure, .tooth, .tooth-rubber, .grip, .index,
+  .jet, .body, .ring, .ring-label, .collar, .tip, .barrel, .pressure, .tooth, .tooth-rubber, .grip, .index,
   .dark, .steel, .brass, .label, .red, .yellow, .orange, .blue, .pose { pointer-events: none; }
   /* The product's own colours, fixed in both themes: a black nozzle stays black (the art palette, nozzle-art/types.ts). */
   .dark { fill: #2b2f33; }
@@ -306,15 +257,11 @@
   .blue { fill: #2aa7c4; }
   .tip, .ring, .barrel { fill: var(--equipment-metal); stroke: var(--equipment-edge); }
 
-  .plume { fill: var(--water-soft); }
-  .plume.solid { fill: var(--water); opacity: 0.55; }
-  .selection { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
-  .span-measure { fill: none; stroke: color-mix(in srgb, var(--ink) 35%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .landing-dot { fill: var(--water); stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-  .arc-mist { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.28; }
-  .arc-soft { fill: none; stroke: var(--water-soft); stroke-linecap: round; opacity: 0.58; }
-  .arc { fill: none; stroke: var(--water); stroke-linecap: round; opacity: 0.85; }
-  .drops { fill: none; stroke: #fff; stroke-linecap: round; stroke-opacity: 0.95; }
+  .spray { fill: var(--street-spray); }
+  .splash { fill: color-mix(in srgb, var(--water) 60%, var(--street-road)); }
+  .stream { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }
+  .span-measure { fill: none; stroke: var(--water); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+  .drops { fill: none; stroke: #fff; stroke-linecap: round; stroke-opacity: 0.8; }
   .auto-housing { fill: var(--equipment-metal); stroke: var(--equipment-edge); }
   .auto-band { fill: var(--water); }
   .auto-rib { stroke: var(--equipment-edge); stroke-width: 1.2; }

@@ -86,7 +86,7 @@
       <article>
         <h2>{n.label} <small>{n.id}</small></h2>
         <svg class="mini" viewBox="-24 -48 168 72" aria-hidden="true">
-          <NozzleDrawing nozzle={n} flowGpm={flowOf(n)} x={0} y={0} selected={false} onToggle={() => (n.open = !n.open)} />
+          <NozzleDrawing nozzle={n} x={0} y={0} onToggle={() => (n.open = !n.open)} />
         </svg>
         <NozzleCloseUp
           nozzle={n}

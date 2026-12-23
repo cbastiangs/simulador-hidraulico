@@ -9,7 +9,6 @@
     width,
     k,
     border,
-    idle = false,
     peeked = false,
     selected = false,
     hovered = false,
@@ -23,7 +22,6 @@
     k: number;
     /** HOSE_BORDER: the outline's thickness before scaling. */
     border: number;
-    idle?: boolean;
     peeked?: boolean;
     selected?: boolean;
     hovered?: boolean;
@@ -33,36 +31,21 @@
   } = $props();
 </script>
 
-{#if peeked}<path class="peek-outline" {d} stroke-width={width + 6 * k} />{/if}
-<!-- Tubular depth (UX.md §5): a soft contact shadow below, a crisp dark rim,
-     a shaded underside and an off-centre specular above, so a flat stroke
-     reads as a hose lying on pavement. Offsets are shares of the width. -->
-<path class="hose-shadow" {d} stroke-width={width * 1.22} transform={`translate(0 ${width * 0.5})`} />
+{#if selected}<path class="hose-selected" {d} stroke-width={width + 2 * border * k + 7 * k} />
+{:else if peeked || hovered}<path class="hose-hover" {d} stroke-width={width + 2 * border * k + 5 * k} />{/if}
+<!-- One flat red with a thin pale outline (UX.md §5): plain red on the road has a contrast of 1.1. -->
 <path class="hose-outline" {d} stroke-width={width + 2 * border * k} />
-<path class="hose" class:idle={idle} {d} stroke-width={width} />
-<path class="hose-shade" class:idle={idle} {d} stroke-width={Math.max(1.2 * k, width * 0.34)} transform={`translate(0 ${width * 0.14})`} />
-<path class="hose-sheen" class:idle={idle} {d} stroke-width={Math.max(1.1 * k, width * 0.17)} transform={`translate(0 ${-width * 0.17})`} />
+<path class="hose" {d} stroke-width={width} />
 {#if particle}
   <path class="particles" {d} stroke-width={particle.width} stroke-dasharray={particle.dasharray} use:waterPhase={particle.motion} />
 {/if}
-{#if selected}
-  <path class="hose-selected" {d} stroke-width={width + 6 * k} />
-{:else if hovered}
-  <path class="hose-hover" {d} stroke-width={width + 3 * k} />
-{/if}
 
 <style>
-  .hose { stroke: var(--hose); stroke-linecap: butt; fill: none; }
-  .hose.idle { opacity: 0.55; }
-  .hose-shade { stroke: color-mix(in srgb, var(--hose) 55%, #241a16); stroke-opacity: 0.5; stroke-linecap: butt; fill: none; pointer-events: none; }
-  .hose-shade.idle { stroke-opacity: 0.22; }
-  .hose-sheen { stroke: #fff; stroke-opacity: 0.3; stroke-linecap: butt; fill: none; pointer-events: none; }
-  .hose-sheen.idle { stroke-opacity: 0.1; }
-  .hose-shadow { stroke: color-mix(in srgb, var(--ink) 60%, transparent); stroke-opacity: 0.13; stroke-linecap: butt; fill: none; pointer-events: none; }
-  .hose-outline { stroke: var(--equipment-edge); stroke-linecap: butt; fill: none; pointer-events: none; }
-  .peek-outline { fill: none; stroke: var(--accent); opacity: 0.55; pointer-events: none; }
-  .particles { fill: none; stroke: #fff; stroke-opacity: 0.95; stroke-linecap: round; pointer-events: none; }
+  path { fill: none; pointer-events: none; }
+  .hose { stroke: var(--hose); }
+  .hose-outline { stroke: var(--surface); }
+  .particles { stroke: #fff; stroke-opacity: 0.75; stroke-linecap: round; }
   @media (prefers-reduced-motion: reduce) { .particles { display: none; } }
-  .hose-selected { fill: none; stroke: var(--accent); stroke-opacity: 0.35; stroke-linecap: round; pointer-events: none; }
-  .hose-hover { fill: none; stroke: var(--accent); stroke-opacity: 0.22; pointer-events: none; }
+  .hose-selected { stroke: var(--ink); }
+  .hose-hover { stroke: var(--ink); stroke-opacity: 0.4; }
 </style>

@@ -107,6 +107,8 @@ export type StreamReach = {
   reachM: number;
   /** Vertical control-point scale of the illustrative arc. */
   riseScaleM: number;
+  /** The drawing's span at the default aim: it sizes the arc at any aim and its fall to the ground (MODEL.md §3.14). */
+  levelSpanM: number;
   /** Straight-stream table fit at this operating point, independent of the selected aim. */
   referenceM: number | null;
   /** Closest published pressure for this configuration. This row always describes straight stream. */
@@ -143,7 +145,7 @@ export function reachTableFor(nozzle: ScenarioNozzle) {
 
 export function streamReach(nozzle: ScenarioNozzle, flowGpm: number, nozzlePressurePsi: number): StreamReach {
   if (!(flowGpm > 0) || !(nozzlePressurePsi > 0))
-    return { reachM: 0, riseScaleM: 0, referenceM: null, testPoint: null, angleProjectionM: null, fitted: false };
+    return { reachM: 0, riseScaleM: 0, levelSpanM: 0, referenceM: null, testPoint: null, angleProjectionM: null, fitted: false };
 
   const fit = reachTableFor(nozzle);
   const straight = fit ? nozzleReachM(nozzle.specId, flowGpm, nozzlePressurePsi)! : genericReachM(flowGpm);
@@ -162,11 +164,13 @@ export function streamReach(nozzle: ScenarioNozzle, flowGpm: number, nozzlePress
   const base = straight * (1 - 0.7 * spread);
   const projectedScale = base / (Math.sin(defaultAngle) * Math.cos(defaultAngle));
   const maxScale = 2 * nozzleExitVelocityMps(nozzlePressurePsi) ** 2 / STANDARD_GRAVITY;
-  const span = (fitted ? projectedScale : Math.min(projectedScale, maxScale)) * Math.sin(angle);
+  const scale = fitted ? projectedScale : Math.min(projectedScale, maxScale);
+  const span = scale * Math.sin(angle);
   const reachM = aimDeg === 90 ? 0 : span * Math.cos(angle);
   return {
     reachM,
     riseScaleM: span * Math.sin(angle),
+    levelSpanM: scale * Math.sin(defaultAngle) * Math.cos(defaultAngle),
     referenceM: nearest ? straight : null,
     testPoint: nearest ? { pressurePsi: nearest[0], flowGpm: nearest[1], effectiveM: nearest[2], overallM: nearest[3] } : null,
     angleProjectionM: hasAngleReference && !fitted ? reachM : null,

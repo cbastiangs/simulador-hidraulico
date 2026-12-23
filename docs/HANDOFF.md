@@ -12,6 +12,10 @@ approved the same day, in two steps: first the street (drawing, colours, letteri
 falling water, grip) with today's side panel still beside it, then the drawer that
 replaces the panel.
 
+**Step 1 is built and committed.** `UX.md` §6 lists what the street carries only
+until the drawer exists. Next: show the owner the parts of the drawer that are not
+drawn yet, then build it.
+
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.
 The street comes from 6, the controls from 1, the lettering from 4, and
 `Panel de bomba` will take the look of 4.
@@ -34,9 +38,9 @@ Notes that are not in `UX.md`:
   street to its row in the list.
 - **No reach figure outside the published table.** At 90 psi the engine marks the
   reach as not fitted, so the drawing says `Dibujo ilustrativo`, as the app does.
-- **Before building:** today's stream stops in mid-air (`NozzleDrawing.svelte`, `arc`);
-  `MODEL.md` §3.14 now has the rule for its fall. The app ships no font, and the
-  service worker already caches everything in `static/`, so the font file goes there.
+- **The street's code** is in `src/lib/canvas/`: `Street` and `scenery.ts` (background),
+  `StreetTruck`, `Firefighter`, `StreetSign`, `signs.ts` (placement), `stream.ts` (arc
+  and fall). The font and its licence are in `static/fonts/`.
 - **Counts:** 35 controls at 1440×900 with the nozzle selected, against 72 today,
   counting the parts you can tap in the drawing. The phone has 33, and two lines
   on a computer 37. The street gets 64 % of the 1440×900 screen, against 41 %. On
@@ -72,10 +76,11 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 ## Repo
 
-- Branch `feature/readable-lay`, three commits ahead of `master`, **not
+- Branch `feature/readable-lay`, five commits ahead of `master`, **not
   pushed**: `303cb79` (fixes), `ad97d76` (branched lays open on their hoses,
-  hose labels), `99c51c0` (docs).
-- Checked 2026-12-22: 203 tests pass, typecheck is clean, the build works.
+  hose labels), `99c51c0` and `4e5eb2f` (docs), then the
+  street.
+- Checked 2026-12-23: 203 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
 ## Decided by the owner

@@ -1192,8 +1192,8 @@ curve within 6 % of every row of its own table.
   sin(2θ) scaling makes 45° reach farther than the tested 32°, and no table
   here backs that.
 - **Below nozzle height the stream falls to the ground** (`convention`, drawing
-  only; owner, 2026-12-23; ⏳ not built). Today's arc stops in mid-air when it is
-  back at nozzle height. From there, continue the same curve with its own slope
+  only; owner, 2026-12-23; ✅ `drawnStream` in `src/lib/canvas/stream.ts`, sized by
+  `levelSpanM` from `reach.ts`). The arc ends back at nozzle height. From there, continue the same curve with its own slope
   and bend at that point:
 
   **drop(d) = 1.25 · tan θ · d + k · d²**, **k = 35 · sin 64° / (24 · R · cos² θ)**

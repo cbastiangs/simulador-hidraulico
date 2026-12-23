@@ -50,7 +50,7 @@ export type ReachStream = {
 const ARC_STEPS = 72;
 type Side = "above" | "under" | "on";
 /** Half a reach label's height, and the gap it keeps from the water. */
-const HALF_H = 9;
+const HALF_H = 13;
 const GAP = 5;
 
 /**

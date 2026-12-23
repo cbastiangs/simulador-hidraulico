@@ -12,8 +12,10 @@
 import { tick, untrack } from "svelte";
 import { PX_PER_M, type Bounds } from "$lib/geometry/world.ts";
 
-/** Below this the constant-size gauges crowd each other. */
+/** Below this the constant-size signs crowd each other. */
 const MIN_FIT_ZOOM = 0.12;
+/** The opening view never starts smaller: about 4 px a metre, a floor 13 px tall. */
+const MIN_START_ZOOM = 0.3;
 
 export type CameraAnchor = { x: number; y: number; px: number; py: number };
 
@@ -27,18 +29,17 @@ export type CameraDeps = {
   /** The fitted world bounds and the box they must fit into. */
   fitBounds(): Bounds;
   fitViewport(): { width: number; height: number };
+  /** What the opening view must hold: truck and nozzle, and the landing point on a computer. */
+  startBounds(): Bounds;
   /** The filled world bounds: the mapping a zoom anchor holds. */
   filled(): Bounds;
   /** A press's frozen zoom, if one is in progress. */
   frozenZoom(): number | null;
-  /** The floor height, for the smallest readable zoom. */
-  floorM(): number;
   /** Optional vertical exaggeration multiplier (1 = 1:1 uniform scale). */
   vScale?: () => number;
   reducedMotion(): boolean;
   viewRect(): DOMRect;
   resetKey(): string;
-  initialOverview(): boolean;
   fitSignal(): number;
   isBusy(): boolean;
 };
@@ -57,26 +58,26 @@ export function createCanvasCamera(deps: CameraDeps) {
   let glideTimer: ReturnType<typeof setTimeout> | undefined;
   /** Set by − / +, the wheel or a pinch; null means automatic. */
   let manualZoom = $state<number | null>(null);
-  /** "Ver todo" and a double tap show the whole lay instead of a readable floor. */
+  /** "Ver todo" and a double tap show the whole lay instead of the opening view. */
   let showAll = $state(false);
 
   const vs = $derived(deps.vScale?.() ?? 1);
-  const fitZoom = $derived.by(() => {
+  const zoomFor = (bounds: Bounds, least: number) => {
     const view = deps.fitViewport();
     if (view.width === 0) return 1;
-    const bounds = deps.fitBounds();
-    const w = bounds.maxX * PX_PER_M;
+    const w = (bounds.maxX - bounds.minX) * PX_PER_M;
     const h = (bounds.maxY - bounds.minY) * PX_PER_M * vs;
-    return Math.min(2.2, Math.max(MIN_FIT_ZOOM, Math.min(Math.max(80, view.width - 140) / w, view.height / h)));
-  });
+    return Math.min(2.2, Math.max(least, Math.min(view.width / w, view.height / h)));
+  };
+  const fitZoom = $derived(zoomFor(deps.fitBounds(), MIN_FIT_ZOOM));
 
   /**
-   * The automatic zoom starts close enough that every floor is named (owner,
-   * 2026-10-16: a phone fitting the whole lay opened at 29 %, a floor 18 px
-   * tall); the lay then reads from the truck and the rest is a pan away.
-   * "Ver todo" and a double tap show the whole lay instead.
+   * The view opens on the truck and the nozzle, and the landing point on a
+   * computer (UX.md §6, "Start view"). A longer lay opens at a readable size
+   * from the truck and the rest is a pan away. "Ver todo" and a double tap
+   * show the whole lay instead.
    */
-  const autoZoom = $derived(showAll ? fitZoom : Math.min(2.2, Math.max(fitZoom, 24 / (deps.floorM() * PX_PER_M * vs))));
+  const autoZoom = $derived(showAll ? fitZoom : zoomFor(deps.startBounds(), MIN_START_ZOOM));
   const zoom = $derived(deps.frozenZoom() ?? manualZoom ?? autoZoom);
 
   /**
@@ -131,7 +132,7 @@ export function createCanvasCamera(deps: CameraDeps) {
     if (resetKey !== fittedFor) {
       fittedFor = resetKey;
       manualZoom = null;
-      showAll = deps.initialOverview();
+      showAll = false;
       // Start at the truck: the line reads from the pump (UX.md §8.1).
       requestAnimationFrame(() => {
         void home();

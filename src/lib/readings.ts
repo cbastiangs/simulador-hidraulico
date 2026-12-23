@@ -2,6 +2,7 @@ import type { StreamReach } from "$hydraulics/reach.ts";
 import { POOL } from "$hydraulics/pool.ts";
 import type { BalanceIssue } from "$hydraulics/balance.ts";
 import type { HydrantLimit, PumpOperation } from "$hydraulics/pump.ts";
+import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
 import type { SeriesResult } from "$hydraulics/series.ts";
 import { SECONDS_PER_MINUTE } from "$hydraulics/units.ts";
 
@@ -19,18 +20,20 @@ export type UnitFormatter = {
 export const reading = (value: number | null | undefined, digits = 1) =>
   value == null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
 
-/** Horizontal span from the tip to the end of the simulated stream. */
-export function reachLabel(reach: StreamReach, units: UnitFormatter) {
-  const distance = `${units.l(reach.reachM, 1)} ${units.length}`;
-  if (reach.fitted) return `Alcance total ≈ ${distance}`;
-  if (reach.angleProjectionM !== null) return `Proyección ≈ ${distance} · sin validar`;
-  return `Dibujo ilustrativo · ${distance}`;
+/** What the drawn stream may claim (UX.md §6): metres only where a published table backs them. */
+export function reachLabel(reach: StreamReach, aimDeg: number, units: UnitFormatter) {
+  if (reach.fitted) return `Alcance ≈ ${Math.round(Number(units.l(reach.reachM, 1)))} ${units.length}`;
+  return reach.angleProjectionM !== null ? `Dibujo ilustrativo a ${aimDeg}°` : "Dibujo ilustrativo";
 }
 
 /** Keep a short, positive endurance visible instead of rounding it to 0.0 min. */
 export const enduranceLabel = (minutes: number) => minutes < 1
   ? `${Math.ceil(minutes * SECONDS_PER_MINUTE)} s`
   : `${minutes.toFixed(1)} min`;
+
+/** Below its rating by more than 5 % it gives less than its rated flow (MODEL §3.13). An open end or an automatic has no single rating. */
+export const isUnderRated = (nozzle: Pick<ScenarioNozzle, "design" | "kind" | "ratedPressurePsi">, state: SeriesResult["state"], nozzlePsi: number | null) =>
+  nozzle.design !== "open-end" && nozzle.kind !== "automatic" && state === "flowing" && nozzlePsi !== null && nozzlePsi < nozzle.ratedPressurePsi * 0.95;
 
 /** Read the solver's local flow, which can exceed the selected nozzle's flow. */
 export function sectionFlowGpm(result: SeriesResult, index: number): number | null {

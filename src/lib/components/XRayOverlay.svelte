@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { drawnStream, polyline } from "$lib/canvas/stream.ts";
+  import { HANDS } from "$lib/canvas/street-equipment.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import { PX_PER_M } from "$lib/geometry/world.ts";
   import type { HglProfile, PinnedSnapshot } from "../../model/selectors/xray.ts";
@@ -78,20 +80,16 @@
   });
 
   const ghostStream = $derived.by(() => {
-    if (!pinnedA || pinnedA.reachM === null || pinnedA.reachM <= 0.2) return null;
-    const x0 = xAt(pinnedA.nozzleDistanceM);
-    const y0 = groundY - pinnedA.nozzleElevationM * PX_PER_M * vScale;
-    const spanPx = pinnedA.reachM * PX_PER_M;
-    const x1 = x0 + spanPx;
-    const rad = (Math.max(5, Math.min(82, pinnedA.aimDeg)) * Math.PI) / 180;
-    const apexLift = Math.min(spanPx * 0.45, Math.max(12 * k, (spanPx * 0.5) * Math.tan(rad) * 0.55));
-    const cx = x0 + spanPx * 0.5;
-    const cy = y0 - apexLift;
+    if (!pinnedA || pinnedA.levelSpanM <= 0.2) return null;
+    // The same arc and fall as the live stream, from about where the nozzle is held.
+    const x0 = xAt(pinnedA.nozzleDistanceM + HANDS.x);
+    const y0 = groundY - pinnedA.nozzleElevationM * PX_PER_M * vScale - HANDS.y * PX_PER_M;
+    const { points } = drawnStream(pinnedA.levelSpanM, pinnedA.aimDeg, pinnedA.nozzleElevationM + HANDS.y / vScale);
     return {
-      d: `M ${x0.toFixed(1)} ${y0.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x1.toFixed(1)} ${y0.toFixed(1)}`,
-      x1,
+      d: polyline(points.map((p) => ({ x: x0 + p.x * PX_PER_M, y: y0 + p.y * PX_PER_M * vScale }))),
+      x1: x0 + (pinnedA.reachM ?? 0) * PX_PER_M,
       y0,
-      label: `A · ${u.l(pinnedA.reachM, 1)} ${u.length}`,
+      label: pinnedA.reachM === null ? null : `A, ${Math.round(Number(u.l(pinnedA.reachM, 1)))} ${u.length}`,
     };
   });
 
@@ -102,8 +100,10 @@
 <g class="xray-overlay" aria-hidden="true">
   {#if ghostStream}
     <path class="ghost-stream" d={ghostStream.d} stroke-width={3 * k} stroke-dasharray={`${7 * k} ${5 * k}`} />
-    <line class="ghost-tick" x1={ghostStream.x1} y1={ghostStream.y0 - 7 * k} x2={ghostStream.x1} y2={ghostStream.y0 + 7 * k} stroke-width={1.8 * k} />
-    <text class="ghost-label" x={ghostStream.x1} y={ghostStream.y0 - 10 * k} font-size={11 * k}>{ghostStream.label}</text>
+    {#if ghostStream.label}
+      <line class="ghost-tick" x1={ghostStream.x1} y1={ghostStream.y0 - 7 * k} x2={ghostStream.x1} y2={ghostStream.y0 + 7 * k} stroke-width={1.8 * k} />
+      <text class="ghost-label" x={ghostStream.x1} y={ghostStream.y0 + 22 * k} font-size={14 * k}>{ghostStream.label}</text>
+    {/if}
   {/if}
 
   {#if showHgl && livePts.length >= 2 && staticY !== null}
@@ -184,7 +184,7 @@
   .hatch-line { stroke: color-mix(in srgb, var(--friction) 60%, transparent); }
   .static-hgl { stroke: var(--muted); opacity: 0.75; }
   .static-label {
-    font-family: var(--font-mono);
+    font-family: var(--font-street);
     font-weight: 700;
     fill: var(--muted);
     font-variant-numeric: tabular-nums;
@@ -203,7 +203,7 @@
   .ghost-stream { fill: none; stroke: var(--elevation); opacity: 0.65; stroke-linecap: round; }
   .ghost-tick { stroke: var(--elevation); opacity: 0.85; }
   .ghost-label {
-    font-family: var(--font-mono);
+    font-family: var(--font-street);
     font-weight: 700;
     text-anchor: middle;
     fill: var(--elevation);

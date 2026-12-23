@@ -25,7 +25,6 @@
       {@const axis = 'M4 13 C12 13 12 9 19 10 S26 13 32 12'}
       <path class="outline" d={axis} stroke-width={w + 1.8} />
       <path class="hose" d={axis} stroke-width={w} />
-      <path class="sheen" d={axis} stroke-width={Math.max(1, w * 0.16)} transform="translate(0 -1.6)" />
       {#each [4, 32] as x}
         <rect class="steel" x={x-2.5} y={(x === 4 ? 13 : 12) - w / 2 - 2} width="5" height={w + 4} rx="1" />
       {/each}
@@ -76,9 +75,7 @@
 </div>
 
 <style>
-  /* Desktop CAD rail: sleek single-column dark-bezel strip matching Panel de bomba
-     and the dark Perfil stage, reclaiming +44 px of horizontal drawing width while
-     fitting all seven 44 px pieces without clipping. */
+  /* The rail of pieces beside the street, in its colours and lettering (UX.md §5), by day and by night. */
   .strip {
     display: flex;
     flex-direction: column;
@@ -87,34 +84,30 @@
     width: 72px;
     flex: none;
     overflow-y: auto;
-    border-right: 1px solid #263445;
-    background: #131c28;
-    color: #e2e8f0;
+    background: var(--street-sign);
+    color: var(--street-ink);
+    font-family: var(--font-street);
   }
-  .title { font-size: 9px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.08em; color: #8da0b5; text-align: center; padding: 1px 0 3px; }
+  .title { font-size: 14px; font-weight: 600; text-align: center; padding: 1px 0 3px; }
   /* The phone's tray: every piece in one row, no scrolling (390 px fits seven). */
   .strip.row { display: grid; grid-template-columns: repeat(var(--piece-count, 7), minmax(0, 1fr)); width: auto; overflow: hidden; padding: 6px 4px; border-right: 0; border-top: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }
   .row .piece { min-width: 0; font-size: 10px; padding: 4px 0; color: var(--ink); }
   .row .piece:hover { background: var(--surface); border-color: var(--line); }
   .row svg { width: 32px; }
-  .piece { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 44px; min-width: 0; padding: 3px 2px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: #dbe5f0; font-size: 10px; font-weight: 650; cursor: pointer; flex: none; }
-  .piece:hover { background: #1c2838; border-color: #33465c; }
-  .piece.on { border-color: #4c9aff; background: rgba(76, 154, 255, 0.16); color: #7db8ff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
-  .piece.eraser { color: #f87171; }
-  .piece.eraser.on { border-color: #f87171; background: rgba(248, 113, 113, 0.16); }
-  .piece:focus-visible { outline: 2px solid #4c9aff; outline-offset: 1px; }
+  .piece { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 44px; min-width: 0; padding: 3px 2px; border-radius: var(--radius-sm); border: 1px solid transparent; background: transparent; color: inherit; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; flex: none; }
+  .piece:hover { border-color: var(--street-ink); }
+  .piece.on, .row .piece.on { border-color: var(--street-ink); background: var(--street-ink); color: var(--street-sign); }
+  .piece:focus-visible { outline: 2px solid var(--street-water); outline-offset: 1px; }
   svg { stroke-linejoin: round; }
   .strip:not(.row) svg { width: 32px; height: 20px; }
-  .hose { stroke: #e06d53; fill: none; stroke-linecap: butt; }
-  .outline { fill: none; stroke: #0d131a; }
-  .sheen { fill: none; stroke: #fff; stroke-opacity: 0.35; stroke-width: 1.4; }
+  .hose { stroke: var(--street-hose); fill: none; stroke-linecap: butt; }
+  .outline { fill: none; stroke: var(--street-sign); }
   .steel { fill: #9fb0c2; stroke: #23303f; stroke-width: 1.1; }
   .rubber { fill: #334150; stroke: #9fb0c2; stroke-width: 1; }
-  .handle { stroke: #e06d53; stroke-width: 2.1; stroke-linecap: round; }
-  .bale { fill: none; stroke: #e2e8f0; stroke-width: 1.8; }
-  .row .bale { stroke: var(--ink); }
-  .spray { fill: #38bdf8; opacity: 0.65; }
-  .jet { stroke: #38bdf8; stroke-width: 3; stroke-linecap: round; }
-  .erase { fill: none; stroke: #f87171; stroke-width: 2; }
-  .erase-x { stroke: #f87171; stroke-width: 2.4; stroke-linecap: round; }
+  .handle { stroke: var(--street-hose); stroke-width: 2.1; stroke-linecap: round; }
+  .bale { fill: none; stroke: currentColor; stroke-width: 1.8; }
+  .spray { fill: var(--street-water); opacity: 0.65; }
+  .jet { stroke: var(--street-water); stroke-width: 3; stroke-linecap: round; }
+  .erase { fill: none; stroke: currentColor; stroke-width: 2; }
+  .erase-x { stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 </style>

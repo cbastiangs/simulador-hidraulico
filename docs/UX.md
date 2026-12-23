@@ -598,7 +598,7 @@ and dropped: the pump was edited in two places and line settings in three.
 
 ## 5. Visual style
 
-**The street style (owner approved, 2026-12-23; not built yet).** For `Tendida`
+**The street style (owner approved, 2026-12-23; the street is built, the drawer is not: §6).** For `Tendida`
 first, then `Panel de bomba` in the look of sketch 4 (`design/style-sketches.png`):
 the same truck up close, a steel panel, big gauges and switches; still to be drawn.
 The other views keep the older style below until they are moved over.
@@ -660,8 +660,24 @@ keep black rubber parts and instrument pointers visible.
 
 ## 6. Approved design
 
-**`Tendida`, approved by the owner 2026-12-23. Not built yet.** It replaces the
-2026-10-15 main screen below once it is built.
+**`Tendida`, approved by the owner 2026-12-23.** It replaces the 2026-10-15
+main screen below in two steps. **Step 1, the street, is built (2026-12-23):** the
+drawing, its colours and lettering, the signs, the falling stream, the grip and the
+start view, with the old side panel still beside it. **Step 2, the drawer, is not.**
+Where §2 or §3 still describes dials on the lay, the floor axis on the left edge,
+the distance ruler on top or the floating toolbars, the street replaces them.
+
+Until the drawer is built, the street carries four things it will take over:
+
+- Each hose's length, size and friction are written on the road under it.
+- On a branched lay the nozzle's sign also names its line and its flow.
+- `Quitar` is a round × beside the selected part, at every screen size. The
+  floating toolbars are gone: the side panel already had everything in them.
+- The old row of view tools stays under the street.
+
+Signs never overlap. When there is no room side by side one stands on a taller post
+(`src/lib/canvas/signs.ts`). A wye too small to tap is drawn as a ring, unless an
+open outlet is spilling.
 
 | Picture | Shows |
 |---|---|

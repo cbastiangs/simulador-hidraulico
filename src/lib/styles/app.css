@@ -1,4 +1,13 @@
 /* Design tokens (docs/UX.md §5 & Act I.1), light and dark. Components use only these. */
+
+/* The street's lettering (UX.md §5): SIL Open Font License 1.1, its text beside the file. */
+@font-face {
+  font-family: "National Park";
+  src: url("/fonts/national-park-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
 :root {
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -67,6 +76,21 @@
   --shadow-card: 0 1px 2px rgba(15, 23, 34, 0.06), 0 0 0 1px var(--line);
   --shadow-panel: 0 4px 14px rgba(10, 16, 24, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --shadow-float: 0 10px 28px rgba(10, 16, 24, 0.22);
+
+  /* The street (UX.md §5), by day. The sky is also in lib/canvas/scenery.ts, which mixes the city into it. */
+  --font-street: "National Park", var(--font-ui);
+  --street-sky: #dce3e6;
+  --street-sign: #ffffff;
+  --street-ink: #10213f;
+  --street-hose: #c8281d;
+  --street-hose-dark: #981b13;
+  --street-water: #1c7bc0;
+  --street-road: #59626a;
+  --street-walk: #c2c9cd;
+  --street-warn: #f8a91c;
+  --street-on-warn: #10213f;
+  --street-crew: #2b3a46;
+  --street-spray: rgba(255, 255, 255, 0.6);
   color-scheme: light dark;
 }
 
@@ -111,6 +135,17 @@
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--line);
     --shadow-panel: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.55);
+    --street-sky: #26334c;
+    --street-sign: #0f1b31;
+    --street-ink: #f3f6f9;
+    --street-hose: #e2382b;
+    --street-hose-dark: #a6231a;
+    --street-water: #6cbdf5;
+    --street-road: #2b343f;
+    --street-walk: #4a5562;
+    --street-warn: #ffb62b;
+    --street-crew: #4a6078;
+    --street-spray: rgba(255, 255, 255, 0.17);
   }
 }
 
@@ -151,6 +186,17 @@
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--line);
   --shadow-panel: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.55);
+  --street-sky: #26334c;
+  --street-sign: #0f1b31;
+  --street-ink: #f3f6f9;
+  --street-hose: #e2382b;
+  --street-hose-dark: #a6231a;
+  --street-water: #6cbdf5;
+  --street-road: #2b343f;
+  --street-walk: #4a5562;
+  --street-warn: #ffb62b;
+  --street-crew: #4a6078;
+  --street-spray: rgba(255, 255, 255, 0.17);
 }
 
 /* A line's colour (line-colors.ts): a dot before its name. */

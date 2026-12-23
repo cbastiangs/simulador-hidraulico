@@ -38,7 +38,10 @@ export type PinnedSnapshot = {
   nozzlePsi: number | null;
   frictionPsi: number | null;
   reactionLbf: number | null;
+  /** Horizontal reach at nozzle height, only where a published table backs it (MODEL.md §3.14). */
   reachM: number | null;
+  /** The drawn stream's size, whatever backs it; never shown as a number. */
+  levelSpanM: number;
   aimDeg: number;
   nozzleDistanceM: number;
   nozzleElevationM: number;
@@ -177,7 +180,8 @@ export function captureSnapshot(
     nozzlePsi,
     frictionPsi,
     reactionLbf: reaction ? (flowing ? reaction.lbf : 0) : null,
-    reachM: reach ? (reach.angleProjectionM ?? reach.referenceM ?? reach.reachM) : null,
+    reachM: reach?.fitted ? reach.reachM : null,
+    levelSpanM: reach?.levelSpanM ?? 0,
     aimDeg: line.nozzle.aimDeg,
     nozzleDistanceM: lastNode?.distanceM ?? 0,
     nozzleElevationM: lastNode?.elevationM ?? 0,
