@@ -90,7 +90,7 @@
   "guide": {
     "purpose": "Un ataque a un piso alto: {l:30} de 2½″ hasta la base y {l:30} de 1½″ que sube {l:6}.",
     "steps": [
-      "Mira en la barra de presión cuánto se va en altura y cuánto en fricción.",
+      "Mira en la lista cuánto se va en altura y cuánto en fricción.",
       "Toca «Ideal» en la bomba para dar al pitón su presión nominal.",
       "Cambia el tramo de 1½″ por 2½″ y compara la fricción."
     ],

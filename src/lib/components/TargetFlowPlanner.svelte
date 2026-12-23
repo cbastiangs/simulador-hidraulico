@@ -64,14 +64,7 @@
   });
 </script>
 
-<details class="planner">
-  <summary>
-    <span class="sum-left">
-      <span class="sum-title">Caudal objetivo</span>
-      <span class="sum-tag" aria-hidden="true">Q → P</span>
-    </span>
-    <span class="chevron" aria-hidden="true">▸</span>
-  </summary>
+<section class="planner" aria-label="Caudal objetivo">
   <div class="body">
     <div class="target-row">
       <div class="target-label">
@@ -201,7 +194,7 @@
       </button>
     {/if}
   </div>
-</details>
+</section>
 
 <style>
   .planner {
@@ -210,47 +203,6 @@
     border-radius: var(--radius);
     box-shadow: var(--shadow-card);
   }
-  .planner > summary {
-    list-style: none;
-    min-height: 44px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    cursor: pointer;
-    user-select: none;
-  }
-  .planner > summary::-webkit-details-marker { display: none; }
-  .planner > summary:hover .sum-title { color: var(--accent); }
-  .sum-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-  .sum-title {
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--ink);
-  }
-  .sum-tag {
-    padding: 2px 6px;
-    border-radius: 5px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-  }
-  .chevron {
-    color: var(--muted);
-    font-size: 13px;
-    transition: transform 0.16s ease;
-  }
-  .planner[open] .chevron { transform: rotate(90deg); color: var(--accent); }
-  @media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }
 
   .body {
     display: grid;

@@ -72,7 +72,7 @@
           </dl>
           <p>La presión que realmente alcanza la admisión requiere un ensayo del equipo conectado a la bomba.</p>
         {:else if source.pump?.mode !== "rpm"}
-          <p>Selecciona RPM fijas en Curva y control para comparar a igual velocidad.</p>
+          <p>Elige RPM fijas en «Descarga maestra» para comparar a igual velocidad.</p>
         {:else}
           <p>Se necesita caudal de ataque con un punto de operación válido y caudal total dentro de las curvas.</p>
         {/if}

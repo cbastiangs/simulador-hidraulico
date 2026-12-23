@@ -48,10 +48,11 @@ function orders(posts: readonly SignPost[]): number[][] {
 /**
  * The centre of each plate, `rise` px of post under it. `solid` boxes (crews,
  * trucks) are never covered; `hose` points are avoided while there is another
- * place; a plate stays between `minX` and `maxX`. The signs are placed one by
+ * place; a plate stays between `minX` and `maxX`, and
+ * under `minY` when another arrangement allows it. The signs are placed one by
  * one in several orders, and the clearest result is kept.
  */
-export function placeSigns(posts: readonly SignPost[], rise: number, solid: readonly Box[], hose: readonly { x: number; y: number }[], minX: number, maxX: number) {
+export function placeSigns(posts: readonly SignPost[], rise: number, solid: readonly Box[], hose: readonly { x: number; y: number }[], minX: number, maxX: number, minY = -Infinity) {
   const boxAt = (p: SignPost, at: { x: number; y: number }): Box => ({ x1: at.x - p.w / 2, x2: at.x + p.w / 2, y1: at.y - p.h / 2, y2: at.y + p.h / 2 });
   /** Whether the post from this mark up to this plate runs behind another plate. */
   const behind = (mark: SignPost, plate: Box, other: Box) => mark.x > other.x1 && mark.x < other.x2 && other.y2 < mark.y && other.y1 > plate.y1;
@@ -63,6 +64,7 @@ export function placeSigns(posts: readonly SignPost[], rise: number, solid: read
       if (overlaps(o.b, b, GAP - 0.5)) sum += 1e6;
       if (behind(p, b, o.b) || behind(posts[o.i], o.b, b)) sum += 1500;
     }
+    if (b.y1 < minY) sum += 3000;
     sum += solid.filter((q) => overlaps(q, b)).length * 1e4;
     return sum + Math.min(20, hose.filter((q) => q.x > b.x1 - 4 && q.x < b.x2 + 4 && q.y > b.y1 - 4 && q.y < b.y2 + 4).length) * 40;
   };

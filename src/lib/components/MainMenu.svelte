@@ -1,0 +1,111 @@
+<script lang="ts">
+  import { resolve } from "$app/paths";
+  import Icon from "./drawer/Icon.svelte";
+  import NinuSignature from "./NinuSignature.svelte";
+  import Offline from "./Offline.svelte";
+
+  // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
+  // a phone. Each entry closes it and runs; two open a second page here.
+  type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
+  let { open, full, practice, lines, files, help, app, name, onName, saveStatus, onClose, redo, scene }: {
+    open: boolean;
+    /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
+    full: boolean;
+    redo: Entry;
+    scene: Entry;
+    practice: Entry[];
+    lines: Entry[];
+    files: Entry[];
+    help: Entry[];
+    app: Entry[];
+    name: string;
+    onName: (name: string) => void;
+    saveStatus: string;
+    onClose: () => void;
+  } = $props();
+
+  let page = $state<"main" | "files" | "help" | "name">("main");
+  let dialog: HTMLDialogElement | undefined = $state();
+  let field: HTMLInputElement | undefined = $state();
+  $effect(() => {
+    if (!dialog) return;
+    if (open && !dialog.open) {
+      page = "main";
+      dialog.showModal();
+    } else if (!open && dialog.open) dialog.close();
+  });
+  $effect(() => field?.select());
+  function run(entry: Entry) {
+    onClose();
+    // The dialog closes first, so what opens next takes the focus.
+    requestAnimationFrame(entry.run);
+  }
+  const TITLES = { main: "Menú", files: "Archivos y texto", help: "Ayuda", name: "Cambiar nombre" };
+</script>
+
+{#snippet item(e: Entry)}
+  <button type="button" class="st-menu" disabled={!!e.off} onclick={() => run(e)}>
+    <span class="text">{e.label}{#if typeof e.off === "string" && e.off}<small>{e.off}</small>{/if}</span>{#if e.live}<span class="live">en marcha</span>{/if}
+  </button>
+{/snippet}
+{#snippet deeper(label: string, to: typeof page)}
+  <button type="button" class="st-menu" onclick={() => (page = to)}>{label} <Icon name="right" size={18} /></button>
+{/snippet}
+
+<dialog class="st" class:full bind:this={dialog} aria-labelledby="menu-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
+  <div class="inside">
+    <header>
+      {#if page !== "main"}<button type="button" class="st-icon back" aria-label="Volver al menú" onclick={() => (page = "main")}><Icon name="left" size={24} /></button>{/if}
+      <h2 id="menu-title">{TITLES[page]}</h2>
+      <button type="button" class="st-icon" aria-label="Cerrar el menú" onclick={onClose}><Icon name="close" size={24} /></button>
+    </header>
+    {#if page === "main"}
+      {#if full}{@render item(redo)}{/if}
+      <h3>Practicar y calcular</h3>
+      {#if full}{@render item(scene)}{/if}
+      {#each practice as e (e.label)}{@render item(e)}{/each}
+      <h3>Mis líneas</h3>
+      {@render deeper("Cambiar nombre", "name")}
+      {#each lines as e (e.label)}{@render item(e)}{/each}
+      {@render deeper("Archivos y texto", "files")}
+      <h3>La app</h3>
+      {@render item(app[0])}
+      {@render deeper("Ayuda y recorrido", "help")}
+      {#each app.slice(1) as e (e.label)}{@render item(e)}{/each}
+    {:else if page === "files"}
+      {#each files as e (e.label)}{@render item(e)}{/each}
+      <p>{saveStatus}</p>
+    {:else if page === "help"}
+      {#each help as e (e.label)}{@render item(e)}{/each}
+      <a class="st-menu" href={resolve("/acerca-de")}>Métodos y fuentes</a>
+      <div class="older"><Offline /><NinuSignature /></div>
+    {:else}
+      <form onsubmit={(e) => { e.preventDefault(); onClose(); }}>
+        <label>Nombre de la línea<input bind:this={field} type="text" maxlength="80" value={name} oninput={(e) => onName(e.currentTarget.value)} /></label>
+        <button type="submit" class="st-pill on">Listo</button>
+      </form>
+    {/if}
+  </div>
+</dialog>
+
+<style>
+  dialog { position: fixed; inset: 0 0 0 auto; width: 336px; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; border-left: 3px solid var(--street-ink); overflow: hidden; }
+  dialog.full { inset: 0; width: 100%; border-left: 0; }
+  dialog::backdrop { background: rgb(16 33 63 / 0.18); }
+  .inside { height: 100%; overflow-y: auto; padding: 14px 20px max(16px, env(safe-area-inset-bottom)); }
+  .full .inside { padding: 4px 14px max(14px, env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 4px; min-height: 46px; margin-right: -8px; }
+  header .back { margin-left: -12px; }
+  h2 { flex: 1; margin: 0; font-size: 26px; font-weight: 700; }
+  h3 { margin: 12px 0 0; padding-top: 10px; border-top: 2.5px solid var(--street-ink); font-size: 14px; font-weight: 600; }
+  .full h3 { margin-top: 7px; padding-top: 8px; }
+  .full .st-menu { min-height: 45px; }
+  .text small { display: block; font-size: 14px; font-weight: 500; }
+  .st-menu:disabled { opacity: 0.55; }
+  .live { padding: 3px 9px; border-radius: 12px; background: var(--street-ink); color: var(--street-sign); font-size: 14px; }
+  p { margin: 10px 0 0; font-size: 14px; font-weight: 500; }
+  form { display: grid; gap: 14px; justify-items: start; }
+  label { display: grid; gap: 6px; width: 100%; font-weight: 600; }
+  input { width: 100%; min-height: 48px; padding: 0 12px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); font-size: 17px; font-weight: 600; }
+  .older { margin-top: 8px; font-family: var(--font-ui); font-size: 14px; }
+</style>

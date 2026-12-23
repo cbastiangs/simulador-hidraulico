@@ -83,7 +83,7 @@
       <option value="ideal">Presión ideal · sin límite de capacidad</option>
       <option value="cx">Waterous CX · modelo de familia</option>
     </select></label>
-    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; opera el control en «Curva y control».</p>{/if}
+    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; cambia el control en «Descarga maestra».</p>{/if}
     <label>Capacidad del tanque (US gal)<input type="number" inputmode="decimal" min="1" step="any" placeholder="Desconocida / sin tanque" bind:value={draft.tankCapacityGal} /></label>
     <label>Número de descargas<select value={draft.outlets.length} onchange={e => count(Number(e.currentTarget.value))}>{#each [1,2,3,4,5,6,7,8] as n}<option value={n}>{n}</option>{/each}</select></label>
     {#each draft.outlets as outlet, i}

@@ -16,6 +16,7 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
 <section class="empty-canvas" aria-label="Bomba sin mangueras">
   <h2>Bomba sin mangueras</h2>
   <p>Elige una manguera en Piezas y toca la descarga donde quieres conectarla.</p>
+  <div class="pieces"><h3>Piezas</h3><PieceStrip {armed} row available={PIECES.filter(p => p.id.startsWith("hose"))} onPick={p => armed = p} /></div>
   <button type="button" class="truck" aria-label="Bomba: elegir salida" onclick={onPump}>
     <svg viewBox={`-30 -4 106 ${rearTruckHeight(scenario.discharges?.length ?? 1) + 12}`} aria-hidden="true">
       <RearTruck ports={scenario.discharges?.map(d => ({ name: d.name, open: d.open }))} />
@@ -35,15 +36,14 @@ import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
       </div>
     {/each}
   </div>
-  <div class="pieces"><h3>Piezas</h3><PieceStrip {armed} row available={PIECES.filter(p => p.id.startsWith("hose"))} onPick={p => armed = p} /></div>
 </section>
 <style>
-  .empty-canvas { min-height: 360px; height: 100%; max-height: 700px; box-sizing: border-box; overflow: auto; padding: 18px; display: grid; align-content: center; gap: 12px; border-radius: var(--radius); background: var(--surface); }
+  .empty-canvas { grid-auto-rows: max-content; min-height: 360px; height: 100%; max-height: 700px; box-sizing: border-box; overflow: auto; padding: 18px; display: grid; align-content: center; gap: 12px; border-radius: var(--radius); background: var(--surface); }
   h2,h3,p { margin: 0; } h2 { font-size: 18px; } h3 { font-size: 12px; text-transform: uppercase; color: var(--muted); } p { color: var(--muted); font-size: 13px; }
   button { min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; padding: 6px; cursor: pointer; }
   .truck { border: 0; color: var(--accent); }.truck svg { display: block; width: 100%; height: 144px; }
   .schematic { display: block; color: var(--muted); font-size: 11px; margin: 4px 0; }
   .ports { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }.port { display: grid; gap: 6px; font-size: 13px; text-align: center; }.connection { display: grid; gap: 3px; }.ring { font-size: 24px; }.armed { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
   .pieces { display: grid; gap: 4px; }
-  @media(max-width:1023px) { .empty-canvas { min-height: 0; padding: 12px; align-content: start; }.truck svg { height: 100px; } }
+  @media(max-width:1023px) { .empty-canvas { min-height: 0; padding: 12px; gap: 8px; align-content: start; }.truck svg { height: 64px; }.schematic { display: none; } }
 </style>

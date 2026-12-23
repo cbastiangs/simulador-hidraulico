@@ -30,25 +30,25 @@
       intro: "Arma la línea desde la descarga hasta el pitón. La presión de bomba manda y el caudal es siempre un resultado resuelto por las leyes físicas.",
       entries: [
         {
-          title: "Perfil 1:1 y barra de piezas",
-          body: "Toca una pieza del riel izquierdo (manguera, bifurco, trifurco, pitón) para agregarla o selecciona cualquier tramo/acople en el dibujo para cambiar diámetro, largo, altura o desnivel.",
-          note: "El dibujo arranca a escala física 1:1 real. El botón Nav activa la vista comprimida para facilitar la navegación en tendidas largas, y V×2 duplica solo la escala visual vertical en edificios altos; ninguno cambia el cálculo.",
+          title: "La calle y la lista",
+          body: "La lista sigue el agua de la bomba al pitón. Toca una parte, en la lista o en la calle, para abrir sus ajustes. «Agregar pieza» pone mangueras, bifurcos y pitones.",
+          note: "El dibujo arranca a escala física 1:1 real. En «Vista», «Equipo grande» agranda camión y mangueras en tendidas largas, y «Altura al doble» estira el dibujo hacia arriba; ninguno cambia el cálculo.",
         },
         {
           title: "Golpe de ariete al cerrar el pitón",
-          body: "Desde la tarjeta «⚡ Golpe de ariete» en Tendida, dentro del inspector del pitón o desde el Panel de bomba puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
+          body: "Desde el menú ☰ o el Panel de bomba puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
         },
         {
           title: "Rayos X (Línea piezométrica · HGL)",
-          body: "Dibuja la energía disponible a lo largo de la manguera: cada bajada inclinada es pérdida por fricción (FL) y cada escalón vertical es un accesorio o válvula. Si la línea cae por debajo de un punto alto, el tramo se colapsa.",
+          body: "En «Vista». Dibuja la energía disponible a lo largo de la manguera: cada bajada inclinada es pérdida por fricción (FL) y cada escalón vertical es un accesorio o válvula. Si la línea cae por debajo de un punto alto, el tramo se colapsa.",
         },
         {
-          title: "Comparación A/B (Fijar A)",
-          body: "Congela la tendida actual como referencia A y muestra en vivo el cambio de caudal, fricción, presión en pitón, alcance y reacción (lbf y kgf) al cambiar diámetro, largo o presión.",
+          title: "Comparar",
+          body: "En «Vista», «Guardar» congela la tendida actual como referencia A y muestra en vivo el cambio de caudal, fricción, presión en pitón, alcance y reacción (lbf y kgf) al cambiar diámetro, largo o presión.",
         },
         {
           title: "Caudal objetivo (Q → P) y Calibrar C",
-          body: "Q → P calcula cuánta presión de bomba necesitas para un caudal deseado (avisando si la gravedad ya excede la demanda o si topas con la curva/admisión). Calibrar C calcula el coeficiente real de tus mangueras a partir de una prueba de caudal en estación.",
+          body: "Caudal objetivo, en el menú ☰, calcula cuánta presión de bomba necesitas para un caudal deseado (avisando si la gravedad ya excede la demanda o si topas con la curva/admisión). Calibrar C, en «Fricción C» de cada manguera, calcula el coeficiente real de tus mangueras a partir de una prueba de caudal en estación.",
         },
       ],
     },
@@ -94,7 +94,7 @@
     {
       id: "networks",
       label: "Redes y torre",
-      intro: "Accesibles desde «Cambiar escenario → Redes y torre» sin perder tu tendida principal (vuelves con «← Volver a mi tendida»). Impulsados por el solucionador de redes GGA y las placas de carga PLT-11.",
+      intro: "Toca el nombre de la tendida y elige «Redes y torre». Tu tendida principal queda guardada (vuelves con «Volver a mi tendida»). Impulsados por el solucionador de redes GGA y las placas de carga PLT-11.",
       entries: [
         {
           title: "Relevo de bombas (2 camiones)",
@@ -141,7 +141,7 @@
         },
         {
           title: "Proyector QR, tabla de bomba y paquetes",
-          body: "Desde Opciones → Academia puedes proyectar un código QR para lanzar simulacros en teléfonos, generar la tabla de bomba lado a lado (Modelo base vs. Manual CGBVP 2019) en CSV e intercambiar paquetes .pack.json de compañía.",
+          body: "Desde el menú ☰ → Academia puedes proyectar un código QR para lanzar simulacros en teléfonos, generar la tabla de bomba lado a lado (Modelo base vs. Manual CGBVP 2019) en CSV e intercambiar paquetes .pack.json de compañía.",
         },
       ],
     },

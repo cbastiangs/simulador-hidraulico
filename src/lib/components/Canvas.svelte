@@ -24,7 +24,6 @@
   import NozzleDrawing from "./NozzleDrawing.svelte";
   import { lineColor } from "$lib/line-colors.ts";
   import WyeDrawing from "./WyeDrawing.svelte";
-  import PieceStrip from "./PieceStrip.svelte";
   import XRayOverlay from "./XRayOverlay.svelte";
   import { hglProfile, type PinnedSnapshot } from "../../model/selectors/xray.ts";
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
@@ -35,6 +34,7 @@
   import { viewPrefs } from "../../state/prefs.svelte.ts";
   import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
   import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
+  import type { CanvasTools } from "$lib/canvas/tools.ts";
   import CanvasHose from "$lib/canvas/CanvasHose.svelte";
   import Firefighter from "$lib/canvas/Firefighter.svelte";
   import Street from "$lib/canvas/Street.svelte";
@@ -79,19 +79,10 @@
     selection,
     floorM = 3,
     resetKey,
-    onShowReach,
-    onFocusMissing,
     onSelect,
     onIntent,
     fitSignal = 0,
     phone = false,
-    landscape = false,
-    shortPortrait = false,
-    wide = false,
-    visibleBottom = Infinity,
-    headerHeightPx = 68,
-    topInsetPx = 0,
-    bottomInsetPx = 70,
     onTapEmpty,
     onDeselect,
     others = [],
@@ -104,9 +95,6 @@
     trueScale = true,
     showXRay = false,
     pinnedA = null,
-    onToggleXRay,
-    onPinA,
-    onToggleScale,
   }: {
     scenario: LineData;
     /** The edited line as a view of `tree` (model/line.ts). */
@@ -120,31 +108,17 @@
     floorM?: number;
     /** Changes when a new lay is loaded: auto-fit is restored. */
     resetKey: string;
-    onShowReach?: () => void;
-    onFocusMissing?: (jointIndex: number) => void;
-    /** Select; `open` false when a drag selects, so the phone's sheet stays shut over the canvas. */
+    /** Select what was tapped or dragged. */
     onSelect: (s: Selection, open?: boolean) => void;
     /** Run one typed edit; the canvas never builds a whole scenario or calls an edit helper. */
     onIntent: (intent: Intent) => void;
     /** Changes when "Ver toda la línea" runs from the action list: the whole lay is shown. */
     fitSignal?: number;
-    /** Touch layout below 1024 px: the sheet replaces floating toolbars (UX.md §10.9). */
+    /** Touch layout below 1024 px: a smaller street with the drawer under it or beside it. */
     phone?: boolean;
-    landscape?: boolean;
-    shortPortrait?: boolean;
-    /** Desktop three-column layout (UX.md §4): the canvas takes the window's height. */
-    wide?: boolean;
-    /** Viewport y-coordinate of the sheet’s top edge (UX.md §10.9). */
-    visibleBottom?: number;
-    /** Measured top app header height so desktop canvas never slips beneath the bottom dock. */
-    headerHeightPx?: number;
-    /** Space occupied by the compact practice summary above the desktop canvas. */
-    topInsetPx?: number;
-    /** Measured desktop pressure dock, including its wrapping legend. */
-    bottomInsetPx?: number;
-    /** A tap on empty canvas (the phone's sheet closes). */
+    /** A tap on empty street: nothing is open. */
     onTapEmpty?: () => void;
-    /** The floating toolbars' ×. */
+    /** Picking a piece up closes the open part. */
     onDeselect: () => void;
     /**
      * A branched lay's other lines (owner, 2026-10-17: every line drawn), each
@@ -166,27 +140,15 @@
     trueScale?: boolean;
     showXRay?: boolean;
     pinnedA?: PinnedSnapshot | null;
-    onToggleXRay?: () => void;
-    onPinA?: () => void;
-    onToggleScale?: () => void;
   } = $props();
 
   let viewWidth = $state(0);
   let viewHeight = $state(0);
   // The road under the lay holds the ruler and the hose captions; a shallow drawing keeps its room for the signs.
   const groundInset = $derived(phone ? Math.min(58, Math.max(30, viewHeight - 136)) : 84);
-  let windowHeight = $state(800);
   let scroller: HTMLDivElement | undefined = $state();
   let svg: SVGSVGElement | undefined = $state();
   let stage: HTMLDivElement | undefined = $state();
-  // The sheet also covers the view toolbar. Only its actual overlap with the
-  // drawing belongs in the camera's visible-height calculation.
-  const coverPx = $derived.by(() => {
-    void viewHeight;
-    void viewWidth;
-    const bottom = scroller?.getBoundingClientRect().bottom ?? windowHeight;
-    return phone ? Math.max(0, bottom - visibleBottom) : 0;
-  });
 
 
   // Mounted markup and bind:clientWidth start at 0: measure on mount so the first fit is right.
@@ -204,9 +166,6 @@
     return () => mq.removeEventListener("change", on);
   });
 
-  /** Ease-of-navigation scaling: opt-in enlargement of truck, nozzle and hose thickness (~7×). Default is true 1:1 physical metres. */
-  const navScale = $derived(!trueScale);
-  const EXAGGERATION = Math.round(2.5 / (0.0254 * PX_PER_M));
   /** Hoses are drawn thicker than life, at a steady size on screen, so they read from the truck to the nozzle; 2½″ stays wider than 1½″ (UX.md §5). */
   const hoseWidth = (thicknessPx: number, diameterIn: number) => {
     const drawn = Math.max(diameterIn * 0.0254 * PX_PER_M, (phone ? 4.6 : 5.2) * (1 + (diameterIn - 1.5) * 0.45) * k);
@@ -245,14 +204,6 @@
     ...fitted,
     maxX: phone ? Math.max(20, ...[scenario, ...others.map((o) => o.view.line)].map((line) => runsOf(line.sections).reduce((a, b) => a + b, 0) + (others.length ? 11 : 7))) : fitted.maxX,
   });
-  let toolbarHeight = $state(82);
-
-  // The canvas takes the height the window has (UX.md §2). Open space above
-  // the lay is available for raising a hose. On desktop, reserve the measured header,
-  // toolbar, gaps, and pressure dock so wrapping controls never slip beneath the dock.
-  const canvasHeight = $derived(
-    phone ? viewHeight : Math.max(196, wide ? windowHeight - headerHeightPx - toolbarHeight - 28 - Math.max(70, bottomInsetPx) - topInsetPx : windowHeight * 0.5),
-  );
   // Display-only ruler: the geometry remains in metres, including in feet mode.
   const horizontalTicks = $derived.by(() =>
     rulerTicks({
@@ -293,11 +244,11 @@
   const camera = createCanvasCamera({
     world: () => ({ width: layout.widthPx, height: layout.heightPx }),
     viewport: () => ({ width: viewWidth, height: viewHeight }),
-    cover: () => coverPx,
     fitBounds: () => fitted,
     startBounds: () => startBounds,
     // Fit inside the usable height: the bottom inset keeps the ground caption clear.
-    fitViewport: () => ({ width: viewWidth, height: Math.max(80, canvasHeight - groundInset) }),
+    fitViewport: () => ({ width: viewWidth, height: Math.max(80, viewHeight - groundInset) }),
+    headroom: () => ({ topM: Math.max(0, ...[scenario, ...others.map((o) => o.view.line)].flatMap((l) => l.sections.map((s) => s.endElevationM))), px: phone ? 80 : 112 }),
     filled: () => filled,
     frozenZoom: () => frozen?.zoom ?? null,
     vScale: () => vScale,
@@ -318,7 +269,7 @@
   /**
    * Everything is at true 1:1 scale in world metres by default: the truck, the
    * crew and the nozzle in their hands (0.25 × ~36 drawing units ≈ 0.64 m).
-   * `navScale` enlarges them towards screen size, for scanning long lays.
+   * `Equipo grande` (trueScale off) enlarges them towards screen size, for scanning long lays.
    */
   const NOZZLE_WORLD_SCALE = 0.25;
   /** World px per metre of truck, and of firefighter. */
@@ -926,7 +877,7 @@
   }
 
   /** Reveal the equipment and its gauge with the smallest camera movement. */
-  function frameSelection(sel: Selection, cover: number) {
+  function frameSelection(sel: Selection) {
     const p = selectionPoint(sel);
     if (!p) return;
     const index = sel.kind === "nozzle" ? last : sel.kind === "pump" ? 0 : sel.kind === "section" ? sectionIndex(scenario, sel.id) + 1 : jointIndex(scenario, sel.id) ?? 0;
@@ -935,10 +886,9 @@
     const right = Math.max(p.x * zoom + 60, g ? g.x * zoom + 56 : -Infinity);
     const top = Math.min(p.y * zoom - 28, g ? g.y * zoom - 34 : Infinity);
     const bottom = Math.max(p.y * zoom + 38, g ? g.y * zoom + 34 : -Infinity);
-    const visible = Math.max(80, viewHeight - cover);
     const reveal = (start: number, end: number, camera: number, size: number) =>
       end - start > size - 16 ? start - 8 : Math.max(end - size + 8, Math.min(camera, start - 8));
-    moveCamera(reveal(left, right, camX, viewWidth), reveal(top, bottom, camY, visible), true);
+    moveCamera(reveal(left, right, camX, viewWidth), reveal(top, bottom, camY, viewHeight), true);
   }
 
   // Locked: the camera stays on the selection, or on the truck when nothing is
@@ -950,46 +900,31 @@
     void zoom;
     untrack(() => {
       const p = selectionPoint(sel ?? { kind: "pump" } as Selection);
-      if (p) centreOn(p, coverPx, true);
+      if (p) centreOn(p, true);
     });
   });
 
-  // Keep the selection in sight above the phone's sheet: the stage grows by
-  // the covered height so it can scroll up, and a selection under the sheet
-  // (or off screen) is scrolled to the middle of what stays visible. Queued
-  // centring is cancelled on cleanup and re-checks the press (§10.8).
+  // Keep the selection in sight: one off screen is brought in with the smallest
+  // move. Queued framing is cancelled on cleanup and re-checks the press (§10.8).
   $effect(() => {
     const sel = selection;
-    const cover = coverPx;
     void press;
     void dragging;
     if (!sel || !scroller || camera.locked || press || dragging !== null) return;
     const raf = requestAnimationFrame(() => {
       if (press || dragging !== null) return;
-      frameSelection(sel, cover);
+      frameSelection(sel);
     });
     return () => cancelAnimationFrame(raf);
   });
 
-  // Nothing selected: an opening sheet lifts the drawing by what it covers, so
-  // the ground and the line stay above it (UX.md §8.2); closing lowers it back.
-  let lastCover = 0;
-  $effect(() => {
-    const cover = coverPx;
-    untrack(() => {
-      const delta = cover - lastCover;
-      lastCover = cover;
-      if (delta !== 0 && !selection && !camera.locked) moveCamera(camX, camY + delta, true);
-    });
-  });
-
-  /** "Enfocar", acercar a la selección: about 1.5 times closer than the fit, at least 100 %, centred on it. */
+  /** `Ver lo elegido`: about 1.5 times closer than the fit, at least 100 %, centred on it. */
   async function zoomToSelection() {
     if (!selection) return;
     setManualZoom(Math.max(1, camera.fitZoom * 1.5, zoom));
     await tick();
     const p = selectionPoint(selection);
-    if (p) centreOn(p, coverPx, true);
+    if (p) centreOn(p, true);
   }
 
   /** What each sign says (UX.md §6, "States"): the pressure, and one line when its part needs a word. */
@@ -1015,8 +950,6 @@
         const nozzle = line.line.nozzle;
         const flowGpm = nozzleFlowGpm(line, r);
         const flows = flowGpm > 0 && psi !== null;
-        // On a branched lay the sign also says which line it is and what it gives.
-        if (otherLines.length) rows.push({ dot: colorOf(key), text: flows ? `${name} · ${u.q(flowGpm, 0)} ${u.flow}` : name });
         if (!flows) {
           const text = capital(flowLabel(r, nozzle));
           if (r.state === "isolated" || r.state === "nozzle-closed" || r.pump?.status === "stopped") rows.push({ text });
@@ -1026,7 +959,7 @@
       }
       if (i === 0 && r.pump?.pressurePsi === null) wrong(pumpLimitMessage(r.pump, u, true));
       if (psi !== null && psi < 0) wrong("Presión negativa");
-      if (edited && missing.some((j) => j.index === i)) wrong("Falta adaptador");
+      if (edited && missing.some((j) => j.index === i)) wrong(missing[0].downIn! > missing[0].upIn! ? "Falta ampliación" : "Falta reducción");
       const on = edited && (i === 0 ? selection?.kind === "pump" : i === end ? selection?.kind === "nozzle" : selection?.kind === "joint" && selectedJointIndex === i);
       return [{ line: key, index: i, mark: at[i], value: psi === null ? "—" : u.p(psi, 0), rows, warn, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
     });
@@ -1049,6 +982,8 @@
       [layout, ...otherLines.map((o) => o.layout)].flatMap((l) => l.hoses.flatMap((h) => h.geom.points.map((q) => ({ x: q.x * zoom, y: q.y * zoom })))),
       6,
       layout.xAt(filled.maxX) * zoom - 6,
+      // The top of the home view, where the ground stands at the foot.
+      layout.heightPx * zoom - viewHeight + 3,
     ).map((at, i) => {
       // At the edge of the view a plate slides along its post to stay whole, while its coupling is in view.
       const mark = signs[i].mark.x * zoom;
@@ -1071,12 +1006,8 @@
   const xrayPin = $derived.by(() => {
     const wS = 228;
     const hS = 24;
-    const maxY = Math.max(6, viewHeight - coverPx - hS - 6);
+    const maxY = Math.max(6, viewHeight - hS - 6);
     const boxes: Box[] = [...gaugeBoxes];
-    for (const l of hoseLabels) {
-      const half = measureLabel(l.text) / 2 + 16;
-      boxes.push({ x1: l.x * zoom - camX - half, x2: l.x * zoom - camX + half, y1: l.y * zoom - camY - 9, y2: l.y * zoom - camY + 9 });
-    }
     const free = (cx: number, cy: number) =>
       cy >= 6 && cy <= maxY && cx - wS / 2 >= 6 && cx + wS / 2 <= viewWidth - 6 &&
       !boxes.some((b) => cx - wS / 2 < b.x2 && cx + wS / 2 > b.x1 && cy < b.y2 && cy + hS > b.y1);
@@ -1143,7 +1074,7 @@
       x1: sx(Math.min(st.node.x, st.tip.x)) - 8, x2: sx(Math.max(st.node.x, st.tip.x)) + 8,
       y1: sy(st.tip.y) - 8, y2: sy(st.node.y) + 8,
     }));
-    const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - coverPx - 3 };
+    const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - 3 };
     const taken: Box[] = ownSpot && own ? [{ x1: ownSpot.x - own.widths[0] / 2, x2: ownSpot.x + own.widths[0] / 2, y1: ownSpot.y - 13, y2: ownSpot.y + 13 }] : [];
     const spots = placeReachLabels(arcs, inside, [...gaugeBoxes, ...nozzles, ...taken], []);
     return streams.flatMap((st) => {
@@ -1192,40 +1123,6 @@
     return "sin caudal";
   }
 
-  // Hose captions (UX.md §10.8), on the road under each hose until the drawer
-  // lists them: length, size and friction, the number the hose's panel shows
-  // (owner, 2026-12-22). A crowded hose shortens its caption or goes without.
-  const LABEL_PX_PER_CHAR = 7;
-  const hoseLabelTexts = (s: Scenario["sections"][number], frictionPsi: number) => {
-    const size = `${plain(s.lengthM)} ${u.length} de ${sizeLabel(s.diameterIn)}`;
-    const loss = frictionPsi >= 0.5 ? `, −${u.p(frictionPsi, 0)} ${u.pressure}` : "";
-    return [...new Set([`${size}${s.lengthFree ? ", largo libre" : ""}${loss}`, `${size}${loss}`, ...(loss ? [`${sizeLabel(s.diameterIn)}${loss}`] : []), size, `${plain(s.lengthM)} ${u.length}`])];
-  };
-  const measureLabel = (text: string) => LABEL_PX_PER_CHAR * text.length + 8;
-
-  type HoseLabel = { index: number; text: string; x: number; y: number };
-  const hoseLabels = $derived.by(() => {
-    const taken: { x1: number; x2: number; row: number }[] = [];
-    const rows = groundInset < 50 ? 0 : phone ? 1 : 2;
-    return layout.hoses.map((h): HoseLabel => {
-      const s = scenario.sections[h.index];
-      const [hoseL, hoseR] = [h.geom.a.x, h.geom.b.x].map((x) => x * zoom).sort((p, q) => p - q);
-      const middle = (hoseL + hoseR) / 2;
-      for (const text of hoseLabelTexts(s, readings.hoses.get(authoredId(h.index))?.frictionLossPsi ?? 0)) {
-        const w = measureLabel(text);
-        // Wider than its hose it would read as a neighbour's, except the shortest one.
-        if (w > hoseR - hoseL + 40 && text.includes("″")) continue;
-        for (let row = 0; row < rows; row++) {
-          const box = { x1: middle - w / 2 - 6, x2: middle + w / 2 + 6, row };
-          if (taken.some((b) => b.row === row && b.x1 < box.x2 && b.x2 > box.x1)) continue;
-          taken.push(box);
-          return { index: h.index, text, x: middle / zoom, y: streetY + (47 + 18 * row) * k };
-        }
-      }
-      return { index: h.index, text: "", x: middle / zoom, y: streetY };
-    });
-  });
-
   // Floating overlays are clamped to the visible canvas in screen space, then
   // mapped back into stage coordinates (§10.8, UX-05). The old translate(-50%)
   // let a bar clip past x = 0.
@@ -1239,33 +1136,25 @@
     zoom,
     truck: { x1: truckX - TRUCK_LENGTH_M * truckM, x2: truckX + TRUCK_BACK_M * truckM, y1: streetY - truckHeight, y2: streetY },
     layouts: [layout, ...otherLines.map((o) => o.layout)],
-    hoseLabels,
-    labelWidth: measureLabel,
     signs: gaugeBoxes,
   }));
   function overlayPos(sx: number, sy: number, w: number, h: number, prefer: "above" | "below") {
     return overlayPosition(overlayGeometry, sx, sy, w, h, prefer);
   }
 
-  // ── Pieces (UX.md §2 "Pieces"): pick one in the strip, tap a lit spot ──────
+  // ── Pieces (UX.md §2 "Pieces"): pick one in the drawer, tap a lit spot ─────
   // Tap-then-tap only; dragging a piece is deferred (ROADMAP §10e). A piece
   // goes back after one placement; the eraser stays picked until put back.
   let armed = $state<PieceId | null>(null);
-  /** The phone's tray of pieces, opened from the toolbar. */
-  let tray = $state(false);
-  let viewDialog = $state<HTMLDialogElement>();
-  const reachText = $derived(result.state === "flowing" ? reachLabel(jetOf(view, result), scenario.nozzle.aimDeg, u) : result.pump?.flowGpm === null ? "Alcance · sin lectura" : "Alcance · sin chorro");
-  const compactToolbar = $derived(landscape || shortPortrait);
   const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
     if (piece) onDeselect();
     armed = piece;
-    tray = false;
     // No spot in view (zoomed in on empty sky, say): show the whole lay; otherwise the camera stays.
     await tick();
     const seen = (p: { x: number; y: number }) => {
       const [x, y] = [p.x * zoom - camX, p.y * zoom - camY];
-      return x >= 0 && x <= viewWidth && y >= 0 && y <= viewHeight - coverPx;
+      return x >= 0 && x <= viewWidth && y >= 0 && y <= viewHeight;
     };
     if (spots.length && !spots.some((c) => seen(c.at))) showWhole();
   }
@@ -1343,33 +1232,11 @@
     }
     return out;
   });
-  /**
-   * Removing what is selected, where it is (owner, 2026-10-18: "we should be
-   * able to remove stuff while there"): a × on the selection, by Quitar's
-   * own rules (model/commands/pieces.ts), so it removes and refuses the same things.
-   * Delete or Backspace does the same.
-   */
-  const removable = $derived.by(() => {
-    if (!selection || armed || dragging !== null) return null;
-    const c = removalFor(selection, view, tree);
-    // Beside the thing, never on it: the tap that selected it must not land on the ×. A coupling's sign stands above it.
-    if (selection.kind === "nozzle" || (selection.kind === "joint" && selectedJointIndex !== null)) {
-      const mark = marks[selection.kind === "nozzle" ? last : selectedJointIndex!] ?? layout.nodes[0];
-      return { ...c, at: { x: mark.x - 40 * k, y: mark.y - 24 * k } };
-    }
-    const at = c.spot ? spotPoint(c.spot, "eraser") : selectionPoint(selection) ?? layout.nodes[0];
-    return { ...c, at: { x: at.x, y: at.y - 34 * k } };
-  });
-  // A touch selects on the way down and clicks on the way up: a click this
-  // soon after the × appeared belongs to the tap that made it appear.
-  let removableSince = 0;
-  $effect(() => {
-    if (removable) untrack(() => (removableSince = performance.now()));
-  });
-  function removeSelected(e?: Event) {
+  /** Delete or Backspace removes the open part, by the same rules as the drawer's `Quitar`. */
+  const removable = $derived(selection && !armed && dragging === null ? removalFor(selection, view, tree) : null);
+  function removeSelected() {
     if (!removable) return;
-    if (e?.type === "click" && performance.now() - removableSince < 400) return;
-    if (removable.blocked) return say(removable.blocked);
+    if (removable.blocked !== null) return say(removable.blocked);
     // Read before placing: the removal clears the selection, and with it `removable`.
     const { spot, label } = removable;
     if (!spot) return;
@@ -1384,27 +1251,20 @@
     onIntent({ kind: "place", piece, spot: c.spot, line: c.path ?? view.path });
     say(c.label);
   }
+
+  /** What `Vista` and `Agregar pieza` in the drawer read and work. */
+  export const tools: CanvasTools = {
+    get zoomPct() { return Math.round(zoom * 100); },
+    zoomBy: (factor) => setManualZoom(zoom * factor),
+    showWhole,
+    showSelection: () => void zoomToSelection(),
+    get following() { return camera.locked; },
+    set following(on) { camera.locked = on; },
+    get doubled() { return vScale === 2; },
+    set doubled(on) { vScale = on ? 2 : 1; },
+    pick: (piece) => void pick(piece),
+  };
 </script>
-
-{#snippet aimControl()}
-  <label class="canvas-aim"><span class="aim-name">{phone ? `Inclinación ${scenario.nozzle.aimDeg}°` : `Ángulo ${scenario.nozzle.aimDeg}°`}</span>
-    <input type="range" min="0" max="90" step="1" value={scenario.nozzle.aimDeg}
-      aria-label="Inclinación del chorro" aria-valuetext={`${scenario.nozzle.aimDeg} grados sobre la horizontal`}
-      title={selectedTestAngle != null ? `Inclinación del chorro · Ensayo a ${selectedTestAngle}°` : "Inclinación del chorro"}
-      oninput={(e) => onIntent({ kind: "set-nozzle-aim", line: view.path, aimDeg: e.currentTarget.valueAsNumber })} />
-    <small>{selectedTestAngle != null ? `Ensayo a ${selectedTestAngle}°` : "Sin ángulo de ensayo registrado"}</small>
-  </label>
-{/snippet}
-
-{#snippet cameraButtons()}
-  <button type="button" aria-label="Alejar" onclick={() => setManualZoom(zoom / 1.25)}>−</button>
-  <button type="button" aria-label="Acercar" onclick={() => setManualZoom(zoom * 1.25)}>+</button>
-  {#if !phone}
-    <button type="button" onclick={showWhole}>Ver todo</button>
-  {/if}
-  <button type="button" class="camera-lock" class:on={camera.locked} aria-pressed={camera.locked} aria-label="Seguir la pieza seleccionada" title="Seguir la pieza seleccionada (Y)" onclick={() => (camera.locked = !camera.locked)}>Seguir</button>
-  <button type="button" disabled={!selection} title="Acercar a la selección" onclick={() => { viewDialog?.close(); zoomToSelection(); }}>Enfocar</button>
-{/snippet}
 
 <svelte:window
   onkeydown={(e) => {
@@ -1417,7 +1277,6 @@
     }
     if (e.key.toLowerCase() === "y" && !e.ctrlKey && !e.metaKey && !t.closest("input, textarea, select, [contenteditable]")) camera.locked = !camera.locked;
   }}
-  bind:innerHeight={windowHeight}
   onpointermove={(e) => (gestures.move(e), press?.detached && move(e))}
   onpointerup={(e) => (press?.detached && up(e), gestures.up(e))}
   onpointercancel={(e) => {
@@ -1427,15 +1286,12 @@
 />
 
 <div class="canvas" class:phone style:--k={k}>
-  <div class="body" style:height={phone ? undefined : `${canvasHeight}px`}>
-  {#if !phone}<PieceStrip {armed} onPick={pick} />{/if}
   <div class="drawing">
   <div
     class="scroller"
     class:grabbing={gestures.grabbing}
     role="group"
     aria-label="Lienzo: un dedo o arrastrar desplaza, dos dedos acercan"
-    style:height={phone ? undefined : `${canvasHeight}px`}
     style:--ground-screen={`${streetY * zoom - camY}px`}
     bind:this={scroller}
     bind:clientWidth={viewWidth}
@@ -1447,7 +1303,7 @@
       class="stage"
       class:glide={camera.glide}
       style:width={`${layout.widthPx * zoom}px`}
-      style:height={`${layout.heightPx * zoom + coverPx}px`}
+      style:height={`${layout.heightPx * zoom}px`}
       style:transform={`translate(${-camX}px, ${-camY}px)`}
       bind:this={stage}
     >
@@ -1610,7 +1466,6 @@
         <!-- Hoses: one contour for the hose, the particles, the selection and the hit path -->
         {#each drawing.hoses as hd (scenario.sections[hd.index].id)}
           {@const s = scenario.sections[hd.index]}
-          {@const lbl = hoseLabels[hd.index]}
           {@const sel = isSection(hd.index)}
           <CanvasHose
             d={hd.d}
@@ -1639,7 +1494,6 @@
             onpointerenter={(e) => hoverOn(e, { kind: "section", id: authoredId(hd.index) })}
             onpointerleave={() => (hovered = null)}
           />
-          {#if lbl.text}<text class="caption" x={lbl.x} y={lbl.y}>{lbl.text}</text>{/if}
         {/each}
 
         <!-- Hovered: the line behind comes forward over the edited one. -->
@@ -1848,30 +1702,11 @@
           {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${plain(scenario.sections[dragging - 1].lengthM)} ${u.length}`, "light")}{/if}
         {/if}
 
-        <!-- Remove the selection, where it is (Quitar's rules): the phone's ×, as it has no floating toolbar; not a placement prompt, so it doesn't pulse. -->
-        {#if removable}
-          <g
-            class="spot erase remove"
-            class:blocked={removable.blocked !== null}
-            transform={`translate(${removable.at.x} ${removable.at.y}) scale(${k})`}
-            role="button"
-            tabindex="0"
-            aria-label={removable.blocked ? `${removable.label}: ${removable.blocked}` : `${removable.label} (Supr)`}
-            onclick={(e) => (e.stopPropagation(), removeSelected(e))}
-            onkeydown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), removeSelected())}
-          >
-            <title>{removable.blocked ?? `${removable.label} (Supr)`}</title>
-            <circle class="spot-hit" r="20" />
-            <circle class="spot-ring" r="11" />
-            <path class="spot-mark" d="M -4 -4 L 4 4 M 4 -4 L -4 4" />
-          </g>
-        {/if}
         <!-- Where the picked piece can go (model/commands/pieces.ts), over everything. -->
         {#each spots as c (c.key)}
           {#if c.at.from}<line class="spot-leader" x1={c.at.from.x} y1={c.at.from.y} x2={c.at.x} y2={c.at.y} stroke-width={1.5 * k} />{/if}
           <g
             class="spot"
-            class:erase={armed === "eraser"}
             class:blocked={c.blocked !== null}
             transform={`translate(${c.at.x} ${c.at.y}) scale(${k})`}
             role="button"
@@ -1884,7 +1719,7 @@
             <circle class="spot-hit" r="22" />
             {#if otherLines.length}<circle class="spot-line" r="17" style:stroke={colorOf(c.line)} />{/if}
             <circle class="spot-ring" r="13" />
-            <path class="spot-mark" d={armed === "eraser" ? "M -5 -5 L 5 5 M 5 -5 L -5 5" : "M -6 0 L 6 0 M 0 -6 L 0 6"} />
+            <path class="spot-mark" d="M -6 0 L 6 0 M 0 -6 L 0 6" />
           </g>
         {/each}
       </svg>
@@ -1921,81 +1756,24 @@
     </div>
   </div>
   </div>
-  </div>
-  {#if phone && tray}<PieceStrip {armed} onPick={pick} row />{/if}
   <!-- The picked piece, then the last message, stacked at the top of the drawing. -->
   <div class="notes">
     {#if armedPiece}
-      <div class="armed" class:erase={armed === "eraser"} role="status">
-        <span>{armed === "eraser" ? "Quitar: toca lo que quieras quitar" : `${armedPiece.name}: toca un punto marcado`}</span>
-        <button type="button" onclick={() => (armed = null)}>{armed === "eraser" ? "Listo" : "Cancelar"}</button>
+      <div class="armed" role="status">
+        <span>{armedPiece.name}: toca un punto marcado</span>
+        <button type="button" onclick={() => (armed = null)}>Cancelar</button>
       </div>
     {/if}
     {#if toast}<div class="toast" role="status">{toast}</div>{/if}
   </div>
-  <!-- Controls live below the drawing, never over it. -->
-  <div class="toolbar" class:compact={compactToolbar} bind:clientHeight={toolbarHeight}>
-  {#if missing.length > 0}
-    <button type="button" class="missing-note" onclick={() => onFocusMissing ? onFocusMissing(missing[0].index) : onSelect(missing[0].index === 0 ? { kind: "pump" } : { kind: "joint", id: scenario.sections[missing[0].index - 1]!.id! })}>
-      ⚠ Falta adaptador en {missing.map((j) => (j.index === 0 ? "la salida" : j.index === last ? "el pitón" : `el acople ${j.index}`)).join(", ")} · colocar
-    </button>
-  {/if}
-  {#if phone}<button type="button" class="pieces-toggle" class:on={tray || !!armed} aria-expanded={tray} onclick={() => (tray ? (tray = false) : armed ? (armed = null) : (tray = true))}>{tray ? "× Piezas" : armed ? "× Pieza" : "+ Piezas"}</button>{/if}
-  <button type="button" class="reach-control" aria-label={reachText} title="Ver alcance y detalles del pitón" onclick={() => onShowReach ? onShowReach() : onSelect({ kind: "nozzle", id: scenario.nozzle.id ?? "" })}>{compactToolbar ? "Alcance" : phone ? `${reachText} ›` : `${reachText} ›`}</button>
-  {#if !compactToolbar}{@render aimControl()}{/if}
-  {#if !phone}
-    {#if onToggleXRay}
-      <button type="button" class="xray-toggle" class:on={showXRay} aria-pressed={showXRay} title="Mostrar línea de carga hidráulica (HGL) y cuña de fricción" onclick={onToggleXRay}>Rayos X</button>
-    {/if}
-    {#if onPinA}
-      <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} title={pinnedA ? "Quitar referencia A" : "Fijar estado actual como referencia A para comparar"} onclick={onPinA}>{pinnedA ? "A ✓" : "Fijar A"}</button>
-    {/if}
-    {#if onToggleScale}
-      <button type="button" class="vscale-toggle" class:on={navScale} aria-pressed={navScale} title={navScale ? "Escala de navegación activa (equipo y mangueras ampliados). Tocar para volver a escala real 1:1" : "Escala real 1:1 en metros. Tocar para ampliar equipo y mangueras al navegar"} onclick={onToggleScale}>Nav</button>
-    {/if}
-    <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} title="Escala vertical ×2 para leer mejor ataques en altura (solo dibujo, no altera la hidráulica)" onclick={() => (vScale = vScale === 1 ? 2 : 1)}>V×2</button>
-  {/if}
-  {#if !phone}<span class="badge" title={`${Math.round(zoom * 100)} %${trueScale ? " · 1:1 real" : ` · escala de navegación (grosor ×${EXAGGERATION})`}${vScale === 2 ? " · vertical ×2" : ""}`}>{Math.round(zoom * 100)}%</span>{/if}
-  {#if phone}
-    <button type="button" class="view-toggle" aria-haspopup="dialog" onclick={() => viewDialog?.showModal()}>Vista</button>
-    <button type="button" class="fit" onclick={showWhole}>Ver todo</button>
-  {:else}
-    <div class="zoom">{@render cameraButtons()}</div>
-  {/if}
-  </div>
 </div>
-
-{#if phone}
-  <dialog class="view-dialog" class:landscape bind:this={viewDialog} aria-labelledby="view-title"
-    onclick={event => { if (event.target === viewDialog) viewDialog?.close(); }}>
-    <div class="view-content">
-      <header><h2 id="view-title">Vista</h2><button type="button" aria-label="Cerrar vista" onclick={() => viewDialog?.close()}>×</button></header>
-      {#if compactToolbar}{@render aimControl()}{/if}
-      {#if onToggleXRay || onPinA}
-        <div class="view-xray">
-          {#if onToggleXRay}
-            <button type="button" class="xray-toggle" class:on={showXRay} aria-pressed={showXRay} onclick={() => { onToggleXRay(); viewDialog?.close(); }}>Rayos X (HGL)</button>
-          {/if}
-          {#if onPinA}
-            <button type="button" class="pin-toggle" class:on={!!pinnedA} aria-pressed={!!pinnedA} onclick={() => { onPinA(); viewDialog?.close(); }}>{pinnedA ? "Quitar ref. A" : "Fijar ref. A"}</button>
-          {/if}
-          {#if onToggleScale}
-            <button type="button" class="vscale-toggle" class:on={navScale} aria-pressed={navScale} onclick={() => { onToggleScale(); viewDialog?.close(); }}>Escala de navegación</button>
-          {/if}
-          <button type="button" class="vscale-toggle" class:on={vScale === 2} aria-pressed={vScale === 2} onclick={() => { vScale = vScale === 1 ? 2 : 1; viewDialog?.close(); }}>Escala vertical ×2</button>
-        </div>
-      {/if}
-      <div class="zoom">{@render cameraButtons()}</div>
-    </div>
-  </dialog>
-{/if}
 
 {#if menu}
   <ContextMenu target={menu.target} x={menu.x} y={menu.y} choices={menu.choices} {scenario} {view} {tree} requiredPsi={result.requiredPumpPressurePsi} {onIntent} onClose={() => (menu = null)} />
 {/if}
 
 <style>
-  .canvas { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); overflow: hidden; }
+  .canvas { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
   /* The street's own colours and lettering (UX.md §5), by day and by night, for everything drawn on it. */
   .drawing {
     flex: 1;
@@ -2019,46 +1797,29 @@
   }
   .scroller {
     position: relative;
+    flex: 1;
+    min-height: 0;
     width: 100%;
     overflow: hidden;
-    transition: height 0.2s ease;
     touch-action: none;
     overscroll-behavior: contain;
     cursor: grab;
     background: linear-gradient(to bottom, var(--street-sky) var(--ground-screen, 100%), var(--street-road) var(--ground-screen, 100%));
   }
   .scroller.grabbing { cursor: grabbing; }
-  .canvas.phone { height: 100%; display: flex; flex-direction: column; }
-  .body { display: flex; min-width: 0; }
-  .body .scroller { flex: 1; min-width: 0; min-height: 0; }
-  .canvas.phone .body { flex: 1; min-height: 0; }
   .spot { cursor: pointer; outline: none; }
   .spot-hit { fill: transparent; }
   .spot-line { fill: none; stroke-width: 3; }
   .spot-ring { fill: var(--accent); stroke: var(--surface); stroke-width: 2.5; }
   .spot-mark { stroke: var(--surface); stroke-width: 2.6; stroke-linecap: round; fill: none; pointer-events: none; }
-  .spot.erase .spot-ring { fill: var(--ink); }
   .spot.blocked .spot-ring { fill: var(--muted); opacity: 0.45; }
-  .spot:not(.blocked):not(.remove) .spot-ring { animation: spot 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .spot:not(.blocked) .spot-ring { animation: spot 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .spot:hover:not(.blocked) .spot-ring, .spot:focus-visible .spot-ring { stroke: var(--ink); }
   .spot-leader { stroke: var(--accent); stroke-dasharray: 3 3; pointer-events: none; }
   @keyframes spot { 50% { transform: scale(1.15); } }
   @media (prefers-reduced-motion: reduce) { .spot .spot-ring { animation: none; } }
-  .armed { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); }
-  .armed.erase { background: var(--warn); }
-  .armed button { min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.2); color: #fff; font-weight: 700; cursor: pointer; white-space: nowrap; }
-  .reach-control { min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-  .xray-toggle, .pin-toggle, .vscale-toggle { min-height: 44px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
-  .xray-toggle.on { border-color: var(--water); background: color-mix(in srgb, var(--water) 14%, var(--surface)); color: var(--water); }
-  .pin-toggle.on, .vscale-toggle.on { border-color: var(--elevation); background: color-mix(in srgb, var(--elevation) 14%, var(--surface)); color: var(--elevation); }
-  .view-xray { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .canvas-aim { display: grid; align-content: center; min-height: 44px; width: 96px; flex: none; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .canvas-aim small { font-size: 10px; line-height: 1.1; color: var(--muted); }
-  .canvas-aim input { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
-  .pieces-toggle { min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); font-weight: 700; font-size: 14px; cursor: pointer; }
-  .pieces-toggle.on { background: var(--accent-soft); }
-  .canvas.phone .scroller { flex: 1; min-height: 0; transition: none; }
-  .canvas.phone .toolbar { padding: 6px 8px; }
+  .armed { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 3px 3px 3px 12px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); color: var(--street-ink); font-family: var(--font-street); font-size: 17px; font-weight: 600; }
+  .armed button { min-height: 44px; padding: 0 15px; border: 3px solid var(--street-ink); border-radius: 22px; background: var(--street-sign); color: inherit; font-family: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -2066,7 +1827,6 @@
   .ruler { pointer-events: none; }
   .ruler path { stroke: #fff; stroke-opacity: 0.85; }
   .ruler text { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 600; text-anchor: middle; }
-  .caption { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 500; text-anchor: middle; pointer-events: none; }
   .tag { pointer-events: none; }
   .tag rect { fill: var(--surface); }
   .tag text { fill: var(--ink); font-size: 17px; font-weight: 700; text-anchor: middle; }
@@ -2111,7 +1871,7 @@
   .stack-badge:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
   .peek-tag { position: absolute; z-index: 6; padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
   .notes { position: absolute; z-index: 8; top: 10px; left: 12px; right: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-  .toast { padding: 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); font-size: 13px; pointer-events: none; }
+  .toast { padding: 7px 12px; border-radius: 4px; background: var(--street-ink); color: var(--street-sign); font-family: var(--font-street); font-size: 17px; font-weight: 600; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .stage.glide { transition: none; } }
   .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
   .hit:focus-visible { stroke: var(--accent); stroke-opacity: 0.2; }
@@ -2128,82 +1888,7 @@
   .handle.active { cursor: grabbing; }
   .handle:focus-visible { stroke: var(--accent); stroke-opacity: 1; stroke-dasharray: none; }
   .handle.lane-handle { stroke: none; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 5px 6px; align-items: center; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
-  /* The view tools under the street wear its colours until `Vista` gathers them (UX.md §6). */
-  .canvas:not(.phone) .toolbar {
-    --surface: var(--street-sign);
-    --ink: var(--street-ink);
-    --line: color-mix(in srgb, var(--street-ink) 35%, var(--street-sign));
-    --accent: var(--street-ink);
-    background: var(--street-sign);
-    border-top: 0;
-    color: var(--street-ink);
-    font-family: var(--font-street);
-  }
-  .canvas:not(.phone) .toolbar button { color: var(--street-ink); font-family: inherit; }
-  .canvas:not(.phone) .toolbar button.on { background: var(--street-ink); border-color: var(--street-ink); color: var(--street-sign); }
-  .canvas:not(.phone) .toolbar .badge { color: inherit; font-family: inherit; }
-  /* Desktop (≥1024 px): one compact instrument row that fits inside 1024 px without
-     clipping any button (2026-12-18). Missing-adapter notice still wraps cleanly. */
-  @media (min-width: 1024px) {
-    .canvas:not(.phone) .toolbar:not(.compact):not(:has(.missing-note)) { flex-wrap: nowrap; gap: 3px; padding: 5px 5px; }
-    .canvas:not(.phone) .toolbar:not(.compact) > * { flex: none; }
-    .canvas:not(.phone) .toolbar:not(.compact) .reach-control,
-    .canvas:not(.phone) .toolbar:not(.compact) .xray-toggle,
-    .canvas:not(.phone) .toolbar:not(.compact) .pin-toggle,
-    .canvas:not(.phone) .toolbar:not(.compact) .vscale-toggle { min-height: 32px; padding: 0 5px; font-size: 11px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim { flex: 1 1 52px; min-width: 50px; max-width: 96px; width: auto; min-height: 32px; align-content: center; gap: 1px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim small { display: none; }
-    .canvas:not(.phone) .toolbar:not(.compact) .canvas-aim .aim-name { font-size: 10.5px; line-height: 12px; white-space: nowrap; }
-    .canvas:not(.phone) .toolbar:not(.compact) .badge { font-size: 10px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .zoom { gap: 2px; }
-    .canvas:not(.phone) .toolbar:not(.compact) .zoom button { height: 32px; min-width: 24px; padding: 0 4px; font-size: 11px; }
-  }
-  .badge { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
-  .missing-note { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); color: var(--warn); font-weight: 700; font-size: 13px; cursor: pointer; }
   .bar-close { position: absolute; top: 2px; right: 2px; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: transparent; font-size: 18px; color: var(--muted); cursor: pointer; }
   .bar-close:hover { background: var(--band); color: var(--ink); }
   .joint0 { cursor: pointer; }
-  .zoom { display: flex; gap: 3px; }
-  .zoom button { min-width: 34px; height: 36px; padding: 0 7px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 650; cursor: pointer; white-space: nowrap; }
-  .zoom button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
-  .canvas:not(.phone) .reach-control,
-  .canvas:not(.phone) .xray-toggle,
-  .canvas:not(.phone) .pin-toggle,
-  .canvas:not(.phone) .vscale-toggle { min-height: 36px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
-  .canvas:not(.phone) .canvas-aim { min-height: 36px; width: 88px; font-size: 11px; }
-  .canvas.phone .zoom button { min-width: 44px; height: 44px; font-size: 13px; }
-  .zoom button:disabled { opacity: 0.4; cursor: default; }
-  .camera-lock.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .canvas.phone .toolbar {
-    display: grid; flex: none; grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-areas: "reach reach aim" "pieces view fit"; align-items: stretch; gap: 4px;
-  }
-  .canvas.phone .toolbar.compact {
-    grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "pieces reach view fit"; padding: 4px;
-  }
-  .toolbar .pieces-toggle { grid-area: pieces; }
-  .toolbar .reach-control { grid-area: reach; }
-  .toolbar .canvas-aim { grid-area: aim; width: auto; }
-  .toolbar .fit { grid-area: fit; }
-  .toolbar .view-toggle { grid-area: view; }
-  .toolbar .missing-note { grid-column: 1 / -1; }
-  .toolbar.compact button { min-width: 0; padding: 2px; font-size: 13px; }
-  .fit, .view-toggle, .view-content header button {
-    min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer;
-  }
-  .view-dialog {
-    position: fixed; inset: auto 8px max(8px, env(safe-area-inset-bottom)); margin: 0 auto;
-    width: min(340px, calc(100% - 16px)); max-height: calc(100dvh - 16px); overflow: auto;
-    border: 1px solid var(--line); border-radius: var(--radius); padding: 0; background: var(--surface); color: var(--ink);
-    box-shadow: 0 4px 18px rgb(0 0 0 / .2);
-  }
-  .view-dialog.landscape { margin-right: 0; }
-  .view-dialog::backdrop { background: rgb(0 0 0 / .15); }
-  .view-content { display: grid; gap: 8px; padding: 8px 12px 12px; }
-  .view-content header { display: flex; align-items: center; justify-content: space-between; }
-  .view-content h2 { margin: 0; font-size: 16px; }
-  .view-content header button { width: 44px; font-size: 20px; }
-  .view-content .zoom button { flex: 1; }
-  .view-content .canvas-aim { width: 100%; }
 </style>

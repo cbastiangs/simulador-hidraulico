@@ -440,8 +440,8 @@ function runIntent(scenario: Scenario, intent: Intent): IntentOutcome;
 
 **Implemented, 2026-12-03.** `state/workspace.svelte.ts` exposes
 `dispatch(intent)` and `dispatchExercise(intent)`, and the screen emits typed
-intents. `Canvas`, `Inspector`, `Settings`, `PumpPanel`, `JunctionPanel`,
-`DischargesPanel`, `EmptyPumpCanvas`, `TankPanel`, `SupplyPanel`,
+intents. `Canvas`, the drawer (`components/drawer/`), `Settings`,
+`EmptyPumpCanvas`, `TankPanel`, `SupplyPanel`,
 `PumpCurvePanel`, `TruckPanel` and `FireFlowPractice` no longer assemble a
 whole scenario, source, tank or exercise; they emit an intent.
 `src/model/commands/intents.ts` resolves a typed target, runs the command and
@@ -544,7 +544,7 @@ since.
 | --- | --- | --- |
 | A new element law (PRV, automatic nozzle) | `series.ts` + `tree.ts` (+ `line.ts` for rigs) | `MODEL.md`, then one link type in `compile` + the solver |
 | Siamese or relay | Not expressible | Document v2 (node/link) + `compile` + general solver; app unchanged |
-| A new piece on the palette | `model/commands/pieces.ts` + `intents.ts` + Canvas + Inspector | One intent + one renderer + labels |
+| A new piece on the palette | `model/commands/pieces.ts` + `intents.ts` + Canvas + drawer | One intent + one renderer + labels |
 | A new reading | Page derived + Canvas + `readings` | One selector + one format function |
 | A new saved field | `Scenario` type + parser + edit helper + UI | Schema (optional field) + command + view |
 | A preference | Page `localStorage` + `$state` | `state/prefs` key |

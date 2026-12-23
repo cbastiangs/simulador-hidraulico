@@ -57,8 +57,7 @@
   );
 </script>
 
-<details class="calibrator">
-  <summary>Calibrar C de manguera (prueba de caudal)</summary>
+<section class="calibrator" aria-label="Calibrar C con una prueba de caudal">
   <div class="cal-body">
     <p class="cal-note">
       La tabla genérica (C = {referenceC ?? section.frictionCoefficient}) es un promedio de entrenamiento.
@@ -162,7 +161,7 @@
       </button>
     {/if}
   </div>
-</details>
+</section>
 
 <style>
   .calibrator {
@@ -170,15 +169,6 @@
     border-radius: 10px;
     background: var(--surface-2);
     padding: 4px 10px;
-  }
-  .calibrator > summary {
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 700;
-    color: var(--accent);
   }
   .cal-body {
     display: grid;

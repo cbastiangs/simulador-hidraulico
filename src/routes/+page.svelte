@@ -1,24 +1,22 @@
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
-  import { resolve } from "$app/paths";
   import { u } from "$lib/display-units.svelte.ts";
-  import { poolRangeMessage, hydrantLimitMessage, pumpLimitMessage, deliveredFlow, enduranceLabel } from "$lib/readings.ts";
+  import { pumpLimitMessage, deliveredFlow } from "$lib/readings.ts";
   import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import Breakdown from "$lib/components/Breakdown.svelte";
-  import BudgetBar from "$lib/components/BudgetBar.svelte";
   import PowerSplit from "$lib/components/PowerSplit.svelte";
   import { powerSplit } from "$hydraulics/power.ts";
   import { tick, untrack } from "svelte";
   import EmptyPumpCanvas from "$lib/components/EmptyPumpCanvas.svelte";
   import Canvas from "$lib/components/Canvas.svelte";
   import Concepts from "$lib/components/Concepts.svelte";
-  import Inspector from "$lib/components/Inspector.svelte";
-  import PumpCurvePanel from "$lib/components/PumpCurvePanel.svelte";
-  import PumpPanel from "$lib/components/PumpPanel.svelte";
   import Sources from "$lib/components/Sources.svelte";
-  import Sheet, { CLOSED_PX, sheetHeights, type SheetState } from "$lib/components/Sheet.svelte";
+  import Drawer from "$lib/components/drawer/Drawer.svelte";
+  import Icon from "$lib/components/drawer/Icon.svelte";
+  import HeaderTools from "$lib/components/HeaderTools.svelte";
+  import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import { METHOD_LABELS } from "$lib/methods.ts";
   import Settings from "$lib/components/Settings.svelte";
@@ -32,20 +30,14 @@
   import { EXAMPLES, PRACTICES } from "../model/content/catalog.ts";
   import { loadContentLibrary } from "../model/content/library.ts";
   import { leafColor } from "$lib/line-colors.ts";
-  import DischargesPanel from "$lib/components/DischargesPanel.svelte";
-  import TruckPanel from "$lib/components/TruckPanel.svelte";
-  import SupplyPanel from "$lib/components/SupplyPanel.svelte";
-  import TankPanel from "$lib/components/TankPanel.svelte";
   import ScenarioPicker, { type PickerGroup } from "$lib/components/ScenarioPicker.svelte";
   import SavedLays from "$lib/components/SavedLays.svelte";
-  import Offline from "$lib/components/Offline.svelte";
   import Novedades from "$lib/components/Novedades.svelte";
-  import NinuSignature from "$lib/components/NinuSignature.svelte";
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
   import GuideCard from "$lib/components/GuideCard.svelte";
-  import TelemetryStrip from "$lib/components/TelemetryStrip.svelte";
+  import ReadingCards from "$lib/components/ReadingCards.svelte";
   import CompareBar from "$lib/components/CompareBar.svelte";
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
   import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
@@ -153,25 +145,21 @@
   let manualOpen = $state(false);
   let manualSection = $state<ManualSection>("lay");
   function openManual(section: ManualSection = "lay") {
-    closeMenu(helpMenu);
     manualSection = section;
     manualOpen = true;
   }
-  let liveBarHeight = $state(0);
   // The NFA practice (area → reference flow dialog and its summary strip) is
   // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
   // hidden"). Documents with an exercise still parse and open; practices
   // load as guided lays.
   const NFA_PRACTICE = false;
   let practiceOpen = $state(false);
-  let practiceHeaderHeight = $state(0);
-  let pressureDockHeight = $state(70);
   const practiceKey = $derived(JSON.stringify([practiceEpoch, activeDocument.exercise?.lengthM, activeDocument.exercise?.widthM, activeDocument.exercise?.involvedFraction]));
   const practiceRevealed = $derived(!!activeDocument.exercise && workspace.revealedPracticeKey === practiceKey);
   const nfa = $derived(NFA_PRACTICE && !!activeDocument.exercise);
   const dischargePractice = $derived(activeDocument.exercise?.lessonId === 'second-discharge' && (!NFA_PRACTICE || practiceRevealed));
   function revealPractice(value: boolean) { workspace.revealedPracticeKey = value ? practiceKey : null; }
-  function openPractice() { practiceOpen = true; if (scenarioMenu) scenarioMenu.open = false; }
+  function openPractice() { practiceOpen = true; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
   /** Ephemeral workspace mode: 1:1 side-profile lay, interactive pump panel, or unified Escena y Fuego (Planta 2D / Corte 3D / Fuego). */
@@ -180,15 +168,15 @@
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
 
-  // Phones and tablets (UX.md §10.9): the page does not scroll; a bottom sheet holds the
-  // inspector and results, and opens at peek when something is selected.
+  // Phones and tablets (UX.md §6): the page does not scroll; the street stays put
+  // and the drawer scrolls under it, or beside it on its side.
   // Read from media queries, not innerWidth: a phone can report its 980 px
   // layout width when the page starts and send no resize once it settles.
   let phone = $state(false);
   let landscape = $state(false);
   let viewportHeight = $state(800);
   let keyboardBottom = $state(0);
-  // Desktop (UX.md §4): one panel on the right, the pump header atop it.
+  // Desktop (UX.md §6): the drawer on the right, from the top of the window to the bottom.
   let wide = $state(false);
   $effect(() => {
     const queries = [matchMedia("(max-width: 1023.98px)"), matchMedia("(min-width: 1024px)")];
@@ -220,36 +208,20 @@
     document.addEventListener('focusin', sync);
     return () => { cancelAnimationFrame(frame); viewport?.removeEventListener('resize', sync); viewport?.removeEventListener('scroll', sync); window.removeEventListener('resize', sync); document.removeEventListener('focusin', sync); };
   });
-  let sheet = $state<SheetState>("closed");
-  let windowHeight = $state(800);
-  let closedSheetHeight = $state(CLOSED_PX);
-  /** Viewport edge available to the drawing above the peek or closed sheet. */
-  const shortPortrait = $derived(phone && !landscape && viewportHeight < 650);
-  /** Phones (portrait and landscape) use the compact scenario button and tucked undo/redo so the top bar stays lean. */
-  const compactHeader = $derived(phone);
-  const canvasBottom = $derived(landscape ? Infinity : windowHeight - keyboardBottom - (sheet === "peek" ? sheetHeights(viewportHeight).peek : closedSheetHeight));
-  let headerHeight = $state(68);
-  let pumpHeaderHeight = $state(0);
-  let telemetryHeight = $state(0);
-  let compareBarHeight = $state(0);
   let showXRay = $state(false);
   let pinnedA = $state<PinnedSnapshot | null>(null);
-  let desktopPanel: HTMLDivElement | undefined = $state();
-  let landscapePanel: HTMLDivElement | undefined = $state();
+  /** The street, for the drawer's `Vista` and `Agregar pieza`. */
+  let canvas = $state<ReturnType<typeof Canvas>>();
 
-  function select(s: Selection, open = true) {
-    if (JSON.stringify(s) !== JSON.stringify(selection)) {
-      (landscapePanel ?? desktopPanel)?.scrollTo({ top: 0 });
-    }
+  function select(s: Selection) {
     selection = s;
-    if (open && sheet === "closed") sheet = "peek";
   }
-
-  /** Tap on empty canvas, Esc, or a panel's ×: nothing selected; the phone's sheet closes. */
+  /** Tap on empty street or Esc: no part is open. */
   function deselect() {
     selection = null;
-    sheet = "closed";
   }
+  /** A tap on the open part's row closes it again. */
+  const toggleSelect = (s: Selection) => (JSON.stringify(s) === JSON.stringify(selection) ? deselect() : select(s));
 
   // Every edit is a typed intent; the workspace applies it and owns history.
   let fitSignal = $state(0);
@@ -271,7 +243,7 @@
     }
     if (outcome.path) selectedPath = outcome.path;
     if (outcome.select === null) deselect();
-    else if (outcome.select) select(outcome.select, intent.kind !== "place");
+    else if (outcome.select) select(outcome.select);
     // An edit can remove the selected element (a wye's outlet, a disconnected line).
     else keepSelection();
     if (outcome.view === "fit") fitSignal += 1;
@@ -301,7 +273,6 @@
 
   /** Draw another outlet's line; what stays on the drawing stays selected. */
   function selectLine(path: string[]) {
-    if (landscapePanel) landscapePanel.scrollTop = 0;
     selectedPath = path;
     keepSelection();
   }
@@ -348,13 +319,6 @@
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
     // Esc clears the selection, unless it is closing a menu.
-    if (event.key === "Escape") {
-      const openMenu = [scenarioMenu, helpMenu].find(menu => menu?.open);
-      if (openMenu) {
-        closeMenu(openMenu);
-        return;
-      }
-    }
     if (event.key === "Escape" && !document.querySelector("[role=menu]")) return deselect();
     if (!event.ctrlKey && !event.metaKey && !event.altKey) {
       if (event.key === "[") { event.preventDefault(); stepPart(-1); return; }
@@ -448,7 +412,7 @@
         return { path: p, key: pathKey(p), name: v.junctions[shared].outlets.find((o) => o.id === p[shared])!.name, view: v, result: pathReading(network.root, p), from: v.junctions[shared].joint, shut };
       });
   });
-  /** The pressure split's rows on a branched lay (BudgetBar): every line, outlet order, the edited one marked. */
+  /** Every line of a branched lay, outlet order, the edited one marked. */
   const budgetLines = $derived.by(() => {
     if (!network) return [];
     const edited = pathKey(view.path);
@@ -470,10 +434,10 @@
   const showGauges = $derived(viewPrefs.showGauges);
   const trueScale = $derived(viewPrefs.trueScale);
   let settingsOpen = $state(false);
-  // Novedades (UX.md §8.6): once after an update, or from the Escenario menu.
+  // Novedades (UX.md §8.6): once after an update, or from the menu.
   let novedadesOpen = $state(false);
   let unread = $state<Release[]>([]);
-  function openNovedades() { closeMenu(helpMenu); unread = []; novedadesOpen = true; }
+  function openNovedades() { unread = []; novedadesOpen = true; }
   function closeNovedades() { novedadesOpen = false; unread = []; markSeen(); }
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
   const referenceNetwork = $derived(comparing && network ? solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing) : null);
@@ -484,18 +448,6 @@
   const referencePower = $derived(referenceNetwork && referenceNetwork.root.result.pump?.pressurePsi !== null ? powerSplit(referenceNetwork.root) : null);
   const methodName = $derived(METHOD_LABELS[scenario.methodId]);
   const refName = $derived(comparing ? METHOD_LABELS[comparing] : "");
-
-  // The pressure split lives below the canvas, which now fills the window: while it
-  // is off screen, a slim copy floats at the bottom (UX.md §2).
-  let budgetEl: HTMLDivElement | undefined = $state();
-  let budgetVisible = $state(true);
-  $effect(() => {
-    if (!budgetEl) return;
-    // Half of it in view counts as visible: a sliver at the window's edge is no use.
-    const watcher = new IntersectionObserver(([entry]) => (budgetVisible = entry.intersectionRatio >= 0.5), { threshold: [0, 0.5, 1] });
-    watcher.observe(budgetEl);
-    return () => watcher.disconnect();
-  });
 
   function choosePreset(id: string) {
     const preset = content.byId.get(id)!;
@@ -515,21 +467,10 @@
     sceneSession.specialScenario = null;
   }
 
-  let scenarioMenu: HTMLDetailsElement | undefined = $state();
-  let helpMenu: HTMLDetailsElement | undefined = $state();
-  function closeMenu(menu: HTMLDetailsElement | undefined) {
-    if (!menu?.open) return;
-    menu.open = false;
-    menu.querySelector("summary")?.focus();
-  }
+  let menuOpen = $state(false);
+  let plannerOpen = $state(false);
   function openPicker(group?: PickerGroup) {
-    closeMenu(scenarioMenu);
     picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
-  }
-  function closeOutsideMenus(event: PointerEvent) {
-    for (const menu of [scenarioMenu, helpMenu]) {
-      if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
-    }
   }
   /** Changed since the preset was loaded, or the tank run has moved: what "Reiniciar" would undo. */
   const runMoved = $derived(workspace.run.remainingGal !== null && workspace.run.remainingGal !== (scenario.source.tank?.remainingGal ?? null));
@@ -543,7 +484,6 @@
     selectedPath = [];
     loads += 1;
     deselect();
-    if (scenarioMenu) scenarioMenu.open = false;
   }
   function resetPreset() {
     sceneSession.specialScenario = null;
@@ -554,7 +494,6 @@
     selectedPath = [];
     loads += 1;
     deselect();
-    if (scenarioMenu) scenarioMenu.open = false;
   }
 
   // Copy, paste and links: the document travels; guesses and view settings stay local.
@@ -613,8 +552,6 @@
   // The welcome tour (UX.md §8.4): on a first visit, unless a link opened a lay.
   let touring = $state(false);
   function startTour() {
-    if (scenarioMenu) scenarioMenu.open = false;
-    closeMenu(helpMenu);
     notice = "";
     noticeAction = null;
     touring = true;
@@ -644,7 +581,6 @@
   let textCopy = $state("");
   let pasteError = $state("");
   async function copy(kind: "link" | "text") {
-    if (scenarioMenu) scenarioMenu.open = false;
     const text = kind === "link" ? await share.linkOf(activeDocument, location.href) : share.toText(activeDocument);
     try {
       await navigator.clipboard.writeText(text);
@@ -655,7 +591,6 @@
     }
   }
   function paste() {
-    if (scenarioMenu) scenarioMenu.open = false;
     pasteError = "";
     textMode = "paste";
   }
@@ -669,7 +604,6 @@
       pasteError = error instanceof share.ShareError ? error.message : "No se pudo abrir.";
     }
   }
-  let pumpTab = $state<"truck" | "discharges" | "tank" | "curve">("discharges");
   let libraryOpen = $state(false);
   let fileInput: HTMLInputElement | undefined;
   const storageReady = $derived(workspace.ready);
@@ -712,14 +646,15 @@
     captureSnapshot(network ? lineName : scenario.name, lineScenario, result, pumpResult, totalFlow, liveDistancesM),
   );
   const compareDelta = $derived(pinnedA ? compareSnapshots(pinnedA, liveSnapshot) : null);
-  const cliffs = $derived(operatingCliffs(lineScenario, result, pumpResult, liveTank));
+  // A nozzle under its pressure is said on the nozzle, its card and its row, not again above the street.
+  const cliffs = $derived(operatingCliffs(lineScenario, result, pumpResult, liveTank).filter((c) => c.code !== "nozzle-under-rated"));
   const togglePinA = () => { pinnedA = pinnedA ? null : liveSnapshot; };
   const updatePinA = () => { pinnedA = liveSnapshot; };
   const clearPinA = () => { pinnedA = null; };
   function selectCliff(target: CliffTarget) {
     if (workspaceView === "pump-panel" && target !== "pump" && target !== "tank") workspaceView = "lay";
     if (target === "pump") { select({ kind: "pump" }); return; }
-    if (target === "tank") { pumpTab = "tank"; select({ kind: "pump" }); return; }
+    if (target === "tank") { workspaceView = "pump-panel"; return; }
     if (target === "nozzle") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
     const section = lineScenario.sections[target.index - 1];
     if (section?.id) select({ kind: "joint", id: section.id });
@@ -843,86 +778,58 @@
   const showGuide = $derived(!!guide && guideHiddenAt !== loads);
   const hideGuide = () => (guideHiddenAt = loads);
 
+
+  // ── The menu (UX.md §6) ───────────────────────────────────────────────────
+  const plannerOff = $derived(!lineScenario.sections.length ? "Primero conecta una manguera" : network ? "Solo con una línea" : "");
+  const manualHere = $derived<ManualSection>(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay");
+  type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
+  const menu: { redo: Entry; scene: Entry; practice: Entry[]; lines: Entry[]; files: Entry[]; help: Entry[]; app: Entry[] } = $derived({
+    redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
+    scene: { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } },
+    practice: [
+      { label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active },
+      ...(nfa ? [{ label: "Práctica NFA", run: openPractice }] : []),
+      { label: "Caudal objetivo", run: () => (plannerOpen = true), off: plannerOff },
+      { label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" },
+    ],
+    lines: [
+      { label: "Línea en blanco", run: newLine },
+      { label: "Abrir o guardar", run: () => (libraryOpen = true) },
+      { label: "Compartir enlace", run: () => void copy("link") },
+    ],
+    files: [
+      { label: "Copiar como texto", run: () => void copy("text") },
+      { label: "Pegar escenario", run: paste },
+      { label: "Guardar en un archivo", run: () => downloadScenario(activeDocument) },
+      { label: "Abrir un archivo", run: () => fileInput?.click() },
+      { label: "Reiniciar este escenario", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
+    ],
+    help: [
+      { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
+      { label: "Manual y glosario", run: () => openManual(manualHere) },
+    ],
+    app: [
+      { label: "Ajustes", run: () => (settingsOpen = true) },
+      { label: "Academia", run: () => (academyOpen = true) },
+      { label: "Novedades", run: openNovedades },
+    ],
+  });
+  let planner: HTMLDialogElement | undefined = $state();
+  $effect(() => {
+    if (plannerOpen) planner?.showModal();
+    else planner?.close();
+  });
+  const layView = $derived(!activeSpecial && workspaceView === "lay");
+  /** The street's height on a phone held upright: a fixed share, so nothing jumps as parts open. A pump without hoses shows its outlets there and needs more. */
+  let appWidth = $state(390);
+  const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * 0.44, viewportHeight * 0.4))));
+  // While typing on a phone the keyboard takes half the window; the cards give way.
+  const typing = $derived(phone && keyboardBottom > 100);
+  const hasNotices = $derived(!!activeDrill || timeline.active || !!pinnedA || cliffs.length > 0 || (showGuide && !!guide) || dischargePractice || (nfa && !!practiceReadings));
 </script>
 
 <svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
-<svelte:window
-  onkeydown={onKey}
-  onpointerdown={closeOutsideMenus}
-  bind:innerHeight={windowHeight}
-/>
-
-{#snippet line()}
-  <section class="line-tools" aria-label="Línea">
-    {#if nfa}<button type="button" class="practice-entry" onclick={openPractice}>Continuar práctica NFA</button>{/if}
-    <label class="field line-name-field">
-      <span>Línea</span>
-      <input type="text" value={scenario.name} maxlength="80" aria-label="Nombre de la línea" oninput={(e) => runIntent({ kind: "set-name", name: e.currentTarget.value })} />
-    </label>
-  </section>
-{/snippet}
-
-{#snippet side()}
-  {#if selection === null}
-    {@render line()}
-    {#if !network && lineScenario.sections.length}
-      <TargetFlowPlanner
-        line={lineScenario}
-        pump={scenario.source.pump}
-        currentPumpPsi={pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi}
-        onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })}
-      />
-    {/if}
-    {#if waterHammerSeed}
-      <section class="hammer-card" aria-label="Prueba de golpe de ariete">
-        <button type="button" class="hammer-trigger" onclick={openWaterHammer}>
-          <strong>⚡ Golpe de ariete</strong>
-          <span>Prueba el pico de presión al cerrar este pitón rápido vs. lento</span>
-        </button>
-      </section>
-    {/if}
-  {/if}
-  {#if selection?.kind === "pump"}
-    {#if scenario.apparatusName}<p class="truck-name">Camión aplicado: <strong>{scenario.apparatusName}</strong></p>{/if}
-    <nav class="pump-tabs" aria-label="Panel de bomba">
-      <button type="button" aria-pressed={pumpTab === "truck"} onclick={() => pumpTab = "truck"}>Camión</button>
-      <button type="button" aria-pressed={pumpTab === "discharges"} onclick={() => pumpTab = "discharges"}>Descargas</button>
-      <button type="button" aria-pressed={pumpTab === "tank"} onclick={() => pumpTab = "tank"}>Abastecimiento</button>
-      <button type="button" aria-pressed={pumpTab === "curve"} onclick={() => pumpTab = "curve"}>Curva y control</button>
-    </nav>
-    {#if pumpTab === "truck"}
-      <TruckPanel {scenario} onIntent={runIntent} />
-    {:else if pumpTab === "discharges"}
-      <DischargesPanel {scenario} {network} onIntent={runIntent} onConfigure={() => pumpTab = "truck"} onLine={(path) => { selectLine(path); const first = lineTo(scenario, path).line.sections[0]?.id; if (first) select({ kind: "section", id: first }); }} />
-    {:else if pumpTab === "tank"}
-      <SupplyPanel {scenario} operation={pumpResult.pump} onIntent={runIntent} />
-      {#if !scenario.source.hydrant && !scenario.source.pool}<TankPanel {scenario} tank={liveTank} flowGpm={totalFlow} running={clockRunning} onIntent={runIntent} onToggle={toggleClock} />{/if}
-    {:else}
-      <PumpCurvePanel {scenario} operation={pumpResult.pump} ghostPoint={pinnedA?.pumpPoint ?? null} onIntent={runIntent} />
-    {/if}
-  {/if}
-  {#if lineScenario.sections.length && (selection?.kind !== "pump" || pumpTab === "discharges")}
-  <Inspector
-    scenario={lineScenario}
-    {view}
-    {selection}
-    floorM={scenario.floorHeightM}
-    onClose={deselect}
-    onIntent={runIntent}
-    onSelect={select}
-    requiredPsi={result.requiredPumpPressurePsi}
-    diameterReferenceGpm={diameterPractice && practiceRevealed ? practiceReadings?.reference.requiredFlowGpm : undefined}
-    diameterSmall={diameterSmall}
-    {result}
-    {readings}
-    branched={!!network}
-    tree={scenario}
-    {outlets}
-    onLine={selectLine}
-    onOpenWaterHammer={waterHammerSeed ? openWaterHammer : undefined}
-  />
-  {/if}
-{/snippet}
+<svelte:window onkeydown={onKey} />
 
 {#snippet results()}
   {#if pumpResult.pump?.pressurePsi === null && network}
@@ -933,7 +840,6 @@
     <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
   {:else}
   {#if !network && comparisonResult?.pump?.pressurePsi === null}<p class="card">{refName} · {pumpLimitMessage(comparisonResult.pump, u)}</p>{/if}
-  <div bind:this={budgetEl} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} lines={budgetLines} onPickLine={selectLine} /></div>
   {#if network}<PowerSplit split={power} flowGpm={network.totalFlowGpm} pumpPsi={pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi} lines={budgetLines} reference={referencePower} referenceLabel={refName} />{/if}
   <details class="card">
     <summary>Ver cálculo ({result.terms.length} fórmulas) · {methodName}{comparing ? ` y ${refName}` : ""}</summary>
@@ -954,116 +860,157 @@
   {/if}
 {/snippet}
 
-{#snippet pumpPanel(mode: "strip" | "head" | "full" | "bar")}
-  <PumpPanel {scenario} result={pumpResult} {network} onIntent={runIntent} strip={mode === "strip"} head={mode === "head"} full={mode === "full"} onOpen={() => select({ kind: "pump" })} />
-  {#if (scenario.source.hydrant || scenario.source.pool) && mode !== "full"}
-    {@const op = pumpResult.pump}
-    <button class="supply-readings" type="button" title="Abrir abastecimiento" onclick={() => { pumpTab = "tank"; select({ kind: "pump" }); }}>
-      {#each [...(scenario.source.hydrant ? [["Hidrante", op?.hydrantPsi]] : [["Piscina", 0]]), ["Admisión", op?.intakePsi], ["Aporte bomba", op?.addedPsi], ["Descarga", op?.pressurePsi]] as [label, value]}
-        <span>{label}<b>{u.p(value as number | null | undefined)} <small>{u.pressure}</small></b></span>
-      {/each}
-      {#if op?.poolLimit}<em>{poolRangeMessage(u)}</em>{:else if op?.hydrantLimit}<em>{hydrantLimitMessage(op.hydrantLimit, u)}</em>
-      {:else if op?.status === "stopped"}<em>Bomba detenida · descarga aislada</em>{/if}
-    </button>
-  {:else if liveTank && !scenario.source.hydrant && mode !== "full"}
-    <div class="tank-strip"><button type="button" onclick={() => { pumpTab = "tank"; select({ kind: "pump" }); }}>Tanque · {liveTank.remainingGal.toFixed(0)} gal · {liveTank.remainingGal === 0 ? "vacío" : totalFlow === null ? "autonomía —" : totalFlow === 0 ? "sin consumo" : enduranceLabel(endurance!)}</button>
-      {#if clockRunning}<button type="button" onclick={pauseClock}>Pausar</button>{/if}</div>
+{#snippet runBar()}
+  {#if activeDrill || timeline.active}
+    <LiveRunBar
+      drill={activeDrill}
+      evaluation={drillEvaluation}
+      {timeline}
+      {quickEvents}
+      onToggleLive={() => workspace.toggleLive(performance.now())}
+      onStopLive={() => workspace.stopLive()}
+      onScrub={(idx) => workspace.scrubTo(idx)}
+      onQuickEvent={triggerQuickEvent}
+      onRestartDrill={restartDrill}
+      onExitDrill={exitDrill}
+    />
+  {/if}
+  {#if pinnedA || cliffs.length > 0}
+    <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
   {/if}
 {/snippet}
 
-{#snippet summary()}
-  {#if !lineScenario.sections.length && network}
-    <div class="empty-summary"><strong>Bomba · {u.q(totalFlow, 0)} {u.flow}</strong><span>{u.p(pumpResult.nodes[0]?.pressurePsi, 0)} {u.pressure} · salidas sin manguera</span></div>
-  {:else}
-  <div data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} compact /></div>
+<!-- The guide, comparisons and limits: under the cards on a computer, atop the drawer on a phone. -->
+{#snippet notices()}
+  {#if hasNotices}
+    <div class="notices">
+      {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
+      {@render runBar()}
+      {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
+      {#if dischargePractice}
+        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
-{#snippet historyControls()}
-  <div class="history">
-    <button type="button" onclick={undo} disabled={!canUndo} aria-label="Deshacer" title="Deshacer (Ctrl+Z)">↶<span class="word">Deshacer</span></button>
-    <button type="button" onclick={redo} disabled={!canRedo} aria-label="Rehacer" title="Rehacer (Ctrl+Shift+Z)">↷<span class="word">Rehacer</span></button>
+{#snippet headerTools()}
+  <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => (menuOpen = true)} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={layView && !(phone && !landscape)} />
+{/snippet}
+
+{#snippet resultsBelow()}<div class="results in-drawer">{@render results()}</div>{/snippet}
+
+{#snippet header(tools: boolean)}
+  <header class="top st">
+    <h1><button type="button" class="scenario" data-tour="escenario" aria-haspopup="dialog" title="Cambiar escenario" aria-label={`${displayTitle}. Cambiar escenario`} onclick={() => openPicker()}><span>{displayTitle}</span><Icon name="down" size={phone ? 18 : 24} /></button></h1>
+    {#if activeSpecial}
+      <button type="button" class="st-pill back" onclick={returnToLay}>Volver a mi tendida</button>
+    {:else}
+      <div class="tabs" role="tablist" aria-label="Vista de trabajo">
+        <button type="button" role="tab" aria-selected={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
+        <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
+        {#if !phone || workspaceView === "scene"}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
+      </div>
+    {/if}
+    {#if tools}<div class="tools">{@render headerTools()}</div>{/if}
+  </header>
+{/snippet}
+
+{#snippet street()}
+  <div class="street" data-tour="canvas">
+    {#if !lineScenario.sections.length && network}
+      <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
+    {:else}
+      <Canvas
+        bind:this={canvas}
+        scenario={lineScenario}
+        {view}
+        tree={scenario}
+        {result}
+        {readings}
+        {selection}
+        {phone}
+        floorM={scenario.floorHeightM}
+        resetKey={`${presetId}#${loads}`}
+        onSelect={select}
+        onTapEmpty={deselect}
+        onDeselect={deselect}
+        onIntent={runIntent}
+        {fitSignal}
+        {others}
+        editedPath={view.path}
+        editedName={lineName.split(" › ").at(-1)}
+        linePaths={network ? leafPaths(scenario) : []}
+        outletFlows={Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm]))}
+        onPick={(path, sel) => {
+          selectedPath = path;
+          select(sel);
+        }}
+        {showGauges}
+        {trueScale}
+        {showXRay}
+        {pinnedA}
+      />
+    {/if}
   </div>
 {/snippet}
 
-<div class="app" class:phone class:wide class:landscape class:short-portrait={shortPortrait} class:panel-mode={activeSpecial !== null || workspaceView !== "lay"} class:has-practice={!activeSpecial && workspaceView === "lay" && (nfa || dischargePractice || showGuide)} style:--dock-space={`${Math.max(90, pressureDockHeight + 12)}px`} style:--sheet-closed={`${closedSheetHeight}px`} style:--viewport-height={`${viewportHeight}px`}>
-  <header class="top" bind:clientHeight={headerHeight}>
-    <div class="scenario-heading">
-      {#if compactHeader}
-        <h1><button type="button" class="compact-scenario" data-tour="escenario" aria-haspopup="dialog"
-          aria-label={`Cambiar escenario: ${displayTitle}`} onclick={() => openPicker()}>
-          <span>{displayTitle}</span> <em aria-hidden="true">▾</em>
-        </button></h1>
-      {:else}
-        <div class="scenario-title">
-          <span class="scenario-label">{activeSpecial ? "Escenario especial" : "Escenario actual"}</span>
-          <h1>{displayTitle}</h1>
-        </div>
-        <button type="button" class="switch-scenario" data-tour="escenario" aria-haspopup="dialog"
-          onclick={() => openPicker()}>Cambiar escenario</button>
-      {/if}
-    </div>
-    <div class="nav-group">
-      {#if activeSpecial}
-        <button type="button" class="return-lay-btn" onclick={returnToLay}>
-          ← Volver a mi tendida
-        </button>
-      {:else}
-        <div class="view-switch" role="tablist" aria-label="Vista de trabajo">
-          <button type="button" role="tab" aria-selected={workspaceView === "lay"} class:on={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
-          <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" class:on={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>{compactHeader ? "Bomba" : "Panel de bomba"}</button>
-          <button type="button" role="tab" aria-selected={workspaceView === "scene"} aria-label="Escena y Fuego" class:on={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{compactHeader ? "Escena" : "Escena y Fuego"}</button>
-        </div>
-        <button
-          type="button"
-          class="drills-btn"
-          class:active={!!activeDrill || timeline.active}
-          aria-haspopup="dialog"
-          onclick={() => (drillsOpen = true)}
-        >
-          {#if timeline.running}<span class="rec-dot" aria-hidden="true"></span>{/if}
-          Simulacros
-        </button>
-      {/if}
-    </div>
-    {#if !compactHeader && !activeSpecial}{@render historyControls()}{/if}
-    <details class="scenario" bind:this={scenarioMenu}>
-      <summary aria-label="Opciones del escenario" title="Opciones del escenario" onclick={() => { if (helpMenu) helpMenu.open = false; }}>
-        Opciones <span aria-hidden="true">▾</span>
-      </summary>
-      <div class="scenario-menu">
-        {#if compactHeader}{@render historyControls()}{/if}
-        <button type="button" onclick={newLine}>Línea en blanco</button>
-        <hr />
-        <button type="button" onclick={() => { closeMenu(scenarioMenu); libraryOpen = true; }}>Mis líneas…</button>
-        <button type="button" onclick={() => { closeMenu(scenarioMenu); academyOpen = true; }}>Academia · QR, tabla y paquetes…</button>
-        <button type="button" onclick={() => copy("link")}>Copiar enlace</button>
-        <details class="more-file">
-          <summary>Archivos, texto y reinicio</summary>
-          <button type="button" onclick={() => copy("text")}>Copiar como texto</button>
-          <button type="button" onclick={paste}>Pegar escenario…</button>
-          <button type="button" onclick={() => downloadScenario(activeDocument)}>Exportar archivo (.json)</button>
-          <button type="button" onclick={() => { closeMenu(scenarioMenu); fileInput?.click(); }}>Importar archivo…</button>
-          <button type="button" disabled={!canReset} onclick={resetPreset}>Reiniciar este escenario</button>
-        </details>
-        <p class="save-status">{saveStatus}</p>
-      </div>
-    </details>
-    <details class="help" bind:this={helpMenu}>
-      <summary class="gear" data-tour="help" aria-label="Ayuda" title="Ayuda" onclick={() => { if (scenarioMenu) scenarioMenu.open = false; }}>?</summary>
-      <div class="scenario-menu">
-        <button type="button" onclick={() => openManual(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay")}>Manual de uso y glosario</button>
-        <a href={resolve("/acerca-de")}>Acerca de · métodos y fuentes</a>
-        <button type="button" onclick={startTour}>Ver recorrido</button>
-        <button type="button" onclick={openNovedades}>Novedades</button>
-        <hr />
-        <Offline />
-        <NinuSignature />
-      </div>
-    </details>
-    <button type="button" class="gear" aria-label="Ajustes" title="Ajustes: método, altura de piso, accesorios, vista" onclick={() => (settingsOpen = true)}>⚙</button>
-  </header>
+{#snippet cards()}
+  <div class="cards-wrap">
+    <ReadingCards {lineScenario} {result} {pumpResult} branched={!!network} line={budgetLine} {totalFlow} tank={liveTank} enduranceMin={endurance} {selection} onSelect={select} onOpenTank={() => (workspaceView = "pump-panel")} compact={phone} short={landscape} />
+  </div>
+{/snippet}
 
+{#snippet drawer()}
+  <Drawer
+    scenario={lineScenario}
+    {view}
+    tree={scenario}
+    {result}
+    {pumpResult}
+    {network}
+    {readings}
+    {outlets}
+    {selection}
+    floorM={scenario.floorHeightM}
+    tank={liveTank ?? null}
+    {totalFlow}
+    enduranceMin={endurance}
+    {clockRunning}
+    diameterReferenceGpm={diameterPractice && practiceRevealed ? practiceReadings?.reference.requiredFlowGpm : undefined}
+    {diameterSmall}
+    portrait={phone && !landscape}
+    {landscape}
+    tools={canvas?.tools}
+    xray={showXRay}
+    onXRay={() => (showXRay = !showXRay)}
+    large={!trueScale}
+    onLarge={() => setViewPreference("scale", !trueScale)}
+    comparing={!!pinnedA}
+    onCompare={togglePinA}
+    top={phone && !landscape ? undefined : headerTools}
+    notices={phone ? notices : undefined}
+    rest={phone ? resultsBelow : undefined}
+    onIntent={runIntent}
+    onSelect={toggleSelect}
+    onLine={selectLine}
+    onPumpPanel={() => (workspaceView = "pump-panel")}
+    onPauseClock={pauseClock}
+  />
+{/snippet}
+
+<div class="app" class:lay={layView} class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`}>
+  {#if layView}
+    <div class="stage">
+      {@render header(phone && !landscape)}
+      {#if !typing}{@render cards()}{/if}
+      {#if !phone}{@render notices()}{/if}
+      {@render street()}
+    </div>
+    <div class="drawer-wrap">{@render drawer()}</div>
+    {#if !phone}<div class="results">{@render results()}</div>{/if}
+  {:else}
+  {@render header(true)}
   {#if activeSpecial === "plt11"}
     <main class="deck-stage">
       <section class="plt-shell" aria-label="Plataforma aérea PLT-11">
@@ -1204,143 +1151,17 @@
         <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
       {/if}
     </main>
-  {:else}
-  <div class="operating-header">
-    {#if !wide && !landscape}
-      <div class="pump" data-tour="pump">{@render pumpPanel(phone ? "strip" : "bar")}</div>
-    {/if}
-
-    {#if !landscape && !shortPortrait && (showGuide || dischargePractice || (nfa && practiceReadings))}
-      <div class="practice-summary" bind:clientHeight={practiceHeaderHeight} inert={phone && sheet === "full"} style:visibility={phone && sheet === "full" ? "hidden" : undefined}>
-        {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
-        {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
-        {#if dischargePractice}
-          <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
-        {/if}
-      </div>
-    {/if}
-
-    {#if shortPortrait && (nfa || dischargePractice)}
-      <button type="button" class="practice-short" onclick={() => { selection = null; sheet = 'full'; }}>{nfa ? "Práctica NFA · ver resultados y comparación ›" : "Ver comparación de descargas ›"}</button>
-    {/if}
-  </div>
-  <div class="canvas" data-tour="canvas">
-    {#if activeDrill || timeline.active}
-      <div class="live-wrap" bind:clientHeight={liveBarHeight}>
-        <LiveRunBar
-          drill={activeDrill}
-          evaluation={drillEvaluation}
-          {timeline}
-          {quickEvents}
-          onToggleLive={() => workspace.toggleLive(performance.now())}
-          onStopLive={() => workspace.stopLive()}
-          onScrub={(idx) => workspace.scrubTo(idx)}
-          onQuickEvent={triggerQuickEvent}
-          onRestartDrill={restartDrill}
-          onExitDrill={exitDrill}
-        />
-      </div>
-    {/if}
-    {#if !phone}
-      <div class="telemetry-wrap" bind:clientHeight={telemetryHeight}>
-        <TelemetryStrip
-          {lineScenario}
-          {result}
-          {pumpResult}
-          branched={!!network}
-          line={budgetLine}
-          {totalFlow}
-          tank={liveTank}
-          enduranceMin={endurance}
-          {selection}
-          onSelect={select}
-          onOpenTank={() => { pumpTab = "tank"; select({ kind: "pump" }); }}
-        />
-      </div>
-    {/if}
-    {#if pinnedA || cliffs.length > 0}
-      <div class="compare-wrap" bind:clientHeight={compareBarHeight}>
-        <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
-      </div>
-    {/if}
-    {#if !lineScenario.sections.length && network}
-      <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
-    {:else}
-    <Canvas
-      scenario={lineScenario}
-      {view}
-      tree={scenario}
-      {result}
-      {readings}
-      {selection}
-      {phone}
-      {landscape}
-      {shortPortrait}
-      {wide}
-      visibleBottom={canvasBottom}
-      headerHeightPx={headerHeight}
-      bottomInsetPx={pressureDockHeight}
-      topInsetPx={(nfa || dischargePractice || showGuide ? practiceHeaderHeight + 10 : 0) + ((activeDrill || timeline.active) && liveBarHeight > 0 ? liveBarHeight + 8 : 0) + (!phone && telemetryHeight > 0 ? telemetryHeight + 8 : 0) + ((pinnedA || cliffs.length > 0) && compareBarHeight > 0 ? compareBarHeight + 8 : 0)}
-      floorM={scenario.floorHeightM}
-      onShowReach={() => { select({ kind: "nozzle", id: lineScenario.nozzle.id!, reachFirst: true }); if (phone && !landscape) sheet = "full"; }}
-      onFocusMissing={(joint) => {
-        if (joint === 0) {
-          pumpTab = "discharges";
-          select({ kind: "pump" });
-          if (phone && !landscape) sheet = "full";
-        } else {
-          const section = lineScenario.sections[joint - 1];
-          if (section?.id) select({ kind: "joint", id: section.id });
-        }
-      }}
-      resetKey={`${presetId}#${loads}`}
-      onSelect={select}
-      onTapEmpty={deselect}
-      onDeselect={deselect}
-      onIntent={runIntent}
-      {fitSignal}
-      {others}
-      editedPath={view.path}
-      editedName={lineName.split(" › ").at(-1)}
-      linePaths={network ? leafPaths(scenario) : []}
-      outletFlows={Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm]))}
-      onPick={(path, sel, open) => {
-        selectedPath = path;
-        select(sel, open);
-      }}
-      {showGauges}
-      {trueScale}
-      {showXRay}
-      {pinnedA}
-      onToggleXRay={() => (showXRay = !showXRay)}
-      onPinA={togglePinA}
-      onToggleScale={() => setViewPreference("scale", !trueScale)}
-    />
-    {/if}
-  </div>
-
-  {#if !phone}
-    <div class="side" bind:this={desktopPanel} style:--pump-height={`${pumpHeaderHeight}px`}>
-      {#if wide}<div class="head" bind:offsetHeight={pumpHeaderHeight} data-tour="pump">{@render pumpPanel("head")}</div>{/if}
-      {@render side()}
-    </div>
-    <div class="results">{@render results()}</div>
-  {:else if landscape}
-    <div class="side landscape-panel" bind:this={landscapePanel} style:--pump-height={`${pumpHeaderHeight}px`} aria-label="Controles y resultados">
-      <div class="landscape-pump" bind:offsetHeight={pumpHeaderHeight}>{@render pumpPanel("strip")}</div>
-      {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
-      {@render side()}
-      {@render summary()}
-      {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
-      {#if dischargePractice}
-        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
-      {/if}
-      {@render results()}
-    </div>
   {/if}
   {/if}
 </div>
 
+<MainMenu open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+<dialog class="planner st" bind:this={planner} aria-labelledby="planner-title" onclose={() => (plannerOpen = false)} onclick={(e) => e.target === planner && planner?.close()}>
+  <header><h2 id="planner-title">Caudal objetivo</h2><button type="button" class="st-icon" aria-label="Cerrar" onclick={() => (plannerOpen = false)}><Icon name="close" size={24} /></button></header>
+  {#if plannerOpen && !plannerOff}
+    <TargetFlowPlanner line={lineScenario} pump={scenario.source.pump} currentPumpPsi={pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi} onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })} />
+  {/if}
+</dialog>
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Importar archivo de escenario" />
 <ScenarioPicker
   bind:this={picker}
@@ -1428,31 +1249,73 @@
   onTheme={setTheme}
 />
 
-{#if !activeSpecial && workspaceView === "lay" && phone && !landscape}
-  <Sheet viewportHeight={viewportHeight} bottomInset={keyboardBottom} onClosedHeight={(height) => (closedSheetHeight = height)} selectionKey={JSON.stringify([selectedPath, selection])} {summary} {sheet} onSheet={(s) => (sheet = s)}>
-    {#if sheet === "full" && selection?.kind === "pump" && !(activeDocument.exercise && pumpTab === "discharges")}
-      {@render pumpPanel("full")}
-    {/if}
-    {#if !shortPortrait || selection !== null}{@render side()}{/if}
-    {#if sheet === "full" && selection?.kind === "pump" && activeDocument.exercise && pumpTab === "discharges"}
-      {@render pumpPanel("full")}
-    {/if}
-    {#if sheet === "full" && ((nfa && practiceReadings) || dischargePractice)}
-      <div class="sheet-practice">{#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
-      {#if dischargePractice}
-        <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
-      {/if}</div>
-    {/if}
-    {#if shortPortrait && selection === null}{#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}{@render side()}{/if}
-    {@render results()}
-  </Sheet>
-{:else if !activeSpecial && workspaceView === "lay" && !landscape && !budgetVisible && lineScenario.sections.length}
-  <div class="dock" bind:clientHeight={pressureDockHeight} data-tour="budget"><BudgetBar {result} {reference} referenceLabel={refName} openEnd={lineScenario.nozzle.design === "open-end"} line={budgetLine} compact /></div>
-{/if}
-
 <style>
-  .empty-summary { display: grid; gap: 6px; padding: 12px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-card); font-size: 13px; }.empty-summary span { color: var(--muted); }
-  .telemetry-wrap, .compare-wrap, .live-wrap { margin-bottom: 8px; }
+  /* Layout by width: docs/UX.md §6. */
+  .app { min-width: 0; }
+  .app.lay { background: var(--street-sign); color: var(--street-ink); }
+  .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .street { flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--street-sky); }
+  .drawer-wrap { display: grid; min-width: 0; min-height: 0; background: var(--street-sign); }
+
+  /* A computer: the street and what is under it | the drawer, always in view. */
+  .app.lay.wide { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: "stage drawer" "results drawer"; }
+  .wide .stage { grid-area: stage; height: 100dvh; min-height: 520px; }
+  .wide .drawer-wrap { grid-area: drawer; position: sticky; top: 0; height: 100dvh; align-self: start; border-left: 3px solid var(--street-ink); }
+  .wide .street { border-top: 3px solid var(--street-ink); }
+  .wide .results { grid-area: results; padding: 14px 20px 24px; border-top: 3px solid var(--street-ink); background: var(--bg); color: var(--ink); }
+
+  /* A phone upright: the street stays, the drawer scrolls under it. */
+  .app.lay.portrait { display: flex; flex-direction: column; height: var(--viewport-height, 100dvh); overflow: hidden; }
+  .portrait .stage { flex: none; }
+  .portrait .street { flex: none; height: var(--street-height); border-block: 3px solid var(--street-ink); }
+  .portrait .drawer-wrap { flex: 1; }
+  /* On its side: the drawer goes to the right. */
+  .app.lay.landscape { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }
+  .landscape .street { border-top: 3px solid var(--street-ink); }
+
+  .top { display: flex; align-items: center; gap: 8px 22px; min-height: 62px; padding: 0 20px; }
+  h1 { min-width: 0; margin: 0; font-size: 26px; font-weight: 700; line-height: 1.05; }
+  .scenario { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 46px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .scenario span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .tabs { display: flex; flex: none; border: 2.5px solid var(--street-ink); border-radius: 4px; overflow: hidden; margin-left: auto; }
+  .tabs button { min-height: 44px; padding: 0 14px; border: 0; background: none; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .tabs button + button { border-left: 2.5px solid var(--street-ink); }
+  .tabs button[aria-selected="true"] { background: var(--street-ink); color: var(--street-sign); }
+  .tabs button:focus-visible { outline-offset: -5px; }
+  .tools { flex: none; }
+  .back { margin-left: auto; }
+  .app:not(.lay) .top { border-bottom: 3px solid var(--street-ink); }
+  .portrait .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; min-height: 0; padding: 4px 8px 8px 12px; }
+  .portrait .tools { grid-area: 1 / 2; }
+  .portrait h1 { grid-area: 1 / 1; font-size: 21px; }
+  .portrait :is(.tabs, .back) { grid-column: 1 / -1; margin: 4px 4px 0 0; }
+  .portrait .tabs button { flex: 1; }
+  .landscape .top { min-height: 52px; padding: 0 10px 0 12px; gap: 8px; }
+  .landscape h1 { font-size: 17px; }
+  .landscape .tabs button { padding: 0 9px; font-size: 14px; }
+  @media (min-width: 1024px) and (max-width: 1240px) {
+    .wide .top { gap: 12px; padding: 0 14px; }
+    .wide h1 { font-size: 21px; }
+    .wide .tabs button { padding: 0 9px; }
+  }
+  .cards-wrap { padding: 0 20px 14px; }
+  .portrait .cards-wrap { padding: 0 10px 8px; }
+  .landscape .cards-wrap { padding: 0 8px 6px; }
+  @media (min-width: 1024px) and (max-width: 1240px) { .wide .cards-wrap { padding: 0 14px 12px; } }
+  .notices { display: grid; gap: 6px; }
+  /* Above the street they never take more than a third of the window. */
+  .stage .notices { flex: none; max-height: 34dvh; overflow-y: auto; padding: 0 20px 12px; }
+  .drawer-wrap .notices { padding: 8px 10px; }
+
+  .results { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+  .results.in-drawer { padding: 10px; background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; }
+  .deck-stage { display: grid; gap: 10px; min-width: 0; max-width: 2000px; margin: 0 auto; padding: 12px 12px 24px; align-content: start; }
+  .file-input { display: none; }
+  .planner { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 8px 16px 16px; border: 3px solid var(--street-ink); border-radius: 6px; overflow-y: auto; }
+  .planner::backdrop { background: rgb(16 33 63 / 0.35); }
+  .planner header { display: flex; align-items: center; justify-content: space-between; margin-right: -10px; }
+  .planner h2 { margin: 0; font-size: 26px; }
   .scene-subtabs {
     display: flex;
     gap: 4px;
@@ -1507,43 +1370,6 @@
     cursor: pointer;
   }
   .scene-empty-actions button:first-child { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .return-lay-btn {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--accent);
-    background: var(--accent-soft);
-    color: var(--accent);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .return-lay-btn:hover { background: var(--accent); color: #fff; }
-  .hammer-card {
-    background: var(--surface);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-card);
-    padding: 8px;
-  }
-  .hammer-trigger {
-    width: 100%;
-    min-height: 44px;
-    display: grid;
-    gap: 2px;
-    padding: 8px 10px;
-    text-align: left;
-    border-radius: var(--radius-sm);
-    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-    background: var(--accent-soft);
-    color: var(--ink);
-    font: inherit;
-    cursor: pointer;
-  }
-  .hammer-trigger strong { font-size: 13px; color: var(--accent); }
-  .hammer-trigger span { font-size: 12px; color: var(--muted); line-height: 1.3; }
-  .hammer-trigger:hover { border-color: var(--accent); }
   .plt-shell {
     display: grid;
     gap: 12px;
@@ -1599,122 +1425,9 @@
     cursor: pointer;
   }
   .plt-btn:hover { color: #fff; border-color: var(--accent); }
-  @media (min-width: 1024px) {
-    .telemetry-wrap { margin-bottom: 5px; }
-  }
-  .app.phone .compare-wrap, .app.phone .live-wrap { margin-bottom: 4px; }
-  .app.phone .live-wrap { max-height: 36dvh; overflow-y: auto; flex: none; }
-  .pump-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: var(--band); border: 1px solid var(--line); border-radius: var(--radius); }
-  .truck-name { margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
-  .pump-tabs button { flex: 1 1 auto; min-height: 44px; padding: 6px 8px; font: inherit; font-size: 12px; font-weight: 650; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap; }
-  .pump-tabs button:hover { color: var(--ink); }
-  .pump-tabs button[aria-pressed=true] { background: var(--surface); border-color: var(--line-strong); color: var(--accent); box-shadow: 0 1px 2px rgba(15, 23, 34, 0.08); }
-  .file-input { display: none; }.save-status { padding: 4px 12px; margin: 0; font-size: 12px; color: var(--muted); max-width: 310px; }
-  .supply-readings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:100%; min-height:44px; padding:6px 2px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow-card); color:var(--ink); font:inherit; cursor:pointer; }
-  .supply-readings span { display:grid; gap:2px; text-align:center; color:var(--muted); font-size:11px; }
-  .supply-readings span + span { border-left:1px solid var(--line); }
-  .supply-readings b { font-family:var(--font-mono); color:var(--ink); font-size:14px; }
-  .supply-readings small { font-family:var(--font-ui); font-weight:400; }
-  .supply-readings em { grid-column:1/-1; padding:5px; font-size:12px; font-style:normal; }
-  .tank-strip { display: flex; gap: 4px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
-  .tank-strip button { min-height: 44px; padding: 6px 10px; background: transparent; border: 0; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }.tank-strip button:first-child { flex: 1; text-align: left; }
-  /* Layout by width: docs/UX.md §4. */
-  .app {
-    display: grid;
-    gap: var(--gap);
-    padding: var(--gap) var(--gap) var(--dock-space);
-    max-width: 2000px;
-    margin: 0 auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "pump" "canvas" "side" "results";
-  }
-  /* Desktop: canvas and results | the panel, which stays in view while the results scroll. */
-  .app.wide {
-    grid-template-columns: minmax(0, 1fr) 360px;
-    grid-template-areas: "top top" "canvas side" "results side";
-    grid-template-rows: auto auto 1fr;
-  }
-  .sheet-practice { display: grid; gap: 6px; }
-  .practice-summary { grid-area: practice; min-width: 0; display: grid; gap: 6px; }
-  .app.wide.has-practice { overflow-anchor: none; grid-template-areas: "top top" "practice side" "canvas side" "results side"; grid-template-rows: auto auto auto 1fr; }
-  .app.wide .practice-summary { align-self: start; }
-  .app.wide .head { position: sticky; top: 0; z-index: 5; }
-  /* Reserve the measured dock, including wrapped pressure labels. */
-  .app.wide .side { scroll-padding-top: var(--pump-height); position: sticky; top: var(--gap); align-self: start; max-height: calc(100dvh - 2 * var(--gap) - 44px - var(--dock-space)); overflow: auto; }
-  .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px var(--gap) calc(8px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(10, 16, 24, 0.14); }
-  .dock > :global(*) { max-width: 1976px; margin: 0 auto; }
-  .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 6px 7px; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); }
-  .scenario-heading { display: flex; flex: 1 1 280px; min-width: 0; align-items: center; gap: 8px; }
-  .nav-group { display: contents; }
-  .top h1 { margin: 0; font-size: clamp(15px, 1.6vw, 19px); font-weight: 750; letter-spacing: -0.015em; line-height: 1.18; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .switch-scenario { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(24, 95, 209, 0.25); }
-  .switch-scenario:hover { filter: brightness(1.06); }
-  .view-switch { display: flex; gap: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--band); overflow: hidden; }
-  .view-switch button { min-height: 44px; padding: 0 9px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; white-space: nowrap; }
-  .view-switch button + button { border-left: 1px solid var(--line); }
-  .view-switch button:hover { color: var(--ink); }
-  .view-switch button.on { background: var(--surface); color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
-  .drills-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 44px;
-    padding: 0 10px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--ink);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 650;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .drills-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  .drills-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-  .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
-  .deck-stage { grid-area: deck; display: grid; gap: 10px; min-width: 0; align-content: start; }
-  .scenario-heading .scenario-title { flex: 1 1 115px; min-width: 0; }
-  .history { display: flex; gap: 0; margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
-  .history button { height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; font-weight: 600; font-size: 13px; cursor: pointer; }
-  .history button + button { border-left: 1px solid var(--line); }
-  .history button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
-  .history button:disabled { opacity: 0.38; cursor: default; }
   .notice { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 10px; background: var(--panel); color: var(--panel-ink); border: 1px solid var(--panel-line); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-float); }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: max-content; }
   .notice button { min-height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
-  .gear { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); font-size: 18px; cursor: pointer; color: var(--ink); }
-  .gear:hover { border-color: var(--line-strong); background: var(--accent-soft); color: var(--accent); }
-  .scenario { position: relative; min-width: 0; max-width: 420px; }
-  .scenario > summary { list-style: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; font-weight: 650; font-size: 13px; }
-  .scenario > summary:hover { border-color: var(--line-strong); background: var(--accent-soft); }
-  .scenario > summary::-webkit-details-marker, .help > summary::-webkit-details-marker { display: none; }
-  .scenario-title { display: grid; gap: 1px; min-width: 0; }
-  .scenario-label { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
-  .help { position: relative; flex: none; }
-  .help > summary { display: grid; place-items: center; list-style: none; }
-  .help .scenario-menu { max-width: min(320px, calc(100vw - 76px)); }
-  .more-file[open] { display: grid; }
-  .more-file > summary { min-height: 44px; padding: 11px 12px; cursor: pointer; font-size: 14px; border-radius: 6px; }
-  .more-file > summary:hover { background: var(--accent-soft); }
-  .more-file > button { display: block; width: 100%; }
-  .scenario-menu { max-height: calc(100dvh - 130px); overflow-y: auto; position: absolute; right: 0; top: 50px; z-index: 65; width: max-content; min-width: 100%; max-width: min(420px, calc(100vw - 16px)); display: grid; padding: 6px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); box-shadow: var(--shadow-float); }
-  .scenario-menu :is(button, a) { min-height: 44px; padding: 0 12px; text-align: left; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font-size: 14px; cursor: pointer; position: relative; }
-  .scenario-menu a { display: flex; align-items: center; text-decoration: none; }
-  .scenario-menu :is(button, a):hover:not(:disabled) { background: var(--accent-soft); }
-  .scenario-menu button:disabled { opacity: 0.45; cursor: default; }
-  .scenario-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
-  .pump { grid-area: pump; display: grid; gap: var(--gap); align-content: start; }
-  .line-tools { display: grid; gap: 6px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 8px 10px; }
-  .field { display: grid; gap: 6px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-  .line-name-field { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
-  .field input { height: 44px; min-width: 0; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); padding: 0 10px; font-size: 14px; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; }
-  @media (min-width: 1024px) {
-    .line-name-field input { height: 34px; font-size: 13.5px; }
-  }
-  .canvas { grid-area: canvas; min-width: 0; }
-  .side { grid-area: side; display: grid; gap: var(--gap); align-content: start; }
-  .results { grid-area: results; display: grid; gap: var(--gap); min-width: 0; }
   .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
   .card summary { cursor: pointer; color: var(--accent); }
   .card[open] summary { margin-bottom: 12px; }
@@ -1722,121 +1435,6 @@
   td, th { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
   td:first-child, th:first-child { text-align: left; }
 
-  /* Phones (UX.md §8): one screen, no page scroll; the sheet sits below the canvas. */
-  .app.phone {
-    height: var(--viewport-height, 100dvh);
-    overflow: hidden;
-    padding: 8px 8px calc(var(--sheet-closed) + 4px);
-    gap: 6px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "pump" "canvas";
-    grid-template-rows: auto auto minmax(0, 1fr);
-  }
-  .app.phone.has-practice { grid-template-areas: "top" "pump" "practice" "canvas"; grid-template-rows: auto auto auto minmax(0, 1fr); }
-  .operating-header { display: contents; }
-  /* In a short window, long supply or practice readings scroll within their own row. */
-  .app.phone.short-portrait {
-    grid-template-areas: "top" "pump" "canvas";
-    grid-template-rows: auto minmax(0, max-content) minmax(min(234px, calc(var(--viewport-height) / 2)), 1fr);
-  }
-  .short-portrait .operating-header {
-    display: flex; flex-direction: column; gap: 6px; grid-area: pump; overflow-y: auto;
-  }
-  .short-portrait .operating-header > * { flex: none; }
-  .app.phone.short-portrait .scenario-heading { flex-basis: 0; }
-  .compact-scenario {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; max-width: 100%; min-height: 44px; padding: 4px 9px;
-    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer;
-  }
-  .compact-scenario span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2; }
-  .compact-scenario em { font-style: normal; color: var(--accent); flex: none; font-size: 12px; }
-  .app.phone:not(.landscape) .top {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto auto;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-  }
-  .app.phone:not(.landscape) .scenario-heading { grid-row: 1; grid-column: 1; min-width: 0; }
-  .app.phone:not(.landscape) .scenario { grid-row: 1; grid-column: 2; }
-  .app.phone:not(.landscape) .help { grid-row: 1; grid-column: 3; }
-  .app.phone:not(.landscape) .top > .gear { grid-row: 1; grid-column: 4; }
-  .app.phone:not(.landscape) .scenario-heading h1 { width: 100%; min-width: 0; font-size: 14px; }
-  .app.phone:not(.landscape) .nav-group {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-  }
-  .app.phone:not(.landscape) .view-switch { flex: 1 1 0; min-width: 0; }
-  .app.phone:not(.landscape) .view-switch button { flex: 1 1 auto; min-height: 44px; padding: 0 5px; font-size: 12px; }
-  .app.phone:not(.landscape) .drills-btn { flex: none; padding: 0 7px; font-size: 12px; }
-  .app.phone:not(.landscape) .scenario > summary { padding: 0 9px; font-size: 12.5px; }
-  @media (max-width: 1023.98px) {
-    .pump-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  .app.phone .scenario-menu .history { margin: 0; }
-  .app.phone .scenario-menu .history button { width: auto; padding: 0 8px; }
-  .app.phone .scenario-menu .word { display: inline; }
-  .app.phone:not(.landscape) .history { margin-left: 0; margin-right: auto; }
-  .landscape .scenario-title h1 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-  .landscape .scenario-label { display: none; }
-  .app.phone .scenario > .scenario-menu { right: -96px; }
-  /* Svelte trims a leading space inside the span, so the gap after the arrow is a margin. */
-  .word { margin-left: 0.35em; }
-  @media (min-width: 768px) and (max-width: 1180px) {
-    .top .word { display: none; }
-    .history button { min-width: 44px; padding: 0 8px; }
-    .scenario-heading { flex: 1 1 200px; }
-    .switch-scenario { padding: 0 9px; font-size: 12px; }
-    .view-switch button { padding: 0 7px; font-size: 12px; }
-    .drills-btn { padding: 0 8px; font-size: 12px; }
-    .scenario > summary { padding: 0 8px; font-size: 12px; }
-  }
-  .app.phone .word { display: none; }
-  .app.phone .history button { min-width: 44px; padding: 0; font-size: 20px; }
-  .app.phone .canvas { min-height: 0; display: flex; flex-direction: column; }
-  .app.phone .canvas > :global(.canvas) { flex: 1; min-height: 0; height: auto; }
-  .practice-entry { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; padding: 8px; cursor: pointer; }
-  .practice-short { grid-area: practice; min-height: 44px; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; }
-  .app.phone.landscape, .app.phone.landscape.has-practice {
-    padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
-    grid-template-columns: minmax(0, 1fr) clamp(350px, 40vw, 380px);
-    grid-template-areas: "top top" "canvas side";
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .app.phone.landscape .top { gap: 4px 6px; padding: 4px 8px; }
-  .app.phone.landscape .scenario-heading { flex: 1 1 160px; min-width: 120px; }
-  .app.phone.landscape .scenario-heading h1 { width: 100%; font-size: 13.5px; }
-  .app.phone.landscape .compact-scenario { min-height: 40px; font-size: 13px; padding: 2px 8px; }
-  .app.phone.landscape .view-switch button,
-  .app.phone.landscape .drills-btn,
-  .app.phone.landscape .switch-scenario,
-  .app.phone.landscape .scenario > summary { min-height: 40px; height: 40px; font-size: 12px; padding: 0 8px; }
-  .app.phone.landscape .gear,
-  .app.phone.landscape .history button { width: 40px; height: 40px; min-width: 40px; }
-  .landscape-panel { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; border-radius: var(--radius); scroll-padding-top: var(--pump-height); }
-  .landscape-pump { position: sticky; top: 0; z-index: 8; background: var(--bg); }
-  /* Panel-mode views (Panel de bomba / Redes) must always override portrait, short-portrait, and landscape lay grids. */
-  .app.panel-mode,
-  .app.wide.panel-mode,
-  .app.phone.panel-mode,
-  .app.phone.short-portrait.panel-mode,
-  .app.phone.landscape.panel-mode {
-    height: auto;
-    min-height: var(--viewport-height, 100dvh);
-    overflow: visible;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "top" "deck";
-    grid-template-rows: auto auto;
-    padding-bottom: 24px;
-  }
-  .app.phone.panel-mode {
-    padding: 8px 8px 24px;
-  }
-  @media (max-width: 1023px) { .field input { font-size: 16px; } }
   .lazy-note, .lazy-err {
     margin: 0;
     padding: 18px 14px;

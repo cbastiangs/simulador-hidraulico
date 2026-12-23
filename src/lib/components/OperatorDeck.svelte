@@ -16,6 +16,9 @@
   import NumberField from "./NumberField.svelte";
   import HydrantControls from "./HydrantControls.svelte";
   import PumpCurvePanel from "./PumpCurvePanel.svelte";
+  import SupplyPanel from "./SupplyPanel.svelte";
+  import TankPanel from "./TankPanel.svelte";
+  import TruckPanel from "./TruckPanel.svelte";
 
   // Interactive Pump Panel (docs/UX.md "Interactive Pump Panel, Act I.3").
   // Mirrors the fireground pump operator's panel: compound intake gauge, master
@@ -717,15 +720,24 @@
     {/if}
   </section>
 
-  <!-- Live Pump Curve (when CX pump curve is installed) -->
-  {#if source.pump}
-    <details class="curve-drawer">
-      <summary>Curva de bomba y punto de operación</summary>
-      <div class="curve-inner">
-        <PumpCurvePanel {scenario} operation={pumpResult.pump} {ghostPoint} {onIntent} />
-      </div>
-    </details>
-  {/if}
+  <!-- The truck, its water and its curve in full: the tools the lay's pump used to carry. -->
+  <details class="curve-drawer">
+    <summary>Camión: salidas, tanque y perfiles guardados</summary>
+    <div class="curve-inner"><TruckPanel {scenario} {onIntent} /></div>
+  </details>
+  <details class="curve-drawer">
+    <summary>Agua: datos del tanque, hidrante o piscina</summary>
+    <div class="curve-inner">
+      {#if source.hydrant || source.pool}<SupplyPanel {scenario} operation={pumpResult.pump} {onIntent} />
+      {:else}<TankPanel {scenario} {tank} flowGpm={totalFlow} running={clockRunning} {onIntent} onToggle={onToggleClock} />{/if}
+    </div>
+  </details>
+  <details class="curve-drawer">
+    <summary>{source.pump ? "Curva de bomba y punto de operación" : "Curva de bomba (sin instalar)"}</summary>
+    <div class="curve-inner">
+      <PumpCurvePanel {scenario} operation={pumpResult.pump} {ghostPoint} {onIntent} />
+    </div>
+  </details>
 </section>
 
 <style>

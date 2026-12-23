@@ -38,7 +38,7 @@
     selection: Selection | null;
     /** Show the whole lay ("Ver todo"). */
     onFit: () => void;
-    /** Clear the selection; on a phone this also closes the sheet. */
+    /** Clear the selection: no part is open. */
     onDeselect: () => void;
     onEnd: () => void;
   } = $props();
@@ -53,7 +53,7 @@
   const geometry = (s: Segment): string =>
     s.sections.map((x) => `${x.endElevationM}/${x.runM ?? ""}`).join(",") + (childrenOf(s).length ? `[${childrenOf(s).map(geometry).join("|")}]` : "");
 
-  /** Laid out, and not in a closed sheet. */
+  /** Laid out. */
   function shown(el: Element) {
     const r = el.getBoundingClientRect();
     return !el.closest("[inert]") && r.width + r.height > 0;
@@ -76,7 +76,7 @@
     text: () => string;
     /** Null: a card in the middle of the screen. */
     target: () => Element | null;
-    /** Runs once as the step opens: frame the lay, close the sheet. */
+    /** Runs once as the step opens: frame the lay, close the open part. */
     enter?: () => void;
     /** Moves on by itself once this holds; otherwise the popover has a button. */
     done?: () => boolean;
@@ -100,10 +100,10 @@
       title: "Moverse por el dibujo",
       text: () =>
         phone
-          ? "Un dedo arrastra el dibujo; dos dedos lo acercan o alejan (pellizco). «Ver todo» lo muestra completo."
-          : "Arrastra el fondo para moverlo; la rueda del ratón acerca o aleja. «Ver todo» lo muestra completo.",
+          ? "Un dedo arrastra el dibujo; dos dedos lo acercan o alejan. En «Vista», «Ver todo» lo muestra completo."
+          : "Arrastra el fondo para moverlo; la rueda del ratón acerca o aleja. En «Vista», «Ver todo» lo muestra completo.",
       // A card in the empty building above the lay, not a highlight: it covers neither the lay nor the
-      // buttons it names (− + Ver todo), and the person may try the gestures before going on.
+      // drawer, and the person may try the gestures before going on.
       target: () => null,
     },
     {
@@ -114,14 +114,14 @@
     {
       title: "Cerrar un pitón",
       // Wide: the drawn lever, clicked in place. Phone: the lever is too small to aim at (§8.1), so the
-      // nozzle is selected first and its panel's button is the target.
+      // nozzle is opened first and its button in the list is the target.
       text: () =>
         !phone
           ? "Haz clic en la manija, la palanca sobre el pitón, para cerrarlo."
           : selection?.kind === "nozzle"
-            ? "Ahora toca «Abierta», en el panel, para cerrar la manija."
-            : "Toca el pitón para seleccionarlo.",
-      target: () => (phone ? (selection?.kind === "nozzle" ? find("manija") : find("nozzle")) : baleOnCanvas() ?? find("nozzle")),
+            ? "Ahora toca «Abierta», en la lista, para cerrar la manija."
+            : "Toca «Pitón» en la lista para abrirlo.",
+      target: () => (phone ? (selection?.kind === "nozzle" ? find("manija") : find("nozzle-row")) : baleOnCanvas() ?? find("nozzle")),
       enter: () => (onDeselect(), onFit()),
       done: () => openBales(scenario) < start.open,
       applies: () => hasBale(scenario),
@@ -146,9 +146,8 @@
     },
     {
       title: "Mangueras",
-      text: () => `Toca una manguera para cambiar diámetro o largo. ${phone ? "Mantén pulsado" : "Clic derecho"} para más.`,
-      target: () => find("hose"),
-      // Closes the dragged hose's toolbar, which would cover the lay.
+      text: () => phone ? "Toca una manguera, en la lista o en la calle, para cambiar su diámetro o su largo." : "Toca una manguera para cambiar diámetro o largo. Clic derecho para más.",
+      target: () => (phone ? find("hose-row") : find("hose")),
       enter: () => (onDeselect(), onFit()),
       // A new selection: dragging a coupling, the step before, already selects its hose.
       done: () => selection?.kind === "section" && selection !== start.selection,
@@ -156,13 +155,13 @@
     },
     {
       title: "Dónde se gasta la presión",
-      text: () => "En el pitón, en la fricción de las mangueras y en la altura.",
+      text: () => "La lista sigue el agua desde la bomba: cada manguera y cada subida dicen lo que quitan. Al pitón llega lo que queda.",
       target: () => find("budget"),
       enter: () => onDeselect(),
     },
     {
       title: "Volver a verlo",
-      text: () => "Abre Ayuda (?) para repetir el recorrido o consultar métodos y fuentes. En «Cambiar escenario» puedes elegir ejemplos y prácticas.",
+      text: () => "En el menú ☰, «Ayuda y recorrido» lo repite. Toca el nombre de la tendida para elegir ejemplos y prácticas.",
       target: () => find("help"),
       button: "Listo",
     },
@@ -188,7 +187,7 @@
       popoverClass: "tour",
       onDestroyed: finish,
     });
-    // Follows the camera and the sheet: the target moves, or is drawn anew, without a scroll or resize.
+    // Follows the camera and the drawer: the target moves, or is drawn anew, without a scroll or resize.
     timer = setInterval(() => {
       if (!tour || at < 0) return;
       const target = steps[order[at]].target();

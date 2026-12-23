@@ -37,7 +37,7 @@
   "guide": {
     "purpose": "Paquete de altura conectado a una salida de columna húmeda (gabinete) a {p:100}: {l:45} de 1¾″ con boquilla de chorro sólido 15/16″ ({p:50}).",
     "steps": [
-      "Activa «Rayos X» y pulsa «Fijar A» para guardar el caudal y la línea piezométrica del chorro sólido a {p:50}.",
+      "Abre «Vista», activa «Rayos X» y en «Comparar» toca «Guardar» para conservar el caudal y la línea piezométrica del chorro sólido a {p:50}.",
       "Toca el pitón y cámbialo por un combinado de {p:75} (G-Force 75) o de {p:100} (Turbojet 1720) manteniendo {p:100} en la salida.",
       "Compara los deltas en la barra A → B: con la misma salida de {p:100}, una boquilla de baja presión deja margen para la fricción de la manguera."
     ],

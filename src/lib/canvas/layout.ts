@@ -128,9 +128,6 @@ export type OverlayParams = {
   truck: { x1: number; x2: number; y1: number; y2: number };
   /** The edited line's layout first, then the other lines'. */
   layouts: readonly WorldLayout[];
-  /** Hose captions in world px. */
-  hoseLabels: readonly { x: number; y: number; text: string }[];
-  labelWidth: (text: string) => number;
   /** The signs on the visible canvas, screen px. */
   signs: readonly { x1: number; x2: number; y1: number; y2: number }[];
 };
@@ -165,7 +162,6 @@ export function overlayPosition(
       ...lay.nodes.map((n, i) => box(n.x, n.y, 30, 30, i === lay.nodes.length - 1 ? 130 : 30, 45)),
     ]),
     { ...box(p.truck.x1, p.truck.y1, 0, 0, 0, 0), right: p.truck.x2 * p.zoom - p.camX, bottom: p.truck.y2 * p.zoom - p.camY },
-    ...p.hoseLabels.map((l) => box(l.x, l.y, p.labelWidth(l.text) / 2, 12, p.labelWidth(l.text) / 2, 12)),
     ...p.signs.map((g): Box => ({ left: g.x1, right: g.x2, top: g.y1, bottom: g.y2 })),
   ];
   const obstacles = [...anchors, ...p.layouts.flatMap((lay) =>

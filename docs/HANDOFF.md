@@ -12,9 +12,20 @@ approved the same day, in two steps: first the street (drawing, colours, letteri
 falling water, grip) with today's side panel still beside it, then the drawer that
 replaces the panel.
 
-**Step 1 is built and committed.** `UX.md` §6 lists what the street carries only
-until the drawer exists. Next: show the owner the parts of the drawer that are not
-drawn yet, then build it.
+**Both steps are built.** Step 1 (the street) is `a912ea9`. Step 2 (the drawer, the ☰
+menu, `Vista`, and the truck, water and curve tools inside `Panel de bomba`) was approved
+from drawings, built, liked by the owner and committed on 2026-12-23.
+`UX.md` §6 describes it and `design/drawer-*.png` and `menu-and-view.png` are what was
+approved. Next: `Panel de bomba` in the look of sketch 4. Propose it first.
+
+Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open part),
+`ReadingCards`, `MainMenu`, `HeaderTools`, `src/lib/styles/street-ui.css`, and
+`src/lib/canvas/tools.ts` (what the drawer asks of the street). The old side panel, pump
+header, bottom sheet and pressure bar are deleted.
+
+Still in the older look, on purpose: the guide and comparison bars, the results under the
+street, the scenario picker and other dialogs, a pump without hoses, `Panel de bomba`,
+`Escena y Fuego` and the special scenarios.
 
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.
 The street comes from 6, the controls from 1, the lettering from 4, and
@@ -25,8 +36,8 @@ Notes that are not in `UX.md`:
 - **The big nozzle from 2 is out of the default** (owner, 2026-12-22). They wanted
   it to teach the twist, the usual pattern order and the gallonage, not to be the
   everyday control. It can return as an option or a tooltip, or inside the 3D view.
-  The app's `NozzleCloseUp` already lets you turn the ring and the collar, so
-  nothing needs redrawing.
+  `NozzleCloseUp` already lets you turn the ring and the collar, so nothing needs
+  redrawing. Since step 2 only the `/boquillas` sheet shows it.
 - **`Escena y Fuego` stays one tap away on a computer**, as a third tab. On the
   phone it moves into the menu. `Simulacros` is in the menu on both.
 - **The street was the main risk, and it held.** The tenth floor fits without
@@ -76,10 +87,10 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 ## Repo
 
-- Branch `feature/readable-lay`, five commits ahead of `master`, **not
+- Branch `feature/readable-lay`, six commits ahead of `master`, **not
   pushed**: `303cb79` (fixes), `ad97d76` (branched lays open on their hoses,
   hose labels), `99c51c0` and `4e5eb2f` (docs), then the
-  street.
+  street and the drawer.
 - Checked 2026-12-23: 203 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
@@ -92,13 +103,14 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 - Hydraulics first. Fire waits until the hydraulics are as good as they can be
   (`ROADMAP.md`, "Order").
 - A phone has three jobs (`ROADMAP.md` §1, "Phone scope").
+- The pressure split bar comes back later as an option in `Vista`, not now
+  (2026-12-23, `ROADMAP.md` §10e item 10).
 - The new `Tendida`, day and night (2026-12-23, `UX.md` §5 and §6). It replaces
   October's main screen. The 1:1 scale by default still stands.
 
 ## Open: ask, do not assume
 
-1. **The parts of `Tendida` not drawn yet** (`UX.md` §6, last list): show each one
-   before building it.
+1. **Push or merge the branch.**
 2. **Hiding features while polishing:** the drills, `Escena y Fuego` and the
    four special scenarios (relay, siamese, standpipe, PLT-11). Proposed; the
    owner answered "okay…", which is not a clear yes. The combined drawing hides
@@ -177,12 +189,13 @@ Measured on the built app, 2026-12-22:
 
 1. ~~Write it into `UX.md` §5 and §6, and the stream's fall into `MODEL.md` §3.14.~~
    Done 2026-12-23.
-2. If hiding is confirmed, the ways in are `+page.svelte:1015` (`Escena`),
-   `:1019` (drills button) and `:589` (drill links); `AcademyDialog.svelte:214`;
+2. If hiding is confirmed, the ways in are, in `+page.svelte`, the header tabs, the `menu` entries and
+   `openLink` (drill links); `AcademyDialog.svelte:214`;
    `FieldManualDialog.svelte:135`; and `ScenarioPicker.svelte:139,147`. Drills
    shipped in 2026.12.18, so an old link or QR code should open the normal
    simulator with a short message. Update `ROADMAP.md` §1 and the availability principle in `UX.md`.
-3. Build `Tendida`, with before and after pictures at 390, 1024 and 1440 px.
+3. ~~Build `Tendida`, with before and after pictures at 390, 1024 and 1440 px.~~
+   Done 2026-12-23.
 4. Then `Panel de bomba`.
 
 ## Drills: what the walk found (parked)

@@ -10,8 +10,6 @@ export type FlowUnit = "gpm" | "L/min";
 export type LengthUnit = "m" | "ft";
 export type UnitPreferences = { pressure: PressureUnit; flow: FlowUnit; length: LengthUnit };
 
-/** How equipment is worked: drawn as equipment (Operate, Close-up) or with plain fields and buttons. Both are complete. */
-export type ControlStyle = "drawn" | "plain";
 export type ViewPreferenceKey = "gauges" | "scale";
 export type ThemePreference = "auto" | "light" | "dark";
 
@@ -40,14 +38,6 @@ function loadUnits(): { value: UnitPreferences; corrupt: boolean } {
     };
   } catch (error) {
     return { value: { ...DEFAULT_UNITS }, corrupt: error instanceof StorageError && error.code === "decode" };
-  }
-}
-
-function loadControls(): ControlStyle {
-  try {
-    return readText("controls") === "plain" ? "plain" : "drawn";
-  } catch {
-    return "drawn";
   }
 }
 
@@ -149,14 +139,6 @@ export function setUnit<K extends keyof UnitPreferences>(key: K, value: UnitPref
       preferenceStatus.error = WRITE_ERROR;
     }
   }
-}
-
-/** The control style JunctionPanel and Inspector read. */
-export const prefs = $state({ controls: loadControls() });
-
-export function setControls(style: ControlStyle) {
-  prefs.controls = style;
-  persist(() => writeText("controls", style));
 }
 
 /** The second method solved beside the first, or none; a view choice, never part of the document (D5). */

@@ -16,6 +16,8 @@ import { PX_PER_M, type Bounds } from "$lib/geometry/world.ts";
 const MIN_FIT_ZOOM = 0.12;
 /** The opening view never starts smaller: about 4 px a metre, a floor 13 px tall. */
 const MIN_START_ZOOM = 0.3;
+/** Unless the lay climbs so high that its top sign would be cut off. */
+const MIN_TALL_ZOOM = 0.18;
 
 export type CameraAnchor = { x: number; y: number; px: number; py: number };
 
@@ -24,11 +26,11 @@ export type CameraDeps = {
   world(): { width: number; height: number };
   /** The visible viewport, in px. */
   viewport(): { width: number; height: number };
-  /** Height under the phone's sheet, kept clear of the ground. */
-  cover(): number;
   /** The fitted world bounds and the box they must fit into. */
   fitBounds(): Bounds;
   fitViewport(): { width: number; height: number };
+  /** The highest coupling, metres, and the room its sign needs above it, px. */
+  headroom(): { topM: number; px: number };
   /** What the opening view must hold: truck and nozzle, and the landing point on a computer. */
   startBounds(): Bounds;
   /** The filled world bounds: the mapping a zoom anchor holds. */
@@ -67,7 +69,10 @@ export function createCanvasCamera(deps: CameraDeps) {
     if (view.width === 0) return 1;
     const w = (bounds.maxX - bounds.minX) * PX_PER_M;
     const h = (bounds.maxY - bounds.minY) * PX_PER_M * vs;
-    return Math.min(2.2, Math.max(least, Math.min(view.width / w, view.height / h)));
+    const { topM, px } = deps.headroom();
+    const signs = topM > bounds.minY ? Math.max(20, view.height - px) / ((topM - bounds.minY) * PX_PER_M * vs) : Infinity;
+    const floor = Math.min(least, Math.max(MIN_TALL_ZOOM, signs));
+    return Math.min(2.2, Math.max(floor, Math.min(view.width / w, view.height / h, signs)));
   };
   const fitZoom = $derived(zoomFor(deps.fitBounds(), MIN_FIT_ZOOM));
 
@@ -89,7 +94,7 @@ export function createCanvasCamera(deps: CameraDeps) {
     const world = deps.world();
     const view = deps.viewport();
     const stageW = world.width * zoom;
-    const stageH = world.height * zoom + deps.cover();
+    const stageH = world.height * zoom;
     x = Math.min(Math.max(0, stageW - view.width), Math.max(0, nextX));
     y = Math.min(Math.max(0, stageH - view.height), Math.max(0, nextY));
     clearTimeout(glideTimer);
@@ -97,13 +102,19 @@ export function createCanvasCamera(deps: CameraDeps) {
     if (glide) glideTimer = setTimeout(() => (glide = false), 300);
   }
 
+  let lastHeight = 0;
+  let lastMaxY = 0;
   // A zoom or resize that shrinks the world pulls the camera back inside it.
   $effect(() => {
     const world = deps.world();
     const view = deps.viewport();
     const maxX = Math.max(0, world.width * zoom - view.width);
-    const maxY = Math.max(0, world.height * zoom + deps.cover() - view.height);
+    const maxY = Math.max(0, world.height * zoom - view.height);
     untrack(() => {
+      // The street keeps its foot when its height changes, as when a phone's layout settles.
+      if (view.height !== lastHeight && Math.abs(y - lastMaxY) < 2) y = maxY;
+      lastHeight = view.height;
+      lastMaxY = maxY;
       if (x < 0 || x > maxX) x = Math.min(maxX, Math.max(0, x));
       if (y < 0 || y > maxY) y = Math.min(maxY, Math.max(0, y));
     });
@@ -189,15 +200,14 @@ export function createCanvasCamera(deps: CameraDeps) {
   }
 
   /** Move the camera so a world point sits in the middle of the visible canvas; only if it is near an edge, unless `always`. */
-  function centreOn(p: { x: number; y: number }, cover: number, always = false) {
+  function centreOn(p: { x: number; y: number }, always = false) {
     const view = deps.viewport();
     const sx = p.x * zoom;
     const sy = p.y * zoom;
-    const visible = view.height - cover;
     const margin = 40;
-    const outY = sy < y + margin || sy > y + visible - margin;
+    const outY = sy < y + margin || sy > y + view.height - margin;
     const outX = sx < x + margin || sx > x + view.width - margin;
-    if (always || outX || outY) moveCamera(always || outX ? sx - view.width / 2 : x, always || outY ? sy - visible / 2 : y, true);
+    if (always || outX || outY) moveCamera(always || outX ? sx - view.width / 2 : x, always || outY ? sy - view.height / 2 : y, true);
   }
 
   return {

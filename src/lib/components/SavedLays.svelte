@@ -50,7 +50,7 @@
 <dialog bind:this={dialog} onclose={onClose} onclick={e => e.target === dialog && onClose()} aria-labelledby="saved-title">
   <div class="box">
     <header><h2 id="saved-title">Mis líneas</h2><button type="button" onclick={onClose} aria-label="Cerrar Mis líneas">✕</button></header>
-    <p>Tu tendida actual se guarda sola en este navegador. «Guardar copia» crea una versión independiente que también puedes reabrir desde «Cambiar escenario → Mis líneas». Exporta un archivo para conservarla fuera de este dispositivo.</p>
+    <p>Tu tendida actual se guarda sola en este navegador. «Guardar copia» crea una versión independiente que también puedes reabrir tocando el nombre de la tendida, en «Mis líneas». Exporta un archivo para conservarla fuera de este dispositivo.</p>
     <form onsubmit={e => { e.preventDefault(); save(scenario, name); }}>
       <label>Guardar la tendida actual<input aria-label="Nombre de la copia" bind:value={name} maxlength="80" required /></label>
       <button type="submit" class="primary" disabled={!ready || !name.trim()}>Guardar copia</button>

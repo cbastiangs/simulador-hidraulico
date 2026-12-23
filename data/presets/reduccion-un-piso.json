@@ -92,7 +92,7 @@
     "steps": [
       "Selecciona el acople entre los tramos: es la reducción.",
       "Mira su pérdida: 0 hasta {q:350} y {p:10} por encima, la regla de entrenamiento.",
-      "Compara la fricción de cada tramo en la barra de presión."
+      "Compara en la lista la fricción de cada tramo."
     ],
     "expect": "A unos {q:95} la reducción no suma pérdida; casi toda la fricción está en el tramo de 1½″."
   }

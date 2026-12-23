@@ -1,0 +1,56 @@
+/* The street's controls (docs/UX.md §5): square signs show or select, round
+   buttons change something, filled means on, amber only means wrong. Shared by
+   the header, the reading cards, the drawer, the ☰ menu and `Vista`. */
+.st {
+  background: var(--street-sign);
+  color: var(--street-ink);
+  font-family: var(--font-street);
+  font-size: 17px;
+  line-height: 1.2;
+}
+.st :is(button, select, input) { font-family: inherit; color: inherit; }
+.st :is(button, a, input, select, [tabindex]):focus-visible { outline: 3px solid var(--street-water); outline-offset: 2px; }
+.st button { cursor: pointer; }
+.st button:disabled { cursor: default; opacity: 0.4; }
+
+.st-round {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 3.5px solid var(--street-ink);
+  border-radius: 50%;
+  background: var(--street-sign);
+  touch-action: manipulation;
+}
+.st-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 3px solid var(--street-ink);
+  border-radius: 22px;
+  background: var(--street-sign);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.st-pill.on { background: var(--street-ink); color: var(--street-sign); }
+.st-pill.fix { background: var(--street-warn); color: var(--street-on-warn); }
+/* A small button whose touch area is still 44 px tall. */
+.st-small { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 600; }
+.st-small > span { padding: 4px 11px 3px; border: 2px solid var(--street-ink); border-radius: 16px; }
+.st-link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 600; text-align: left; }
+.st-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; background: none; }
+.st-menu { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; font-size: 21px; font-weight: 600; text-align: left; text-decoration: none; color: inherit; }
+.st-warn { display: flex; align-items: flex-start; gap: 6px; }
+.st-warn > svg { flex: none; margin-top: -1px; }
+.st-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (hover: hover) {
+  .st :is(.st-round, .st-pill:not(.on, .fix), .st-icon, .st-menu):hover:not(:disabled) { background: color-mix(in srgb, var(--street-ink) 10%, var(--street-sign)); }
+}

@@ -35,22 +35,6 @@ export const enduranceLabel = (minutes: number) => minutes < 1
 export const isUnderRated = (nozzle: Pick<ScenarioNozzle, "design" | "kind" | "ratedPressurePsi">, state: SeriesResult["state"], nozzlePsi: number | null) =>
   nozzle.design !== "open-end" && nozzle.kind !== "automatic" && state === "flowing" && nozzlePsi !== null && nozzlePsi < nozzle.ratedPressurePsi * 0.95;
 
-/** Read the solver's local flow, which can exceed the selected nozzle's flow. */
-export function sectionFlowGpm(result: SeriesResult, index: number): number | null {
-  if (result.pump?.flowGpm === null || result.state === "unbalanced") return null;
-  const term = result.terms.find(t => t.lawId === "hose.friction" && t.sectionIndex === index);
-  return term?.lawId === "hose.friction" ? term.inputs.flowGpm : result.flowGpm;
-}
-
-/** Prefer the fitting's own term, including a shared-feed fitting at a wye. */
-export function jointFlowGpm(result: SeriesResult, index: number): number | null {
-  if (result.pump?.flowGpm === null || result.state === "unbalanced") return null;
-  const term = result.terms.find(t => t.lawId === "appliance.step" && t.joint === index);
-  if (term?.lawId === "appliance.step") return term.inputs.flowGpm;
-  // With no stepped term, the joint feeds its downstream hose or the nozzle.
-  return sectionFlowGpm(result, index);
-}
-
 export function balanceMessage(issue: BalanceIssue, units: UnitFormatter, compact = false): string {
   if (issue.step) {
     const { device, aboveGpm, lossPsi } = issue.step;

@@ -84,8 +84,8 @@
   "guide": {
     "purpose": "Una línea de {l:30} de 1½″ con un Turbojet 1720 y una bomba Waterous CX: mira hasta dónde llega el chorro y en qué se gasta la presión.",
     "steps": [
-      "La bomba pide {p:125} y el gobernador sube el giro hasta mantenerla. Mira la barra de presión: pitón, fricción y accesorios.",
-      "Toca «Alcance» bajo el dibujo para ver hasta dónde llega el chorro y con qué datos se calcula.",
+      "La bomba pide {p:125} y el gobernador sube el giro hasta mantenerla. Mira la lista: cuánto quita la manguera y cuánto llega al pitón.",
+      "Mira en la calle hasta dónde llega el chorro. Toca el pitón y «Cómo se calcula» para ver con qué datos.",
       "Toca «Ideal» en la bomba: pone la presión que da al pitón sus {p:100} nominales."
     ],
     "expect": "Unos {q:96} en el pitón con {p:125} en la bomba, y un alcance cercano a {l:44}."

@@ -1,0 +1,144 @@
+<script lang="ts">
+  import { reactionAt, type LineData } from "$hydraulics/scenario.ts";
+  import type { SeriesResult } from "$hydraulics/series.ts";
+  import type { Tank } from "$hydraulics/tank.ts";
+  import { u } from "$lib/display-units.svelte.ts";
+  import { deliveredFlow, enduranceLabel, isUnderRated } from "$lib/readings.ts";
+  import Digits from "./drawer/Digits.svelte";
+  import Icon from "./drawer/Icon.svelte";
+  import type { Selection } from "../../model/selection.ts";
+
+  // The four reading cards (UX.md §6): the whole pump, then this line's nozzle,
+  // friction and reaction, or the tank where the lay has one. A tap opens the
+  // part it reads; it never edits. Amber means wrong, and says what.
+  let {
+    lineScenario,
+    result,
+    pumpResult,
+    branched = false,
+    line = null,
+    totalFlow = null,
+    tank = null,
+    enduranceMin = null,
+    selection = null,
+    onSelect,
+    onOpenTank,
+    compact = false,
+    short = false,
+  }: {
+    lineScenario: LineData;
+    result: SeriesResult;
+    pumpResult: SeriesResult;
+    branched?: boolean;
+    line?: { name: string; color: string } | null;
+    totalFlow?: number | null;
+    tank?: Tank | null;
+    enduranceMin?: number | null;
+    selection?: Selection | null;
+    onSelect: (s: Selection) => void;
+    onOpenTank?: () => void;
+    /** A phone's width; `short` also a phone's height. */
+    compact?: boolean;
+    short?: boolean;
+  } = $props();
+
+  const unavailable = $derived(pumpResult.pump?.pressurePsi === null && pumpResult.pump?.status !== "empty");
+  const pumpPsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : lineScenario.source.pressurePsi);
+  const pumpFlow = $derived(branched ? totalFlow : deliveredFlow(pumpResult));
+  const hasLine = $derived(lineScenario.sections.length > 0);
+  const openEnd = $derived(lineScenario.nozzle.design === "open-end");
+  const flowing = $derived(hasLine && result.state === "flowing" && !unavailable);
+
+  const nozzleFlow = $derived(flowing ? result.flowGpm : 0);
+  const nozzlePsi = $derived(hasLine && !unavailable ? result.nozzlePressurePsi : null);
+  const frictionPsi = $derived(
+    flowing ? result.terms.filter((t) => t.lawId === "hose.friction").reduce((sum, t) => sum + t.valuePsi, 0) : 0,
+  );
+  const frictionPct = $derived(
+    flowing && pumpPsi !== null && pumpPsi > 0 ? Math.round((frictionPsi / pumpPsi) * 100) : null,
+  );
+  const reaction = $derived(
+    hasLine && !unavailable
+      ? reactionAt(lineScenario, { flowGpm: nozzleFlow, nozzlePressurePsi: nozzlePsi }, lineScenario.methodId)
+      : null,
+  );
+
+  const low = $derived(flowing && isUnderRated(lineScenario.nozzle, result.state, nozzlePsi));
+  const flowText = (q: number | null) => `${u.q(q, 0)} ${u.flow}`;
+
+  const pumpSub = $derived.by(() => {
+    if (pumpResult.pump?.status === "empty") return "tanque vacío";
+    if (unavailable) return "sin equilibrio";
+    if (pumpResult.pump?.status === "stopped") return "detenida";
+    if (pumpResult.pump?.status === "limited") return `${flowText(pumpFlow)}, al límite`;
+    return flowText(pumpFlow);
+  });
+  const nozzleSub = $derived.by(() => {
+    if (!hasLine) return "sin línea";
+    if (unavailable || result.state === "unbalanced") return "sin equilibrio";
+    if (result.state === "isolated") return "sin agua";
+    if (result.state === "no-pressure") return "no llega";
+    if (result.state === "nozzle-closed") return "cerrado";
+    return flowText(nozzleFlow);
+  });
+
+  const pumpWarn = $derived(unavailable || pumpResult.pump?.status === "limited" || pumpResult.pump?.status === "empty");
+  const nozzleWarn = $derived(low || (hasLine && (unavailable || result.state === "isolated" || result.state === "no-pressure" || result.state === "unbalanced")));
+  const showTank = $derived(tank !== null && !lineScenario.source.hydrant && !lineScenario.source.pool);
+  const whole = (x: number) => String(Math.round(x));
+
+  type Card = { name: string; value: string; unit: string; sub: string; on: boolean; warn: boolean; open?: () => void };
+  const cards = $derived<Card[]>([
+    { name: "Bomba", value: unavailable ? "—" : u.p(pumpPsi, 0), unit: u.pressure, sub: pumpSub, on: selection?.kind === "pump", warn: pumpWarn, open: () => onSelect({ kind: "pump" }) },
+    { name: line?.name ?? (openEnd && hasLine ? "Punta" : "Pitón"), value: nozzlePsi === null ? "—" : u.p(nozzlePsi, 0), unit: u.pressure, sub: nozzleSub, on: selection?.kind === "nozzle", warn: nozzleWarn, open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }) : undefined },
+    { name: "Fricción", value: !hasLine || unavailable ? "—" : u.p(frictionPsi, 0), unit: u.pressure, sub: frictionPct === null ? "sin caudal" : compact ? `${frictionPct} %` : `${frictionPct} % de la bomba`, on: selection?.kind === "section", warn: false, open: hasLine && lineScenario.sections[0].id ? () => onSelect({ kind: "section", id: lineScenario.sections[0].id! }) : undefined },
+    showTank && tank
+      ? { name: "Tanque", value: whole(tank.remainingGal), unit: "gal", sub: tank.remainingGal === 0 ? "vacío" : pumpFlow === 0 ? "sin consumo" : enduranceMin !== null ? enduranceLabel(enduranceMin) : "—", on: false, warn: tank.remainingGal === 0, open: onOpenTank ?? (() => onSelect({ kind: "pump" })) }
+      : { name: "Reacción", value: !hasLine || unavailable ? "—" : whole(flowing && reaction ? reaction.lbf : 0), unit: "lbf", sub: flowing && reaction ? `${whole(reaction.kgf)} kgf` : "0 kgf", on: false, warn: false, open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }) : undefined },
+  ]);
+</script>
+
+<section class="cards st" class:compact class:short aria-label="Lecturas clave">
+  {#each cards as c, i (i)}
+    <button type="button" class:on={c.on} class:warn={c.warn} disabled={!c.open} onclick={c.open}>
+      <span class="name"><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={short ? 15 : 18} />{/if}</span>
+      <strong><Digits text={c.value} /><em>{c.unit}</em></strong>
+      <small>{c.sub}</small>
+    </button>
+  {/each}
+</section>
+
+<style>
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 86px; border: 2.5px solid var(--street-ink); border-radius: 4px; overflow: hidden; }
+  button { display: grid; grid-template: auto auto / auto minmax(0, 1fr); align-content: center; align-items: baseline; column-gap: 10px; min-width: 0; padding: 0 12px; border: 0; background: none; text-align: left; white-space: nowrap; }
+  button + button { border-left: 2.5px solid var(--street-ink); }
+  .cards button:disabled { opacity: 1; }
+  .name { grid-column: 1 / -1; display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; font-size: 17px; font-weight: 600; }
+  .name span { overflow: hidden; text-overflow: ellipsis; }
+  .name :global(svg) { flex: none; }
+  strong { font-size: 41px; font-weight: 700; line-height: 1; }
+  em { margin-left: 5px; font-size: 21px; font-style: normal; font-weight: 600; }
+  small { overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 500; }
+  .on { background: var(--street-ink); color: var(--street-sign); }
+  .warn { background: var(--street-warn); color: var(--street-on-warn); }
+  .warn.on { box-shadow: inset 0 0 0 4px var(--street-ink); }
+  .cards button:focus-visible { outline-offset: -4px; }
+  @media (max-width: 1240px) {
+    .cards:not(.compact) button { grid-template: auto auto auto / minmax(0, 1fr); padding: 0 10px; }
+    .cards:not(.compact) strong { font-size: 34px; }
+    .cards:not(.compact) em { font-size: 17px; }
+    .cards:not(.compact) :is(.name, small) { font-size: 14px; }
+  }
+  .compact { height: 76px; }
+  .compact button { grid-template: auto auto auto / minmax(0, 1fr); row-gap: 1px; padding: 0 7px; }
+  .compact :is(.name, em, small) { font-size: 14px; }
+  .compact strong { font-size: 26px; }
+  .compact em { margin-left: 3px; }
+  /* A landscape phone: the detail goes beside the name. */
+  .short { height: 50px; }
+  .short button { grid-template: auto auto / minmax(0, 1fr) auto; column-gap: 4px; padding: 0 6px; }
+  .short .name { grid-area: 1 / 1; }
+  .short small { grid-area: 1 / 2; }
+  .short strong { grid-area: 2 / 1 / 3 / 3; }
+  .short strong { font-size: 21px; }
+</style>

@@ -9,7 +9,7 @@ import type { Scenario } from "../hydraulics/scenario.ts";
 export type Selection =
   | { kind: "section"; id: string }
   | { kind: "joint"; id: string }
-  | { kind: "nozzle"; id: string; reachFirst?: boolean }
+  | { kind: "nozzle"; id: string }
   | { kind: "pump" };
 
 type LineLike = Pick<Scenario, "sections" | "nozzle">;
