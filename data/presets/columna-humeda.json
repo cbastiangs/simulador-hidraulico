@@ -4,7 +4,7 @@
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
-    "name": "Columna húmeda · salida a 100 psi (15/16″ vs neblina)",
+    "name": "Columna húmeda a 100 psi",
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",

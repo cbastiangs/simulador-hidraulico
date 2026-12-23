@@ -4,7 +4,7 @@
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
-    "name": "Bifurcada: 2½″ + 2 líneas de 1½″",
+    "name": "Bifurcada: 2½″ y dos líneas de 1½″",
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",

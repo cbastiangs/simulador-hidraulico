@@ -4,7 +4,7 @@
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
-    "name": "Línea básica · Turbojet 1720",
+    "name": "Línea básica, Turbojet 1720",
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",

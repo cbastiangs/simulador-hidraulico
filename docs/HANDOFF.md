@@ -23,13 +23,21 @@ approved.
 it reads) and `src/lib/components/panel/` (the steel, the list and the water settings).
 It shares the drawer's frame, rows and scales with `Tendida`.
 
+**Choosing a lay is built** (2026-12-23), from approved drawings: `ScenarioPicker`,
+`SavedLays` (its last tab), `LayPicture` and `src/lib/lay-picture.ts`. Next from the same
+drawings: the guide, comparison and limit strip joined to the cards, with brief messages
+at the bottom.
+
+**`feat/greenfield-upgrade` is a test the owner has not audited** (2026-12-23). It lives in
+its own worktree and has its own picker and strip. Take nothing from it before the audit.
+
 Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open part),
 `ReadingCards`, `MainMenu`, `HeaderTools`, `src/lib/styles/street-ui.css`, and
 `src/lib/canvas/tools.ts` (what the drawer asks of the street). The old side panel, pump
 header, bottom sheet and pressure bar are deleted.
 
 Still in the older look, on purpose: the guide and comparison bars, the results under the
-street, the scenario picker and other dialogs, a pump without hoses,
+street, the dialogs other than the lay picker, a pump without hoses,
 `Escena y Fuego` and the special scenarios.
 
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.
@@ -196,7 +204,7 @@ Measured on the built app, 2026-12-22:
    Done 2026-12-23.
 2. If hiding is confirmed, the ways in are, in `+page.svelte`, the header tabs, the `menu` entries and
    `openLink` (drill links); `AcademyDialog.svelte:214`;
-   `FieldManualDialog.svelte:135`; and `ScenarioPicker.svelte:139,147`. Drills
+   `FieldManualDialog.svelte:135`; and the `special` tab of `ScenarioPicker.svelte`. Drills
    shipped in 2026.12.18, so an old link or QR code should open the normal
    simulator with a short message. Update `ROADMAP.md` §1 and the availability principle in `UX.md`.
 3. ~~Build `Tendida`, with before and after pictures at 390, 1024 and 1440 px.~~

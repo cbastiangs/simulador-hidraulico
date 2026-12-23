@@ -4,7 +4,7 @@
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
-    "name": "G-Force: 75 y 100 psi · misma tendida",
+    "name": "G-Force de 75 y 100 psi",
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",

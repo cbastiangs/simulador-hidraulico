@@ -1,92 +1,162 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import type { AppDocument } from "../../model/document.ts";
-  import {
-    readLibraryDetailed,
-    writeLibrary,
-    downloadScenario,
-    downloadQuarantinedRows,
-    type QuarantinedRow,
-    type SavedLay,
-  } from "$lib/library.ts";
-  let { open, scenario, onOpen, onClose }: { open: boolean; scenario: AppDocument; onOpen: (s: AppDocument) => void; onClose: () => void } = $props();
-  let dialog: HTMLDialogElement | undefined = $state();
-  let rows = $state<SavedLay[]>([]);
-  let quarantined = $state<QuarantinedRow[]>([]);
-  let name = $state("");
-  let message = $state("");
-  let removed = $state<SavedLay | null>(null);
-  let ready = $state(false);
-  $effect(() => {
-    if (open && dialog && !dialog.open) {
-      name = scenario.scenario.name; message = ""; removed = null;
-      try {
-        const snap = readLibraryDetailed();
-        rows = snap.rows;
-        quarantined = snap.quarantined;
-        ready = true;
-      } catch {
-        rows = [];
-        quarantined = [];
-        ready = false;
-        message = "No se pudieron leer las líneas guardadas. Puedes exportar la tendida actual; no se sobrescribirá la biblioteca.";
-      }
-      dialog.showModal();
-    } else if (!open && dialog?.open) dialog.close();
-  });
-  function store(next: SavedLay[], text: string, nextQuarantined: QuarantinedRow[] = quarantined) {
-    try { writeLibrary(next, nextQuarantined); rows = next; quarantined = nextQuarantined; message = text; return true; }
-    catch { message = "No se pudo guardar en este navegador. Exporta un archivo para conservar la línea."; return false; }
+  import { readLibraryDetailed, writeLibrary, downloadScenario, downloadQuarantinedRows, type LibrarySnapshot, type QuarantinedRow, type SavedLay } from "$lib/library.ts";
+  import { layPicture } from "$lib/lay-picture.ts";
+  import Icon from "./drawer/Icon.svelte";
+  import LayPicture from "./LayPicture.svelte";
+
+  // `Mis líneas` (UX.md §6): saving, opening and tidying named copies, in the
+  // picker's last tab. Mounted when the tab opens, so it always reads fresh.
+  let { scenario, onOpen }: { scenario: AppDocument; onOpen: (doc: AppDocument) => void } = $props();
+
+  function read(): LibrarySnapshot | null {
+    try { return readLibraryDetailed(); } catch { return null; }
   }
-  function save(s: AppDocument, title: string) {
-    if (!title.trim()) return;
-    const copy = { ...s, scenario: { ...s.scenario, name: title.trim().slice(0, 200) } };
-    store([{ id: crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-"), name: copy.scenario.name, updatedAt: new Date().toISOString(), scenario: copy }, ...rows], "Copia guardada en este navegador.");
+  const found = read();
+  const ready = found !== null;
+  let rows = $state.raw<SavedLay[]>(found?.rows ?? []);
+  let quarantined = $state.raw<QuarantinedRow[]>(found?.quarantined ?? []);
+  // svelte-ignore state_referenced_locally
+  let name = $state(scenario.scenario.name);
+  let message = $state("");
+  let failed = $state(false);
+  /** The row whose actions are open, and whether its name is being typed. */
+  let openId = $state<string | null>(null);
+  let renaming = $state(false);
+  let removed = $state.raw<{ row: SavedLay; index: number } | null>(null);
+  let list: HTMLDivElement;
+
+  const date = (iso: string) => new Date(iso).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" });
+  const newId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
+  const named = (doc: AppDocument, title: string): AppDocument => ({ ...doc, scenario: { ...doc.scenario, name: title } });
+  const focus = async (selector: string) => {
+    await tick();
+    list.querySelector<HTMLElement>(selector)?.focus();
+  };
+
+  function store(next: SavedLay[], text: string, keep: QuarantinedRow[] = quarantined) {
+    try {
+      writeLibrary(next, keep);
+      rows = next;
+      quarantined = keep;
+      message = text;
+      failed = false;
+      return true;
+    } catch {
+      message = "No se pudo guardar en este navegador. Exporta un archivo para no perder la línea.";
+      failed = true;
+      return false;
+    }
+  }
+  function save(doc: AppDocument, title: string, text: string) {
+    const clean = title.trim();
+    if (!clean) return;
+    removed = null;
+    store([{ id: newId(), name: clean, updatedAt: new Date().toISOString(), scenario: named(doc, clean) }, ...rows], text);
   }
   function rename(row: SavedLay, title: string) {
-    if (!title.trim() || title.trim() === row.name) return;
-    store(rows.map(r => r.id === row.id ? { ...r, name: title.trim(), scenario: { ...r.scenario, scenario: { ...r.scenario.scenario, name: title.trim() } }, updatedAt: new Date().toISOString() } : r), "Nombre actualizado.");
+    const clean = title.trim();
+    if (clean && clean !== row.name) store(rows.map((r) => (r.id === row.id ? { ...r, name: clean, scenario: named(r.scenario, clean), updatedAt: new Date().toISOString() } : r)), "Nombre cambiado.");
+    renaming = false;
+    void focus(`[data-more="${row.id}"]`);
+  }
+  function remove(row: SavedLay) {
+    const index = rows.indexOf(row);
+    if (!store(rows.filter((r) => r !== row), "")) return;
+    removed = { row, index };
+    openId = null;
+    void focus("[data-undo]");
+  }
+  function restore() {
+    if (!removed) return;
+    const { row, index } = removed;
+    if (!store(rows.toSpliced(index, 0, row), "")) return;
+    removed = null;
+    void focus(`[data-more="${row.id}"]`);
+  }
+  function toggle(id: string) {
+    openId = openId === id ? null : id;
+    renaming = false;
   }
 </script>
-<dialog bind:this={dialog} onclose={onClose} onclick={e => e.target === dialog && onClose()} aria-labelledby="saved-title">
-  <div class="box">
-    <header><h2 id="saved-title">Mis líneas</h2><button type="button" onclick={onClose} aria-label="Cerrar Mis líneas">✕</button></header>
-    <p>Tu tendida actual se guarda sola en este navegador. «Guardar copia» crea una versión independiente que también puedes reabrir tocando el nombre de la tendida, en «Mis líneas». Exporta un archivo para conservarla fuera de este dispositivo.</p>
-    <form onsubmit={e => { e.preventDefault(); save(scenario, name); }}>
-      <label>Guardar la tendida actual<input aria-label="Nombre de la copia" bind:value={name} maxlength="80" required /></label>
-      <button type="submit" class="primary" disabled={!ready || !name.trim()}>Guardar copia</button>
-    </form>
-    <button type="button" onclick={() => downloadScenario(scenario)}>Exportar tendida actual (.json)</button>
-    {#if message}<p class="message" role="status">{message}</p>{/if}
-    {#if quarantined.length > 0}
-      <div class="quarantine" role="alert">
-        <p>
-          ⚠ {quarantined.length === 1 ? "1 copia guardada no se pudo leer" : `${quarantined.length} copias guardadas no se pudieron leer`} (versión más nueva o dato dañado). Se conservan en cuarentena sin sobrescribirse y no se incluyen al exportar paquetes.
-        </p>
-        <div class="actions">
-          <button type="button" onclick={() => downloadQuarantinedRows(quarantined)}>Descargar respaldo (.json)</button>
-          <button type="button" onclick={() => store(rows, "Filas dañadas descartadas.", [])}>Descartar filas dañadas</button>
-        </div>
-      </div>
-    {/if}
-    {#if removed}<button type="button" onclick={() => { if (store([removed!, ...rows], "Línea recuperada.")) removed = null; }}>Deshacer eliminación de {removed.name}</button>{/if}
-    {#if ready && !rows.length}<p>Todavía no tienes líneas guardadas.</p>{/if}
-    {#each rows as row (row.id)}
-      <article>
-        <input aria-label={`Nombre de ${row.name}`} value={row.name} maxlength="80" onchange={e => rename(row, e.currentTarget.value)} />
-        <p>{new Date(row.updatedAt).toLocaleDateString("es-PE")}</p>
-        <div class="actions">
-          <button type="button" class="primary" onclick={() => { onOpen(row.scenario); onClose(); }}>Abrir {row.name}</button>
-          <button type="button" onclick={() => save(row.scenario, `${row.name} (copia)`)}>Duplicar</button>
-          <button type="button" onclick={() => downloadScenario(row.scenario)}>Exportar esta copia</button>
-          <button type="button" onclick={() => { if (store(rows.filter(r => r.id !== row.id), "Línea eliminada.")) removed = row; }}>Eliminar</button>
-        </div>
-      </article>
-    {/each}
+
+{#snippet gone()}
+  <div class="gone"><p role="status">Eliminaste «{removed?.row.name}».</p><button type="button" class="st-pill" data-undo onclick={restore}>Deshacer</button></div>
+{/snippet}
+
+<form class="save" onsubmit={(e) => { e.preventDefault(); save(scenario, name, "Guardada en este navegador."); }}>
+  <label for="lay-name">Guardar la tendida de ahora</label>
+  <input id="lay-name" type="text" bind:value={name} maxlength="80" autocomplete="off" required />
+  <button type="submit" class="st-pill on" disabled={!ready || !name.trim()}>Guardar</button>
+</form>
+<div class="under">
+  {#if !ready}
+    <p class="st-warn" role="alert"><Icon name="warn" /> No se pudieron leer tus líneas guardadas. No se borra ni se cambia nada; exporta la de ahora para no perderla.</p>
+  {:else if failed}
+    <p class="st-warn" role="alert"><Icon name="warn" /> {message}</p>
+  {:else}
+    <p role="status">{message || "Quedan solo en este navegador."}</p>
+  {/if}
+  <button type="button" class="st-link" onclick={() => downloadScenario(scenario)}>Exportar la de ahora</button>
+</div>
+
+{#if quarantined.length}
+  <div class="unread">
+    <p class="st-warn" role="alert"><Icon name="warn" /> {quarantined.length === 1 ? "Una línea guardada no se pudo leer. Sigue guardada aparte." : `${quarantined.length} líneas guardadas no se pudieron leer. Siguen guardadas aparte.`}</p>
+    <div class="actions">
+      <button type="button" class="st-pill" onclick={() => downloadQuarantinedRows(quarantined)}>Descargar respaldo</button>
+      <button type="button" class="st-pill" onclick={() => store(rows, "Descartadas.", [])}>Descartar</button>
+    </div>
   </div>
-</dialog>
+{/if}
+
+<div class="list" bind:this={list}>
+  {#each rows as row, i (row.id)}
+    {#if removed?.index === i}{@render gone()}{/if}
+    <article>
+      <button type="button" class="open" onclick={() => onOpen(row.scenario)}>
+        <span class="pic"><LayPicture picture={layPicture(row.scenario.scenario)} /></span>
+        <span class="text"><strong>{row.name}</strong><small>{date(row.updatedAt)}</small></span>
+      </button>
+      <button type="button" class="st-icon" data-more={row.id} aria-expanded={openId === row.id} aria-label={`Más opciones de ${row.name}`} onclick={() => toggle(row.id)}><Icon name={openId === row.id ? "up" : "more"} size={openId === row.id ? 22 : 26} /></button>
+      {#if openId === row.id}
+        {#if renaming}
+          <form class="actions rename" onsubmit={(e) => { e.preventDefault(); rename(row, new FormData(e.currentTarget).get("name") as string); }}>
+            <input type="text" name="name" aria-label="Nombre nuevo" value={row.name} maxlength="80" autocomplete="off" required />
+            <button type="submit" class="st-pill on">Listo</button>
+          </form>
+        {:else}
+          <div class="actions">
+            <button type="button" class="st-pill" onclick={() => { renaming = true; void focus("[name=name]"); }}>Cambiar nombre</button>
+            <button type="button" class="st-pill" onclick={() => { save(row.scenario, `${row.name.slice(0, 72)} (copia)`, "Copia creada arriba."); openId = null; void focus("[data-more]"); }}>Duplicar</button>
+            <button type="button" class="st-pill" onclick={() => downloadScenario(row.scenario)}>Exportar</button>
+            <button type="button" class="st-pill" onclick={() => remove(row)}>Eliminar</button>
+          </div>
+        {/if}
+      {/if}
+    </article>
+  {/each}
+  {#if removed && removed.index >= rows.length}{@render gone()}{/if}
+  {#if ready && !rows.length && !removed}<p class="empty">Todavía no guardas ninguna. Ponle nombre a la de ahora y toca «Guardar».</p>{/if}
+</div>
+
 <style>
-  dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); } dialog::backdrop { background: #0007; }
-  .box { padding: 16px; display: grid; gap: 12px; } header { display: flex; justify-content: space-between; align-items: center; gap: 8px; } h2,p { margin: 0; } h2 { font-size: 20px; } p { color: var(--muted); font-size: 13px; }
-  form,label { display: grid; gap: 8px; } label { font-size: 13px; } input,button { min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; } input { width: 100%; box-sizing: border-box; min-width: 0; } button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
-  article { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }.actions { display: flex; flex-wrap: wrap; gap: 8px; }.actions button { overflow-wrap: anywhere; text-align: left; }.primary { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }.message { color: var(--ink); }.quarantine { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }.quarantine p { color: var(--ink); }
+  p { margin: 0; }
+  .save { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; }
+  label { grid-column: 1 / -1; font-weight: 600; }
+  input { min-width: 0; min-height: 44px; padding: 0 12px; border: 2.5px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); font-size: 19px; font-weight: 600; }
+  .under { display: flex; align-items: center; justify-content: space-between; gap: 4px 16px; padding: 4px 0 6px; border-bottom: 2.5px solid var(--street-ink); font-weight: 500; }
+  .under .st-link { flex: none; text-decoration: underline; text-underline-offset: 4px; }
+  .unread { display: grid; gap: 8px; padding: 12px 0; border-bottom: 2.5px solid var(--street-ink); font-weight: 600; }
+  article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 2px solid color-mix(in srgb, var(--street-ink) 22%, var(--street-sign)); }
+  .open { display: grid; grid-template-columns: var(--picture) minmax(0, 1fr); align-items: center; gap: var(--picture-gap); padding: 10px; border: 0; border-radius: 4px; background: none; text-align: left; }
+  strong { display: block; font-size: var(--title); line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
+  small { display: block; margin-top: 4px; font-size: 16px; font-weight: 500; }
+  .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding: 0 10px 12px; }
+  .unread .actions { padding: 0; }
+  .rename input { flex: 1; }
+  .gone { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 0 10px; border-bottom: 2px solid color-mix(in srgb, var(--street-ink) 22%, var(--street-sign)); font-weight: 600; overflow-wrap: anywhere; }
+  .empty { padding: 20px 0; font-size: 19px; font-weight: 500; }
+  @media (hover: hover) { .open:hover { background: color-mix(in srgb, var(--street-ink) 10%, var(--street-sign)); } }
 </style>

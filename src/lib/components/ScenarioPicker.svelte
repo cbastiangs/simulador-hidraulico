@@ -1,201 +1,194 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { resolve } from "$app/paths";
-  import { readLibraryDetailed, type SavedLay } from "$lib/library.ts";
   import type { AppDocument } from "../../model/document.ts";
-  import {
-    CONTENT_GROUP_LABELS,
-    PRACTICE_SECTION_LABELS,
-    type ContentGroup,
-    type ExampleEntry,
-    type PracticeEntry,
-    type PracticeSection,
-  } from "../../model/content/catalog.ts";
+  import { PRACTICE_SECTION_LABELS, type ContentGroup, type ExampleEntry, type PracticeEntry, type PracticeSection } from "../../model/content/catalog.ts";
   import { SPECIAL_SCENARIOS, type SpecialScenarioId } from "../../state/session.svelte.ts";
+  import { FIXED_PICTURES, layPicture, type LayPicture as Picture } from "$lib/lay-picture.ts";
+  import Icon from "./drawer/Icon.svelte";
+  import LayPicture from "./LayPicture.svelte";
+  import SavedLays from "./SavedLays.svelte";
 
+  // Every lay a person can open (UX.md §6): under the lay's name, over the
+  // street, with the drawer dimmed beside it; the whole screen on a phone.
   export type PickerGroup = ContentGroup | "special" | "saved";
-
-  const PRACTICE_SECTION_NOTES: Readonly<Record<PracticeSection, string>> = {
-    editor: "Carga una tendida guiada en el editor (puedes volver con Deshacer).",
-    independent: "Abre un banco aparte; al volver recuperas tu tendida actual.",
+  const TABS: readonly { id: PickerGroup; label: string; short: string }[] = [
+    { id: "examples", label: "Ejemplos", short: "Ejemplos" },
+    { id: "practices", label: "Prácticas guiadas", short: "Prácticas" },
+    { id: "special", label: "Redes y torre", short: "Redes" },
+    { id: "saved", label: "Mis líneas", short: "Mis líneas" },
+  ];
+  const PRACTICE_NOTES: Readonly<Record<PracticeSection, string>> = {
+    editor: "Reemplaza la tendida de ahora. Vuelves con Deshacer.",
+    independent: "Se abre en otra página. Tu tendida queda como está.",
   };
+  const SPECIAL_SECTIONS = [
+    { id: "networks", title: "Varios camiones" },
+    { id: "aerial", title: "Plataforma aérea" },
+  ] as const;
 
   let {
     examples,
     practices,
+    documentOf,
+    document: openDocument,
     current,
     activeSpecial = null,
+    full,
+    beside,
+    open = $bindable(false),
     onPick,
     onPickSpecial,
     onOpenSaved,
-    onManageSaved,
   }: {
     examples: readonly ExampleEntry[];
     practices: readonly PracticeEntry[];
+    /** The lay behind a catalog entry, for its picture. */
+    documentOf: (id: string) => AppDocument | undefined;
+    /** The lay on the street, which `Mis líneas` saves. */
+    document: AppDocument;
     current: string | null;
     activeSpecial?: SpecialScenarioId | null;
+    /** A phone: fills the screen. */
+    full: boolean;
+    /** The drawer is in view and stays beside it. */
+    beside: boolean;
+    open?: boolean;
     onPick: (id: string) => void;
     onPickSpecial: (id: SpecialScenarioId) => void;
     onOpenSaved: (doc: AppDocument) => void;
-    onManageSaved: () => void;
   } = $props();
 
   let dialog: HTMLDialogElement;
-  let group = $state<PickerGroup>("examples");
   let content: HTMLDivElement;
-  let savedRows = $state<SavedLay[]>([]);
-  let quarantinedCount = $state(0);
-  let savedError = $state(false);
+  let group = $state<PickerGroup>("examples");
+  /** Where the header ends: the sheet hangs from it. */
+  let top = $state(0);
 
-  function loadSaved() {
-    try {
-      const snap = readLibraryDetailed();
-      savedRows = snap.rows;
-      quarantinedCount = snap.quarantined.length;
-      savedError = false;
-    } catch {
-      savedRows = [];
-      quarantinedCount = 0;
-      savedError = true;
-    }
+  function place() {
+    if (open) top = Math.max(0, Math.round(document.querySelector("header.top")?.getBoundingClientRect().bottom ?? 0));
   }
-
-  export function show(next: PickerGroup) {
-    loadSaved();
+  export async function show(next: PickerGroup) {
     group = next;
+    open = true;
+    place();
     dialog.showModal();
+    await tick();
     content.scrollTop = 0;
+    dialog.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
   }
-
   function switchGroup(next: PickerGroup) {
-    if (next === "saved") loadSaved();
     group = next;
     content.scrollTop = 0;
   }
-
-  function pick(id: string) {
+  function choose(run: () => void) {
     dialog.close();
-    onPick(id);
+    run();
   }
-
-  function pickSpecial(id: SpecialScenarioId) {
-    dialog.close();
-    onPickSpecial(id);
-  }
-
-  function openSaved(doc: AppDocument) {
-    dialog.close();
-    onOpenSaved(doc);
-  }
-
-  function manageSaved() {
-    dialog.close();
-    onManageSaved();
-  }
+  const pictureOf = (id: string): Picture | null => {
+    const doc = documentOf(id);
+    return doc ? layPicture(doc.scenario) : null;
+  };
 </script>
 
-<dialog bind:this={dialog} onclick={(e) => e.target === dialog && dialog.close()} aria-labelledby="picker-title">
-  <header>
-    <h2 id="picker-title">Cambiar escenario</h2>
-    <button class="close" type="button" aria-label="Cerrar selector de escenarios" onclick={() => dialog.close()}>✕</button>
-  </header>
-  <div class="groups" role="group" aria-label="Tipo de tendida">
-    <button type="button" aria-pressed={group === "examples"} onclick={() => switchGroup("examples")}>{CONTENT_GROUP_LABELS.examples}</button>
-    <button type="button" aria-pressed={group === "practices"} onclick={() => switchGroup("practices")}>{CONTENT_GROUP_LABELS.practices}</button>
-    <button type="button" aria-pressed={group === "special"} onclick={() => switchGroup("special")}>Redes y torre</button>
-    <button type="button" aria-pressed={group === "saved"} onclick={() => switchGroup("saved")}>Mis líneas{savedRows.length ? ` (${savedRows.length})` : ""}</button>
-  </div>
-  <div class="choices" bind:this={content}>
-    {#if group === "examples"}
-      {#each examples as item (item.id)}
-        <button type="button" class="option" aria-current={!activeSpecial && item.id === current} onclick={() => pick(item.id)}>
-          <strong>{item.title}</strong>
-          {#if item.description}<span>{item.description}</span>{/if}
-          {#if !activeSpecial && item.id === current}<span class="current">Tendida actual</span>{/if}
-        </button>
-      {/each}
-    {:else if group === "practices"}
-      {#each practices as item, index (item.id)}
-        {#if index === 0 || practices[index - 1]?.section !== item.section}
-          <h3>{PRACTICE_SECTION_LABELS[item.section]}</h3>
-          <p class="section-note">{PRACTICE_SECTION_NOTES[item.section]}</p>
-        {/if}
-        {#if item.kind === "route"}
-          <a class="option practice-link" href={resolve(item.path)}>
-            <strong>{item.title}</strong>
-            {#if item.description}<span>{item.description}</span>{/if}
-            <span class="route-note">Abre banco aparte ↗</span>
-          </a>
-        {:else}
-          <button type="button" class="option" aria-current={!activeSpecial && item.id === current} onclick={() => pick(item.id)}>
-            <strong>{item.title}</strong>
-            {#if item.description}<span>{item.description}</span>{/if}
-            {#if !activeSpecial && item.id === current}<span class="current">Tendida actual</span>{/if}
-          </button>
-        {/if}
-      {/each}
-    {:else if group === "special"}
-      <p class="section-note">Escenarios de varios camiones o plataforma aérea. Tu tendida principal se mantiene guardada para volver en un toque.</p>
-      <h3>Redes multi-camión (Solver GGA)</h3>
-      {#each SPECIAL_SCENARIOS.filter((s) => s.section === "networks") as item (item.id)}
-        <button type="button" class="option" aria-current={activeSpecial === item.id} onclick={() => pickSpecial(item.id)}>
-          <strong>{item.title}</strong>
-          <span>{item.description}</span>
-          {#if activeSpecial === item.id}<span class="current">Escenario activo</span>{/if}
-        </button>
-      {/each}
-      <h3>Aparatos especiales</h3>
-      {#each SPECIAL_SCENARIOS.filter((s) => s.section === "aerial") as item (item.id)}
-        <button type="button" class="option" aria-current={activeSpecial === item.id} onclick={() => pickSpecial(item.id)}>
-          <strong>{item.title}</strong>
-          <span>{item.description}</span>
-          {#if activeSpecial === item.id}<span class="current">Escenario activo</span>{/if}
-        </button>
-      {/each}
-    {:else}
-      <p class="section-note">Tu tendida actual se guarda sola en este navegador. Aquí aparecen tus copias con nombre.</p>
-      <button type="button" class="manage" onclick={manageSaved}>Guardar copia o administrar Mis líneas…</button>
-      {#if savedError}
-        <p class="saved-alert" role="alert">No se pudieron leer las líneas guardadas. Puedes exportar la tendida actual; no se sobrescribirá la biblioteca.</p>
+<svelte:window onresize={place} onscroll={place} />
+
+{#snippet inside(title: string, description: string | undefined, picture: Picture | null, on: boolean)}
+  <span class="pic">{#if picture}<LayPicture {picture} />{/if}</span>
+  <span class="text"><strong>{title}</strong>{#if description}<small>{description}</small>{/if}{#if on}<em>Abierta ahora</em>{/if}</span>
+{/snippet}
+{#snippet option(title: string, description: string | undefined, picture: Picture | null, on: boolean, run: () => void)}
+  <button type="button" class="option" class:on aria-current={on} onclick={() => choose(run)}>{@render inside(title, description, picture, on)}</button>
+{/snippet}
+{#snippet heading(title: string, note?: string)}
+  <div class="heading"><h3>{title}</h3>{#if note}<p>{note}</p>{/if}</div>
+{/snippet}
+
+<dialog class="st" class:full class:beside bind:this={dialog} style:--top={`${top}px`} aria-labelledby="picker-title" onclose={() => (open = false)} onclick={(e) => e.target === dialog && dialog.close()}>
+  <!-- The dialog's own edge counts as outside, so its content sits in a box. -->
+  <div class="box">
+    {#if full}<h2 id="picker-title">Tendidas</h2>{:else}<h2 id="picker-title" class="st-hidden">Tendidas</h2>{/if}
+    <div class="tabs" role="group" aria-label="Qué tendidas ver">
+      {#each TABS as t (t.id)}<button type="button" aria-pressed={group === t.id} onclick={() => switchGroup(t.id)}>{full ? t.short : t.label}</button>{/each}
+    </div>
+    <button type="button" class="st-icon close" aria-label="Cerrar tendidas" onclick={() => dialog.close()}><Icon name="close" size={24} /></button>
+    <div class="scroll" bind:this={content}>
+      {#if !open}
+        <!-- Nothing is drawn until it opens. -->
+      {:else if group === "saved"}
+        <SavedLays scenario={openDocument} onOpen={(doc) => choose(() => onOpenSaved(doc))} />
       {:else}
-        {#if quarantinedCount > 0}
-          <p class="saved-alert" role="status">
-            ⚠ {quarantinedCount === 1 ? "1 copia guardada está en cuarentena" : `${quarantinedCount} copias guardadas están en cuarentena`} (no se pudo leer). Ábrela en «Mis líneas» para descargar respaldo o limpiarla.
-          </p>
-        {/if}
-        {#if !savedRows.length}
-          <p class="section-note">Todavía no tienes copias guardadas.</p>
-        {:else}
-          {#each savedRows as row (row.id)}
-            <button type="button" class="option" onclick={() => openSaved(row.scenario)}>
-              <strong>{row.name}</strong>
-              <span>Copia guardada · {new Date(row.updatedAt).toLocaleDateString("es-PE")}</span>
-            </button>
-          {/each}
-        {/if}
+        <div class="grid">
+          {#if group === "examples"}
+            {#each examples as item (item.id)}
+              {@render option(item.title, item.description, pictureOf(item.id), !activeSpecial && item.id === current, () => onPick(item.id))}
+            {/each}
+          {:else if group === "practices"}
+            {#each practices as item, i (item.id)}
+              {#if practices[i - 1]?.section !== item.section}{@render heading(PRACTICE_SECTION_LABELS[item.section], PRACTICE_NOTES[item.section])}{/if}
+              {#if item.kind === "route"}
+                <a class="option" href={resolve(item.path)}>{@render inside(item.title, item.description, FIXED_PICTURES[item.id as "hidrante" | "piscina"], false)}</a>
+              {:else}
+                {@render option(item.title, item.description, pictureOf(item.id), !activeSpecial && item.id === current, () => onPick(item.id))}
+              {/if}
+            {/each}
+          {:else}
+            {#each SPECIAL_SECTIONS as section, i (section.id)}
+              {@render heading(section.title, i ? undefined : "Tu tendida queda guardada. Vuelves con «Volver a mi tendida».")}
+              {#each SPECIAL_SCENARIOS.filter((s) => s.section === section.id) as item (item.id)}
+                {@render option(item.title, item.description, FIXED_PICTURES[item.id], activeSpecial === item.id, () => onPickSpecial(item.id))}
+              {/each}
+            {/each}
+          {/if}
+        </div>
       {/if}
-    {/if}
+    </div>
   </div>
 </dialog>
 
 <style>
-  dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); }
-  dialog[open] { display: flex; flex-direction: column; }
-  dialog::backdrop { background: #0007; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 6px; }
-  h2 { font-size: 20px; margin: 0; }
-  button { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
-  .close { min-width: 44px; }
-  .groups { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 10px; }
-  .groups button { flex: 1 1 110px; padding: 5px 8px; font-weight: 600; font-size: 13px; }
-  .groups button[aria-pressed=true], .option[aria-current=true] { border-color: var(--accent); background: var(--accent-soft); }
-  .choices { min-height: 0; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 6px; padding: 2px 14px 14px; overscroll-behavior: contain; }
-  h3 { margin: 8px 0 0; font-size: 15px; }
-  .section-note { margin: 0 0 4px; color: var(--muted); font-size: 13px; line-height: 1.4; }
-  .saved-alert { margin: 0; color: var(--warn); font-size: 13px; line-height: 1.4; }
-  .manage { padding: 8px 12px; font-weight: 600; color: var(--accent); border-color: var(--accent); background: var(--accent-soft); text-align: left; }
-  .option { display: grid; gap: 2px; min-width: 0; padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
-  .practice-link { min-height: 44px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
-  .option:hover { background: var(--accent-soft); }
-  .option span { color: var(--muted); font-size: 13px; }
-  .option .current, .option .route-note { font-weight: 600; color: var(--accent); }
+  dialog { position: fixed; inset: var(--top) 0 0; width: auto; max-width: none; height: auto; max-height: none; margin: 0; padding: 0; border: 0; border-top: 3px solid var(--street-ink); overflow: hidden; }
+  dialog.beside { right: 336px; }
+  dialog.full { inset: 0; width: 100%; height: 100dvh; border-top: 0; }
+  /* The header stays clear, and a tap on it closes; the drawer is dimmed. */
+  dialog::backdrop { background: none; }
+  dialog.beside::backdrop { background: linear-gradient(to left, color-mix(in srgb, var(--street-sign) 65%, transparent) 333px, transparent 333px); }
+  .box { --picture: 200px; --picture-gap: 16px; --title: 21px; position: relative; display: flex; flex-direction: column; height: 100%; padding: 14px 20px 0; container-type: inline-size; }
+  .full .box { --picture: 112px; --picture-gap: 12px; --title: 18px; padding: 0 max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); }
+  h2 { margin: 0; font-size: 26px; }
+  .full h2 { min-height: 60px; line-height: 60px; }
+  .close { position: absolute; top: 13px; right: 12px; }
+  .full .close { top: 7px; right: 4px; }
+  .tabs { display: flex; flex: none; align-self: flex-start; border: 2.5px solid var(--street-ink); border-radius: 4px; overflow: hidden; }
+  .tabs button { min-height: 44px; padding: 0 18px; border: 0; background: none; font-weight: 600; white-space: nowrap; }
+  .tabs button + button { border-left: 2.5px solid var(--street-ink); }
+  .tabs button[aria-pressed="true"] { background: var(--street-ink); color: var(--street-sign); }
+  .tabs button:focus-visible { outline-offset: -5px; }
+  .full .tabs { align-self: stretch; }
+  .full .tabs button { flex: 1 1 auto; padding: 0 6px; font-size: 16px; }
+
+  .scroll { flex: 1; min-height: 0; margin: 10px -20px 0; padding: 4px 20px max(20px, env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; }
+  .full .scroll { margin-inline: -12px; padding-inline: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-content: start; }
+  .heading { grid-column: 1 / -1; padding: 12px 0 8px; border-bottom: 2.5px solid var(--street-ink); }
+  h3 { margin: 0; font-size: 19px; }
+  .heading p { margin: 2px 0 0; font-size: 16px; font-weight: 500; }
+  .option { display: grid; grid-template-columns: var(--picture) minmax(0, 1fr); align-items: center; gap: var(--picture-gap); min-width: 0; padding: 10px; border: 0; border-bottom: 2px solid color-mix(in srgb, var(--street-ink) 22%, var(--street-sign)); background: none; color: inherit; text-align: left; text-decoration: none; }
+  .option.on { border-color: transparent; border-radius: 4px; background: var(--street-ink); color: var(--street-sign); }
+  .option.on :global(svg) { border-color: var(--street-sign); }
+  strong { display: block; font-size: var(--title); line-height: 1.12; text-wrap: balance; }
+  small { display: block; margin-top: 5px; font-size: 16px; text-wrap: pretty; line-height: 1.25; font-weight: 500; }
+  .full small { margin-top: 3px; font-size: 15px; }
+  em { display: block; margin-top: 6px; font-style: normal; font-weight: 700; font-size: 16px; }
+  @media (hover: hover) { .option:not(.on):hover { background: color-mix(in srgb, var(--street-ink) 10%, var(--street-sign)); } }
+  /* A narrow street: one column, smaller pictures. */
+  @container (max-width: 760px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* A phone on its side: the tabs take the title's row. */
+  @media (max-height: 500px) {
+    .full h2 { position: absolute; width: 1px; min-height: 0; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .full .tabs { margin: 6px 44px 0 0; }
+  }
+  @media (min-width: 1024px) and (max-width: 1180px) { .box { --picture: 132px; } }
 </style>

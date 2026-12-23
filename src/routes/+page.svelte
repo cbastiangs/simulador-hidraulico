@@ -32,7 +32,6 @@
   import { loadContentLibrary } from "../model/content/library.ts";
   import { leafColor } from "$lib/line-colors.ts";
   import ScenarioPicker, { type PickerGroup } from "$lib/components/ScenarioPicker.svelte";
-  import SavedLays from "$lib/components/SavedLays.svelte";
   import Novedades from "$lib/components/Novedades.svelte";
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
@@ -112,6 +111,7 @@
   const examples = EXAMPLES;
   const practices = PRACTICES;
   let picker: ScenarioPicker;
+  let pickerOpen = $state(false);
 
   // One workspace owns the document, its history, the practice session and
   // autosave, so a visit to another route does not lose the editing session.
@@ -606,7 +606,6 @@
       pasteError = error instanceof share.ShareError ? error.message : "No se pudo abrir.";
     }
   }
-  let libraryOpen = $state(false);
   let fileInput: HTMLInputElement | undefined;
   const storageReady = $derived(workspace.ready);
   const SAVE_STATUS: Record<SaveState, string> = {
@@ -826,7 +825,7 @@
     ],
     lines: [
       { label: "Línea en blanco", run: newLine },
-      { label: "Abrir o guardar", run: () => (libraryOpen = true) },
+      { label: "Abrir o guardar", run: () => openPicker("saved") },
       { label: "Compartir enlace", run: () => void copy("link") },
     ],
     files: [
@@ -940,7 +939,7 @@
 
 {#snippet header(tools: boolean)}
   <header class="top st">
-    <h1><button type="button" class="scenario" data-tour="escenario" aria-haspopup="dialog" title="Cambiar escenario" aria-label={`${displayTitle}. Cambiar escenario`} onclick={() => openPicker()}><span>{displayTitle}</span><Icon name="down" size={phone ? 18 : 24} /></button></h1>
+    <h1><button type="button" class="scenario" data-tour="escenario" aria-haspopup="dialog" aria-expanded={pickerOpen} title="Cambiar de tendida" aria-label={`${displayTitle}. Cambiar de tendida`} onclick={() => openPicker()}><span>{displayTitle}</span><Icon name={pickerOpen && !phone ? "up" : "down"} size={phone ? 18 : 24} /></button></h1>
     {#if activeSpecial}
       <button type="button" class="st-pill back" onclick={returnToLay}>Volver a mi tendida</button>
     {:else}
@@ -1200,14 +1199,17 @@
   bind:this={picker}
   {examples}
   {practices}
+  documentOf={(id) => content.byId.get(id)?.scenario}
+  document={activeDocument}
   current={edited ? null : presetId}
   {activeSpecial}
+  full={phone}
+  beside={split}
+  bind:open={pickerOpen}
   onPick={choosePreset}
   onPickSpecial={chooseSpecialScenario}
-  onOpenSaved={s => loadShared(s, true)}
-  onManageSaved={() => libraryOpen = true}
+  onOpenSaved={(s) => loadShared(s, true)}
 />
-<SavedLays open={libraryOpen} scenario={activeDocument} onOpen={s => loadShared(s, true)} onClose={() => libraryOpen = false} />
 <ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
   <div class="notice" role="status">

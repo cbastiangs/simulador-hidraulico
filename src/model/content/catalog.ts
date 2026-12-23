@@ -36,14 +36,9 @@ export type ScenarioEntry = ExampleEntry | EditorPracticeEntry;
 export type PracticeEntry = EditorPracticeEntry | RouteEntry;
 export type ContentEntry = ExampleEntry | PracticeEntry;
 
-export const CONTENT_GROUP_LABELS: Readonly<Record<ContentGroup, string>> = {
-  examples: 'Ejemplos',
-  practices: 'Prácticas guiadas',
-};
-
 export const PRACTICE_SECTION_LABELS: Readonly<Record<PracticeSection, string>> = {
-  editor: 'Practicar en el editor',
-  independent: 'Prácticas independientes',
+  editor: 'En tu tendida',
+  independent: 'De dónde viene el agua',
 };
 
 export class ContentCatalogError extends Error {
@@ -98,8 +93,8 @@ const catalog = [
     kind: 'scenario',
     group: 'examples',
     id: 'alcance-turbojet',
-    title: 'Línea básica · Turbojet 1720',
-    description: 'Una línea de 30 m de 1½″: alcance del chorro y en qué se gasta la presión.',
+    title: 'Línea básica, Turbojet 1720',
+    description: '30 m de 1½″: hasta dónde llega el chorro y en qué se gasta la presión.',
     path: '/data/presets/alcance-turbojet.json',
     default: true,
   },
@@ -107,29 +102,32 @@ const catalog = [
     kind: 'scenario',
     group: 'examples',
     id: 'ataque-tercer-piso',
-    title: 'Ataque al 3.º piso: 2½″ + 1½″, pitón combinado',
+    title: 'Ataque al 3.º piso',
+    description: '2½″ hasta la base y 1½″ que sube 6 m.',
     path: '/data/presets/ataque-tercer-piso.json',
   },
   {
     kind: 'scenario',
     group: 'examples',
     id: 'bifurcada',
-    title: 'Bifurcada: 2½″ + 2 líneas de 1½″',
+    title: 'Bifurcada: 2½″ y dos líneas de 1½″',
+    description: 'Una de las líneas sube 6 m más.',
     path: '/data/presets/bifurcada.json',
   },
   {
     kind: 'scenario',
     group: 'examples',
     id: 'columna-humeda',
-    title: 'Columna húmeda · salida a 100 psi (15/16″ vs neblina)',
-    description: 'Paquete de altura de 45 m de 1¾″ desde una válvula de piso a 100 psi: compara chorro sólido y neblina.',
+    title: 'Columna húmeda a 100 psi',
+    description: '45 m de 1¾″ desde una válvula de piso: chorro sólido o neblina.',
     path: '/data/presets/columna-humeda.json',
   },
   {
     kind: 'scenario',
     group: 'examples',
     id: 'pitones-gforce-75-100',
-    title: 'G-Force: 75 y 100 psi · misma tendida',
+    title: 'G-Force de 75 y 100 psi',
+    description: 'Dos pitones de 95 gpm en la misma tendida.',
     path: '/data/presets/pitones-gforce-75-100.json',
   },
   {
@@ -137,6 +135,7 @@ const catalog = [
     group: 'examples',
     id: 'reduccion-un-piso',
     title: 'Reducción 2½″ a 1½″, un piso arriba',
+    description: 'Dónde se pierde la presión al achicar la manguera.',
     path: '/data/presets/reduccion-un-piso.json',
   },
   {
@@ -144,7 +143,7 @@ const catalog = [
     group: 'examples',
     id: 'sube-piso',
     title: 'Sube un piso',
-    description: 'Compara presión y caudal al subir el pitón.',
+    description: 'Presión y caudal al subir el pitón.',
     path: '/data/presets/sube-piso.json',
   },
   {

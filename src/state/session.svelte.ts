@@ -33,25 +33,25 @@ export const SPECIAL_SCENARIOS: readonly {
   {
     id: "relay",
     title: "Relevo de bombas (2 camiones)",
-    description: "Camión fuente alimentando por LDH simple o paralela a un camión de ataque con gobernador.",
+    description: "El camión del hidrante le bombea agua al que ataca.",
     section: "networks",
   },
   {
     id: "siamese",
     title: "Siamesa · líneas paralelas a monitor",
-    description: "Dos líneas paralelas iguales o desiguales convergiendo en siamesa (ideal o Humat).",
+    description: "Dos líneas se juntan en una siamesa; cada una lleva su parte.",
     section: "networks",
   },
   {
     id: "standpipe",
     title: "Columna húmeda · FDC y válvula PRV",
-    description: "Dos camiones presurizando montante de acero Hazen–Williams con retención y PRV en altura.",
+    description: "Dos camiones alimentan la columna de un edificio y una válvula regula la presión del piso.",
     section: "networks",
   },
   {
     id: "plt11",
     title: "PLT-11 · Plataforma aérea HT3S-85",
-    description: "Placa de carga por ángulo, altura hidrostática y límite estructural lateral del monitor.",
+    description: "Cuánta carga aguanta según el ángulo, y cuánto se pierde al subir el agua.",
     section: "aerial",
   },
 ];

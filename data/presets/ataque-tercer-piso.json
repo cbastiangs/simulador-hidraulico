@@ -4,7 +4,7 @@
   "scenario": {
     "schema": "simulador-hidraulico/scenario",
     "version": 1,
-    "name": "Ataque al 3.º piso: 2½″ + 1½″, pitón combinado",
+    "name": "Ataque al 3.º piso",
     "methodId": "physical",
     "source": {
       "kind": "fixed-pressure",

@@ -753,7 +753,9 @@ one line beside the control. *Undo:* every edit, as today.
 **What each part shows when it is open** (owner, 2026-12-23):
 
 - **The rail** down the left is the hose: 16 px for 2½″ and larger, 10 px for less. A
-  stop is filled when its part is open; an open hose gets a dark edge. A missing
+  stop is filled when its part is open; an open hose gets a dark edge, the
+  same mark it has on the street. A soft red glow with a tinted section was drawn and
+  turned down (owner, 2026-12-23): seen together, the dark edge ties both. A missing
   reducer is an amber stop with a gap in the rail after it.
 - **Pump.** Always there: −, the number, +, and `Ideal N` on a single line. Open, it adds
   a scale from 0 to 400 psi with a tick at the ideal, `Boca de salida`, and
@@ -788,6 +790,35 @@ list and lights the spots on the street. There is no eraser: every part has its 
 **1024 px and landscape phones** keep the drawer on the right, scrolling. A landscape
 phone shows the four cards shorter, with the detail beside the name. **Three or more lines** are listed one under
 another, with no special layout yet.
+
+### Choosing a lay (owner, 2026-12-23)
+
+Approved from drawings and built that day. It replaces the `Cambiar escenario` dialog and
+the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
+
+| Picture | Shows |
+|---|---|
+| `design/picker-computer.png`, `design/picker-phone.png` | examples and `Mis líneas` |
+
+- **Where it opens.** Under the lay's name, over the street, with the drawer dimmed
+  beside it; the arrow by the name points up. A phone gets the whole screen, titled
+  `Tendidas`. Esc, ✕, the name or the dimmed drawer close it, and focus returns to the
+  name. ☰ `Abrir o guardar` opens it at `Mis líneas`.
+- **Four square tabs:** `Ejemplos`, `Prácticas guiadas`, `Redes y torre`, `Mis líneas`. It
+  opens at the tab of what is on screen.
+- **A row** is a small picture, the name and one line. The picture is made from the lay's
+  own hoses, floors and lines (`src/lib/lay-picture.ts`), with heights exaggerated so a
+  floor shows; a closed line has no stream. Networks, the platform, the hydrant and the
+  pool have fixed pictures. The open lay is filled and says `Abierta ahora`, until it is
+  edited. Two columns, or one when the street is narrow.
+- **An example's name on the street is its name in the list.**
+- **`Mis líneas`** saves the lay on screen with a name, and lists the copies. A tap opens
+  one; ⋯ opens `Cambiar nombre`, `Duplicar`, `Exportar` and `Eliminar` under it. Deleting
+  leaves `Deshacer` in the row's place until the tab closes.
+- **States.** *Empty:* one line on how to save. *A copy that cannot be read:* an amber
+  line, with `Descargar respaldo` and `Descartar`; the rest still open. *The list cannot be
+  read:* saving is off and nothing is overwritten. *No room to save:* an amber line, and
+  the list stays as it was.
 
 ### Panel de bomba (owner, 2026-12-23)
 
