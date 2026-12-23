@@ -9,7 +9,7 @@
   // Pressure, flow and speed are three different things (MODEL.md §3.13), shown
   // with this scenario's own numbers. Every value comes from the engine's result.
   // `power`: the line's power split on a single line; null on a branched lay,
-  // which has its own card for it (UX.md §3).
+  // which has its own fold for it (UX.md §6).
   let { scenario, result, power = null }: { scenario: LineData; result: SeriesResult; power?: PowerSplit | null } = $props();
 
   const flowing = $derived(result.state === "flowing" && result.issues.length === 0);
@@ -20,10 +20,8 @@
   const n = $derived(resolvedNozzle(scenario.sections, scenario.nozzle));
 </script>
 
-<details class="card">
-  <summary>Conceptos · presión, caudal y velocidad (con los números de esta línea)</summary>
   <dl>
-    <dt>Presión estática en el pitón <b>{u.p(staticPsi)} {u.pressure}</b></dt>
+    <dt>Presión estática en el pitón <b>{staticPsi === null ? "—" : `${u.p(staticPsi)} ${u.pressure}`}</b></dt>
     <dd>La presión de esta línea con su pitón cerrado y conectado. Si otras salidas siguen abiertas, la alimentación común sigue perdiendo presión. Se muestra al cerrar el pitón; en una línea aislada o sin agua es desconocida.</dd>
 
     <dt>Presión de flujo en el pitón <b>{flowing ? `${u.p(result.nozzlePressurePsi)} ${u.pressure}` : "—"}</b></dt>
@@ -44,7 +42,7 @@
 
     <dt>Velocidad del chorro <b>{flowing && result.nozzlePressurePsi !== null ? `${f(nozzleExitVelocityMps(result.nozzlePressurePsi))} m/s` : "—"}</b></dt>
     <dd>
-      Depende solo de la presión en el pitón (12,18·√NP ft/s, con NP en psi), no del caudal. Un ajuste menor da un chorro más rápido
+      Depende solo de la presión en el pitón (12.18·√NP ft/s, con NP en psi), no del caudal. Un ajuste menor da un chorro más rápido
       pero más fino: velocidad no es caudal.
     </dd>
 
@@ -53,8 +51,8 @@
     <dd>
       Fórmula en US gpm y psi: potencia = caudal × presión ({f(result.flowGpm)} gpm × {f(pump)} psi ÷ 1714): el trabajo que la bomba hace sobre el agua
       por minuto. En una sola línea se reparte igual que la presión, así que la barra de arriba también dice en qué se gasta:
-      {flowing ? `${(power.efficiency * 100).toFixed(0)} % llega al chorro` : "sin caudal no hay trabajo"}. Con un bifurco las
-      presiones de las líneas ya no se suman, y la potencia sí: ahí aparece su propia barra.
+      {flowing ? `${(power.efficiency * 100).toFixed(0)} % llega al chorro` : "sin caudal no hay trabajo"}. Con varias
+      líneas las presiones ya no se suman y la potencia sí: ahí la barra va en partes del trabajo.
     </dd>
     {/if}
 
@@ -71,21 +69,18 @@
       {u.q(n.ratedFlowGpm)} {u.flow}. No es la presión que tendrás: esa ({flowing ? `${u.p(result.nozzlePressurePsi)} ${u.pressure}` : "—"})
       sale de la bomba y la línea, y se calcula con Q ∝ √P.
       {#if result.requiredPumpPressurePsi !== null}
-        La «Presión ideal» ({u.p(result.requiredPumpPressurePsi)} {u.pressure}) es la presión de la <b>bomba</b> con que el pitón trabaja en su clasificación; tócala para ponerla.
+        La presión ideal ({u.p(result.requiredPumpPressurePsi)} {u.pressure}) es la presión de la <b>bomba</b> con que el pitón trabaja en su clasificación; «Ideal», en la bomba, la pone.
       {:else}
         La presión ideal de la bomba para varias salidas aún no se calcula.
       {/if}
     </dd>
     {/if}
   </dl>
-</details>
 
 <style>
-  .card { background: var(--surface); border-radius: var(--radius); padding: 12px 14px; }
-  summary { cursor: pointer; color: var(--accent); }
-  details[open] summary { margin-bottom: 8px; }
-  dl { margin: 0; display: grid; gap: 2px; }
-  dt { margin-top: 10px; font-weight: 600; display: flex; justify-content: space-between; gap: 12px; }
-  dt b { font-variant-numeric: tabular-nums; }
-  dd { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  dl { margin: 0; }
+  dt { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-weight: 700; }
+  dt:first-child { margin-top: 0; }
+  dt b { white-space: nowrap; }
+  dd { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
 </style>

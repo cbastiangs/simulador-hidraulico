@@ -30,6 +30,11 @@ It shares the drawer's frame, rows and scales with `Tendida`.
 limits joined to the cards, and brief messages at the bottom. It lives in
 `src/lib/components/strip/`, `src/lib/guide-run.svelte.ts` and `src/lib/format/xray.ts`.
 
+**The results are built** (2026-12-23), from approved drawings: the bar that closes the
+first screen, one table of lines and one fold with the calculation. They live in
+`src/lib/components/results/`; `src/model/selectors/calculation.ts` puts the engine's
+terms in the water's order.
+
 **`feat/greenfield-upgrade` is a test the owner has not audited** (2026-12-23). It lives in
 its own worktree and has its own picker and strip. Take nothing from it before the audit.
 
@@ -38,8 +43,7 @@ Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open
 `src/lib/canvas/tools.ts` (what the drawer asks of the street). The old side panel, pump
 header, bottom sheet and pressure bar are deleted.
 
-Still in the older look, on purpose: the live run bar, the results under the street,
-the practice 3 table, the dialogs other than the lay picker, a pump without hoses,
+Still in the older look, on purpose: the live run bar, the practice 3 table, the dialogs other than the lay picker, a pump without hoses,
 `Escena y Fuego` and the special scenarios.
 
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.
@@ -118,8 +122,8 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 - Hydraulics first. Fire waits until the hydraulics are as good as they can be
   (`ROADMAP.md`, "Order").
 - A phone has three jobs (`ROADMAP.md` §1, "Phone scope").
-- The pressure split bar comes back later as an option in `Vista`, not now
-  (2026-12-23, `ROADMAP.md` §10e item 10).
+- The pressure split bar is back under the street, always visible, on trial
+  (2026-12-23, `UX.md` §6 "The results").
 - The new `Tendida`, day and night (2026-12-23, `UX.md` §5 and §6). It replaces
   October's main screen. The 1:1 scale by default still stands.
 

@@ -655,7 +655,9 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
 8. **UX-05 and UX-06** (`UX.md` §10.7): the toolbar past the canvas edge
    at 1024 px; the pressure bar's faint labels.
 9. ✅ **Welcome tour** (`UX.md` §8.4; built 2026-10-18 with Driver.js, on the Bifurcada default).
-10. **Pressure split as an overlay you can switch on** (owner, 2026-12-23). The bar
+10. ✅ **Pressure split back in view** (owner, 2026-12-23): built as the bar that closes the
+    street, always visible and on trial, instead of the option below (`UX.md` §6, "The
+    results"). What was asked first: an overlay you can switch on. The bar
     `¿En qué se gasta la presión de la bomba?` left `Tendida` with the drawer, whose
     list shows the same losses as numbers. The owner misses the proportion at a
     glance: bring it back as an option in `Vista`, off by default. The old one is

@@ -333,6 +333,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
     results list "⚠ al suelo". Quitar on the wye rejoins the line when one
     outlet is connected, else takes every line with it. Empty outlets are
     not lines: no colour, no lane, no row in the pressure split. A feed hose's particles move at the feed's flow.
+    (The rest of this item was replaced 2026-12-23 by "The results" in §6.)
     **The pressure split names the line it shows** ("· ● Línea 2", in the
     full bar and the floating one) and, on a branched lay, **starts with a
     row per line** — its dot, name, flow and a thin split bar — the edited
@@ -382,7 +383,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   Drags start only on handles; dragging empty canvas pans. The horizontal
   run is drawing data only: the hydraulics use length and height (MODEL.md
   §3.2).
-- **The pressure split follows you.** The canvas fills the window, which pushes
+- **The pressure split follows you.** (Replaced 2026-12-23 by "The results" in §6.) The canvas fills the window, which pushes
   the "¿En qué se gasta la presión de la bomba?" bar below the fold. While that
   bar is less than half in view, a slim copy floats at the bottom of the window
   (pump pressure, the split bar); the full bar with its legend stays below.
@@ -732,8 +733,7 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 | `Simulacros` | ☰ menu |
 | `Escena y Fuego` | third tab on a computer; ☰ menu on a phone |
 | `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
-| Pressure breakdown bar | gone: the list shows each loss |
-| `Ver cálculo`, power split, table of lines, sources, concepts | under the street on a computer; at the end of the drawer on a phone |
+| Pressure breakdown bar, `Ver cálculo`, power split, table of lines, sources, concepts | the results, under the street on a computer and at the end of the drawer on a phone ("The results") |
 | Guide of a lay, comparisons, near limits | the strip joined under the cards; at the top of the drawer on a phone ("The strip and brief messages") |
 | Live run bar | between the cards and the street, in its older look; at the top of the drawer on a phone |
 | Tank, hydrant or pool readings | the `Agua` row under the pump, which opens `Agua` in `Panel de bomba`; with a tank the fourth card is `Tanque`, as before |
@@ -847,6 +847,32 @@ the top of the drawer. With nothing to say it is not there.
 - **Práctica 3** has its own row to save the readings and see the table.
 - **Brief messages** are a filled sign at the bottom, clear of the header, the tabs and a
   computer's drawer. They stay longer when the text is long or there is a button.
+
+### The results (owner, 2026-12-23)
+
+Pictures: `design/results-computer.png`, `design/results-phone.png`.
+
+What the street and the list don't say, in three parts. It replaces the pressure split,
+the power card, the list of lines and the three folds of §2.
+
+- **The bar.** With one line, where the pump's pressure goes: nozzle, friction, height,
+  fittings. With several, where its *work* goes, in percent, because the pressures of
+  separate lines don't add up and work does (MODEL.md §3.8). Names and figures sit beside
+  the bar, so a thin part still has its number. Blue is water that reaches a nozzle, red
+  the hose, greys height and fittings, amber water running onto the ground. What a
+  descent gives back is a sentence, not a part. With no reading, one line says why.
+- **It stays in the first screen on a computer**, closing the street from below, which
+  also shows that there is more to scroll to. This brings the pressure split back
+  (`ROADMAP.md` §10e item 10), always visible instead of an option in `Vista`. It is a
+  trial: with one line it mostly repeats the cards, so it may leave if it feels redundant.
+- **Every line**, only with two or more: flow, pressure where the line starts and at its
+  nozzle, share of the work (not on a phone), and the pump's total. Closed empty outlets
+  are left out; an open one is named, with how much it spills. Read-only: a line is opened
+  from the list or the street.
+- **`Cómo se calcula`** is one fold. The laws come in the order the water meets them, as in
+  the list, in the units of their source, with the result in the person's units too. Beside
+  them, the same lay under the other rules ("Comparar con"), and three more folds: what
+  each number means, the work in hp and kW (several lines), and the sources.
 
 ### Panel de bomba (owner, 2026-12-23)
 

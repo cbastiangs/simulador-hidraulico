@@ -1,31 +1,25 @@
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
   import { u } from "$lib/display-units.svelte.ts";
-  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpLimitMessage, pumpNoteText, supplyFails } from "$lib/readings.ts";
+  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpNoteText, supplyFails } from "$lib/readings.ts";
   import { outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
   import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
-  import Breakdown from "$lib/components/Breakdown.svelte";
-  import PowerSplit from "$lib/components/PowerSplit.svelte";
   import { powerSplit } from "$hydraulics/power.ts";
   import { tick, untrack } from "svelte";
   import EmptyPumpCanvas from "$lib/components/EmptyPumpCanvas.svelte";
   import Canvas from "$lib/components/Canvas.svelte";
-  import Concepts from "$lib/components/Concepts.svelte";
-  import Sources from "$lib/components/Sources.svelte";
   import Drawer from "$lib/components/drawer/Drawer.svelte";
   import Icon from "$lib/components/drawer/Icon.svelte";
   import HeaderTools from "$lib/components/HeaderTools.svelte";
   import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
-  import { METHOD_LABELS } from "$lib/methods.ts";
   import Settings from "$lib/components/Settings.svelte";
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
   import * as share from "$lib/share.ts";
   import { selectionExists, type Selection } from "../model/selection.ts";
-  import TreeResults from "$lib/components/TreeResults.svelte";
   import { leafPaths } from "../model/commands/branch.ts";
   import { lineTo, segmentAt } from "../model/line.ts";
   import { EXAMPLES, PRACTICES } from "../model/content/catalog.ts";
@@ -37,6 +31,7 @@
   import { tankMinutes } from "$hydraulics/tank.ts";
   import { downloadScenario } from "$lib/library.ts";
   import ReadingCards from "$lib/components/ReadingCards.svelte";
+  import Results from "$lib/components/results/Results.svelte";
   import Strip from "$lib/components/strip/Strip.svelte";
   import { GuideRun } from "$lib/guide-run.svelte.ts";
   import { changeTags, changeText } from "$lib/format/xray.ts";
@@ -447,12 +442,10 @@
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
   const referenceNetwork = $derived(comparing && network ? solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing) : null);
   const comparisonResult = $derived(comparing ? referenceNetwork ? pathReading(referenceNetwork.root, view.path) : solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing).root.result : null);
-  /** The whole lay's power split (MODEL.md §3.8): on a single line, the Conceptos card's pump power instead. */
+  /** The whole lay's power split (MODEL.md §3.8); on a single line, only the pump's power is read from it. */
   const power = $derived(powerSplit(network?.root ?? result));
   const reference = $derived(comparisonResult?.pump?.pressurePsi === null ? null : comparisonResult);
   const referencePower = $derived(referenceNetwork && referenceNetwork.root.result.pump?.pressurePsi !== null ? powerSplit(referenceNetwork.root) : null);
-  const methodName = $derived(METHOD_LABELS[scenario.methodId]);
-  const refName = $derived(comparing ? METHOD_LABELS[comparing] : "");
 
   function choosePreset(id: string) {
     const preset = content.byId.get(id)!;
@@ -882,32 +875,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#snippet results()}
-  {#if pumpResult.pump?.pressurePsi === null && network}
-    <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
-  {:else if pumpResult.pump?.pressurePsi === null}
-    <p class="card" role="status">{pumpLimitMessage(pumpResult.pump, u)}</p>
-  {:else if !lineScenario.sections.length && network}
-    <TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />
-  {:else}
-  {#if !network && comparisonResult?.pump?.pressurePsi === null}<p class="card">{refName} · {pumpLimitMessage(comparisonResult.pump, u)}</p>{/if}
-  {#if network}<PowerSplit split={power} flowGpm={network.totalFlowGpm} pumpPsi={pumpResult.pump?.pressurePsi ?? scenario.source.pressurePsi} lines={budgetLines} reference={referencePower} referenceLabel={refName} />{/if}
-  <details class="card">
-    <summary>Ver cálculo ({result.terms.length} fórmulas) · {methodName}{comparing ? ` y ${refName}` : ""}</summary>
-    <table>
-      <thead><tr><th></th><th>{methodName}</th>{#if reference}<th>{refName} (comparación)</th>{/if}</tr></thead>
-      <tbody>
-        <tr><td>Caudal</td><td>{u.q(result.flowGpm)} {u.flow}</td>{#if reference}<td>{u.q(reference.flowGpm)} {u.flow}</td>{/if}</tr>
-        <tr><td>Accesorios</td><td>{result.terms.some((t) => t.lawId === "appliance.fixed" && t.inputs.lossPsi === null) ? "sin dato" : `${u.p(result.fittingLossPsi)} ${u.pressure}`}</td>{#if reference}<td>{reference.terms.some((t) => t.lawId === "appliance.fixed" && t.inputs.lossPsi === null) ? "sin dato" : `${u.p(reference.fittingLossPsi)} ${u.pressure}`}</td>{/if}</tr>
-        <tr><td>{lineScenario.nozzle.design === "open-end" ? "Presión en la punta" : "Presión en pitón"}</td><td>{u.p(result.nozzlePressurePsi)} {u.pressure}</td>{#if reference}<td>{u.p(reference.nozzlePressurePsi)} {u.pressure}</td>{/if}</tr>
-        {#if !network && lineScenario.nozzle.design !== "open-end"}<tr><td>Presión requerida</td><td>{u.p(result.requiredPumpPressurePsi)} {u.pressure}</td>{#if reference}<td>{u.p(reference.requiredPumpPressurePsi)} {u.pressure}</td>{/if}</tr>{/if}
-      </tbody>
-    </table>
-    <Breakdown terms={result.terms} methodId={scenario.methodId} scenario={lineScenario} junctions={view.junctions} />
-  </details>
-  {#if network}<TreeResults {scenario} {network} reference={referenceNetwork} referenceLabel={refName} />{/if}
-  <Sources methodId={scenario.methodId} />
-  <Concepts scenario={lineScenario} {result} power={network ? null : power} />
-  {/if}
+  <Results tree={scenario} line={lineScenario} {view} {result} {network} split={power} lines={budgetLines} compareId={comparing} {reference} {referenceNetwork} referenceSplit={referencePower} />
 {/snippet}
 
 {#snippet runBar()}
@@ -1314,13 +1282,16 @@
   .drawer-wrap { display: grid; min-width: 0; min-height: 0; background: var(--street-sign); }
 
   /* A computer: the street and what is under it | the drawer, always in view. */
-  .app.split.wide { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: "stage drawer" "results drawer"; }
-  .wide .stage { grid-area: stage; height: 100dvh; min-height: 520px; }
+  .app.split.wide { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: "stage drawer" "results drawer"; align-content: start; }
+  /* The bar under the street stays in the first screen and shows there is more below. */
+  .wide .stage { grid-area: stage; height: calc(100dvh - 88px); min-height: 520px; }
+  /* Narrower, the bar's names take a row of their own. */
+  @media (max-width: 1300px) { .wide .stage { height: calc(100dvh - 112px); } }
   /* The pump panel grows under a notice instead of squeezing its gauges. */
   .wide .stage.tall { height: auto; min-height: 100dvh; }
   .wide .drawer-wrap { grid-area: drawer; position: sticky; top: 0; height: 100dvh; align-self: start; border-left: 3px solid var(--street-ink); }
   .wide .street { border-top: 3px solid var(--street-ink); }
-  .wide .results { grid-area: results; padding: 14px 20px 24px; border-top: 3px solid var(--street-ink); background: var(--bg); color: var(--ink); }
+  .wide .results { grid-area: results; border-top: 3px solid var(--street-ink); }
 
   /* A phone upright: the street stays, the drawer scrolls under it. */
   .app.split.portrait { display: flex; flex-direction: column; height: var(--viewport-height, 100dvh); overflow: hidden; }
@@ -1370,8 +1341,8 @@
   .stage .notices { flex: none; max-height: 34dvh; overflow-y: auto; padding: 0 20px 12px; }
   .drawer-wrap .notices { padding: 8px 10px; }
 
-  .results { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
-  .results.in-drawer { padding: 10px; background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 14px; }
+  .results { min-width: 0; }
+  .results.in-drawer { border-top: 2.5px solid var(--street-ink); }
   .deck-stage { display: grid; gap: 10px; min-width: 0; max-width: 2000px; margin: 0 auto; padding: 12px 12px 24px; align-content: start; }
   .file-input { display: none; }
   .planner { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 8px 16px 16px; border: 3px solid var(--street-ink); border-radius: 6px; overflow-y: auto; }
@@ -1493,12 +1464,6 @@
   .notice:has(button) { padding-right: 7px; }
   .notice .st-pill { border-color: var(--street-sign); background: none; }
   @media (max-width: 639px) { .notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: none; } }
-  .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-card); padding: 12px 14px; }
-  .card summary { cursor: pointer; color: var(--accent); }
-  .card[open] summary { margin-bottom: 12px; }
-  table { border-collapse: collapse; width: 100%; margin-bottom: 14px; }
-  td, th { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
-  td:first-child, th:first-child { text-align: left; }
 
   .lazy-note, .lazy-err {
     margin: 0;
