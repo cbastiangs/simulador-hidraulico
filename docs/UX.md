@@ -22,9 +22,14 @@ units with an explicit explanation. Old links and files retain m/in/psi/gpm.
    checkbox for an equipment state. **The drawn equipment is optional
    (owner, 2026-10-17):** the plain controls (fields, ± buttons, chips) stay,
    and both ways are fully functional — every state reachable in one is
-   reachable in the other (§10.1 Operate).
+   reachable in the other (§10.1 Operate). **In the redesign the plain
+   controls are the default (owner, 2026-12-22),** with a ring's settings
+   shown in the order it turns. The drawn nozzle returns as an option, or
+   with the 3D view, to teach the twist, the pattern order and the gallonage.
 2. **Every number three ways:** type it, step it (± buttons), or drag it
    on the canvas where that makes sense. Typed values are exact; drags snap.
+   On `Tendida`, dragging is for where things are; settings live in the
+   drawer (owner, 2026-12-23, §6).
 3. **The canvas never moves on its own.** Scales are fixed; only the person
    pans or zooms (§2).
 4. **Mobile first.** Works from 360 px wide; touch targets at least 44 px;
@@ -128,6 +133,7 @@ steady-flow visualization, not water-front travel or hose-filling simulation.
   (on the nozzle it also works the bale, open/shut; on a coupling it opens
   that joint's fittings; the hose itself opens the hose toolbar). More is a
   drag.
+- *(The toolbars in the next three items go away with the approved `Tendida`, §6.)*
 - **On-canvas editing.** Tapping a hose shows a small toolbar on the canvas
   with the hose sizes and −15 / +15 m. Tapping the engine selects the pump:
   its discharge outlet size (1½, 2½, 3″ or "same as the hose"); a different
@@ -592,6 +598,46 @@ and dropped: the pump was edited in two places and line settings in three.
 
 ## 5. Visual style
 
+**The street style (owner approved, 2026-12-23; not built yet).** For `Tendida`
+first, then `Panel de bomba` in the look of sketch 4 (`design/style-sketches.png`):
+the same truck up close, a steel panel, big gauges and switches; still to be drawn.
+The other views keep the older style below until they are moved over.
+
+| Role | Day (`Claro`) | Night (`Oscuro`) |
+|---|---|---|
+| Sky | `#DCE3E6` | `#26334C` |
+| Signs, drawer | `#FFFFFF` | `#0F1B31` |
+| Text, outlines, selected | `#10213F` | `#F3F6F9` |
+| Hose, truck | `#C8281D` | `#E2382B` |
+| Water | `#1C7BC0` | `#6CBDF5` |
+| Road | `#59626A` | `#2B343F` |
+| Warning | `#F8A91C` | `#FFB62B` |
+
+`Auto` follows the device. In `Claro` the street is by day, which ends the
+always-dark stage of 2026-12-19 on `Tendida`.
+
+1. **Square signs show or select; round buttons change something.** Filled means on
+   or selected.
+2. **Full colour is for hose, truck, crew and water.** The city stays pale, so the
+   readings win.
+3. **Amber only means something is wrong,** always with a triangle and one line of
+   text at the part. The button that fixes it is amber too. Red is never a warning
+   here: it is the hose and the truck.
+4. **One scale for everything, and the road is the ruler** (1:1, as since
+   2026-12-20). Changing a value does not move the view.
+5. **Every hose has a thin outline.** Plain red on the day road has a contrast of
+   1.1, so someone who does not see red well would lose it.
+6. **The street is Lima:** low houses, open third floors, water tanks, the hill with
+   its cross. It is background, never information.
+
+**Lettering:** National Park, one family in five sizes: 14, 17, 21, 26 and 41 px.
+SIL Open Font License 1.1. Ship the Latin file with the app, so it works offline, with
+its licence text beside it; no request to Google Fonts. Its digits have different
+widths and `tabular-nums` does nothing, so give every digit of a changing number a
+fixed-width cell. Fall back to the system font.
+
+**Older style, still in use in the other views:**
+
 - Design tokens on `:root` (colour, radius, spacing, type), light and dark.
 - Palette: neutral greys; water blue for water and flow; fire-red for the
   pump and hose; a single accent for selection; red only for warnings.
@@ -614,7 +660,88 @@ keep black rubber parts and instrument pointers visible.
 
 ## 6. Approved design
 
-**Main screen, approved by the owner 2026-10-15:**
+**`Tendida`, approved by the owner 2026-12-23. Not built yet.** It replaces the
+2026-10-15 main screen below once it is built.
+
+| Picture | Shows |
+|---|---|
+| `design/tendida-desktop.png`, `design/tendida-phone.png` | the normal screen, day |
+| `design/tendida-night.png` | the same at night |
+| `design/tendida-angle-and-move.png` | the nozzle at 60°, and being moved from floor 3 to floor 4 |
+| `design/tendida-checks.png` | pump too low, two lines, tenth floor |
+| `design/before-after-desktop.png`, `design/before-after-phone.png` | beside the app of 2026-12-22 |
+
+Sources: `design/tendida-street.html` and `design/tendida-street-night.html`. Their
+numbers come from the engine.
+
+**The rule: place things on the street, set them in the drawer.** The street is
+the drawing; the drawer is the route list, on the right on a computer and under the
+street on a phone. The drawer always has every control, so nobody has to drag.
+
+| On the street | In the drawer |
+|---|---|
+| Tap a hose, coupling, nozzle or the pump to open it | Every setting of the open part |
+| Drag a coupling or the nozzle to another floor or distance | The same height and length: − / +, or tap the number to type it |
+| Tap the lit spot where a new piece goes | `Agregar pieza`, to choose the piece |
+| See pressures, warnings and the stream change | The loss of each part |
+| Move and zoom the view | `Vista` |
+
+- **No toolbars over the drawing.** They repeated the drawer. This ends the on-canvas
+  toolbars of §2 and §8.3 (2026-10-15 and 2026-10-17).
+- **The four cards** stay on top: Bomba, Pitón, Fricción, Reacción.
+- **The route list** runs from the pump to the nozzle, with each hose's loss and each
+  climb. The open part shows its settings in place. A branched lay shows the other
+  line as a side stop under the bifurco; tapping it switches lines. It has no single
+  `Ideal`.
+- **Pressures stand on the hose as signs.** The open part's sign is filled.
+- **The grip.** The open part's dot becomes a round grip with four arrows, when that
+  part can move. It looks smaller than 44 px, so its touch area must be 44 px. While
+  it is held, a filled sign gives floor and height (`Piso 4, a 9 m`), a small one gives
+  the hose length on a computer, a dashed line shows where the hose was, and the view
+  stays still. The arrow keys move it too, as today. One drag is one undo step.
+- **Angle.** The last row of the nozzle: −, a quarter circle with the nozzle at its
+  tilt and a mark at the tested angle, the number, +. Steps go to the next multiple of
+  5° and always stop at the tested angle. It replaces both sliders. It is not dragged
+  on the street, where dragging the nozzle means moving it. At the tested angle the
+  note reads `Solo cambia el alcance`; elsewhere `Volver a 32°` appears. A nozzle with
+  no tested angle has no mark and no `Volver`, and starts at 32°.
+- **Reach.** Metres only when the engine says the figure is supported (`fitted`) at the
+  tested angle: `Alcance ≈ 44 m`. Any other angle reads `Dibujo ilustrativo a 60°`, and
+  an unsupported pressure or nozzle `Dibujo ilustrativo`, both without metres. This
+  replaces `Proyección ≈ X m · sin validar` and `Dibujo ilustrativo · X m`. The stream
+  falls to the ground (MODEL.md §3.14).
+- **Where today's other controls go** (owner, 2026-12-22):
+
+| Control | New place |
+|---|---|
+| `Detener` | `Panel de bomba` |
+| `Caudal objetivo`, `Golpe de ariete` | ☰ menu |
+| `Simulacros` | ☰ menu |
+| `Escena y Fuego` | third tab on a computer; ☰ menu on a phone |
+| `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
+| Pressure breakdown bar | gone: the list shows each loss |
+
+- **Start view.** The truck and the nozzle, at one scale with the road as the ruler; on
+  a computer the landing point too. When the lay is too long to read that way, today's
+  start rule applies (§8.1).
+- **Phone.** The street stays put and the drawer scrolls under it, with a thin scroll
+  bar. This replaces the bottom sheet (§8.2) on `Tendida`.
+
+**States.** *Nothing open:* the list shows the route and its losses. *Pump too low:*
+the nozzle's card and sign turn amber with a triangle and one line (`Da 77 gpm, no
+95`), and so does the `Ideal` button that fixes it. *Slightly off ideal:* `Ideal` is an
+outline, not amber. *Closed nozzle, stopped pump, dry high point, unsolved lay:*
+today's wording and dashes, on the sign and the card. *Blocked action:* the reason in
+one line beside the control. *Undo:* every edit, as today.
+
+**Not drawn yet, so show the owner before building each:** the ☰ menu; what is inside
+`Vista`; `Detener` in `Panel de bomba`; the drawer with a hose, a coupling or the pump
+open, or nothing open; more than two lines; 1024 px and landscape phones; where the
+basis of the reach figure goes (source, test pressure, limits), since the reach sign
+opens nothing; and pattern settings between the three stops, which today's slider
+allows.
+
+**Main screen, approved by the owner 2026-10-15 (what the app shows until then):**
 `design/main-screen.html` (static mock-up, open in a browser) and its
 renders `design/main-screen-desktop.png`, `design/main-screen-phone.png`.
 The app is built to it; departures need a revised, approved mock-up. Its
@@ -1688,6 +1815,7 @@ On phones, keep **Piezas**, **Alcance** and **Ver todo** directly reachable.
 **Vista** holds zoom, follow and focus. The aim slider sits beside the reach
 reading in tall portrait and inside Vista in short portrait and compact
 landscape. Opening Vista preserves the selection and camera position.
+*(Replaced by the approved `Tendida`, §6: the angle becomes a row in the drawer.)*
 
 In short portrait, the scenario title opens the chooser, and **Opciones**
 includes undo and redo. Reserve space for the drawing and its controls.
@@ -1702,6 +1830,8 @@ the equipment heading and close button stick below the measured pump header,
 including any supply readings.
 
 ### Compact pressure breakdown (2026-11-21)
+
+*(The bar goes away with the approved `Tendida`, §6: the route list shows each loss.)*
 
 The operating pressure bar includes a wrapping text legend beneath its slices,
 so touch users can identify small losses without hover tooltips. Each entry
@@ -1721,6 +1851,9 @@ errors or horizontal page overflow. Tests, typecheck and static build pass.
 Screenshots: `reports/pressure-labels-2026-11-21/`.
 
 ### Reach discoverability and documented starting lay (2026-11-21)
+
+*(The sliders, the reach button and the unvalidated projection go away with the
+approved `Tendida`, §6. The starting lay stays.)*
 
 The starting example is a single 30 m line with a named Akron Turbojet 1720,
 95 gpm nominal at 100 psi, straight stream. Fit that example's initial view
@@ -2295,6 +2428,8 @@ mobile. `pnpm test` (198/198), `pnpm typecheck` (0/0), and `pnpm build` pass.
 
 ### Canvas-first Dark CAD `Perfil` stage & elevation scale (2026-12-19)
 
+*(On `Tendida`, replaced by the street of §5 and §6 once it is built.)*
+
 **Why.** Even after the 2026-12-18 visual cleanup, `Perfil · elevación` still
 felt cramped (~215 px tall at 1024×768 behind stacked chrome), visually
 disconnected from the dark CAD/instrument language of `Panel de bomba`,
@@ -2463,8 +2598,8 @@ anything cosmetic.
   `Cargar el ejemplo inicial`.
 - **Water-hammer warning** no longer says a closure is "faster than" a critical
   time that prints as the same value.
-- *Open:* `Detener` on `Tendida` vs. `Detener bomba` on `Panel de bomba` (the
-  short label is specified in "Pump control"; needs an owner call).
+- *Settled (owner, 2026-12-22):* `Detener` leaves `Tendida` and lives in
+  `Panel de bomba` (§6).
 
 **B. `Planta 2D` markers sized in metres, not pixels.** The SVG `viewBox` is in
 metres, so door/window badges, waypoint hit areas and labels shrink with the
@@ -2490,7 +2625,9 @@ floors no lay reaches, and `Nav` does not say it is the legibility aid.
 - `Panel de bomba` offers the apparatus choice at the top and again under
   `Descargas y compuertas`.
 - Pump pressure and flow repeat in the telemetry strip, pump panel, canvas
-  gauge and budget bar, formatted as both `96` and `96.4`.
+  gauge and budget bar, formatted as both `96` and `96.4`. The strip's four
+  cards stay (owner, 2026-12-22): take the repeats out of the pump panel and
+  the budget bar instead.
 - The scenario name is truncated in the header and repeated in `Línea`.
 - Five chrome bands surround the canvas at `1024×768`, and the right-column
   idle stack pushes `Partes` to the fold.

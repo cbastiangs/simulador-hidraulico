@@ -1187,7 +1187,34 @@ curve within 6 % of every row of its own table.
   projectile motion in the manual (pp. 76–77). It supplies no field estimate.
   With a documented reference angle, straight stream and a supported operating point, the interface may give the geometry's horizontal distance as an
   explicitly unvalidated projection. Its field error is unknown. The 0° and
-  90° endpoints give zero same-height span in this construction.
+  90° endpoints give zero same-height span in this construction. The redesigned
+  `Tendida` does not show that distance (owner, 2026-12-23; `UX.md` §6): the
+  sin(2θ) scaling makes 45° reach farther than the tested 32°, and no table
+  here backs that.
+- **Below nozzle height the stream falls to the ground** (`convention`, drawing
+  only; owner, 2026-12-23; ⏳ not built). Today's arc stops in mid-air when it is
+  back at nozzle height. From there, continue the same curve with its own slope
+  and bend at that point:
+
+  **drop(d) = 1.25 · tan θ · d + k · d²**, **k = 35 · sin 64° / (24 · R · cos² θ)**
+  = 1.311 / (R · cos² θ)
+
+  d = metres beyond the arc's end, R = the span in metres at 32° (after the
+  vacuum ceiling above, when it applies), θ = the aim. For a nozzle h metres
+  above the ground it lands at d = (−s + √(s² + 4·k·h)) / (2·k), s = 1.25 · tan θ.
+  At 90° the water comes down at the nozzle; with h ≤ 0 there is no fall.
+  *Basis:* the arc is the cubic (0, 0), (0.4 R, 0.4 H), (0.8 R, 0.25 H), (R, 0)
+  with H = R · tan θ. At its end its slope is −1.25 · tan θ and half its second
+  derivative is −(35/12) · tan θ / R. Putting in the sin(2θ)/sin(64°) span gives
+  k. This is the arc's second-order continuation, so it adds no constant and has
+  no kink. The 1/cos² θ is also how a projectile's path bends.
+  *Worked:* R = 43.8 m at 32°, nozzle 7.25 m up: k = 0.0416, d = 6.8 m. At 0°:
+  15.6 m; at 60°: 2.9 m. Checked against the cubic's numeric derivatives at 0,
+  10, 32, 45, 60 and 85°.
+  *Limits:* reach is still measured at nozzle height, as above. The landing point
+  is never given in metres and never called reach. Drag beyond the arc's end,
+  break-up and wind are not modelled, and nothing was measured. The approved
+  drawing used k = 0.04 at every angle, 0.1 m off at 32° from the 3rd floor.
   The percentages in the table above are the maximum absolute relative
   deviations of the shipped coefficients from the tabulated overall distances,
   rounded to one decimal. The two-point fits have no spare points to assess

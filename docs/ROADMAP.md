@@ -171,6 +171,9 @@ geometry.
   blanket exclusion. A top-down plan remains a 2D view; adding it does not
   require a 3D renderer. Views must share the scenario's physical dimensions
   and elevations rather than deriving hydraulic inputs from screen pixels.
+  2D and 3D should eventually coexist, both drawn from the same engine
+  results and the same lay (owner, 2026-12-22). A lay in 3D also needs a
+  left/right position for each hose, which the document does not store yet.
   The owner wants spatial exercises that help firefighters internalize
   required flow from affected area and reason about choosing 2½″ or larger
   hose. This gives a floor-plan view a new purpose beyond the parked
