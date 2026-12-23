@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { tick, untrack, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { u } from "$lib/display-units.svelte.ts";
   import type { CanvasTools } from "$lib/canvas/tools.ts";
   import { lengthText } from "$lib/format/place.ts";
   import { removalFor } from "$lib/format/pieces.ts";
   import { branchReasonText } from "$lib/format/reasons.ts";
   import { jointName, sizeLabel } from "$lib/names.ts";
-  import { balanceMessage, enduranceLabel, isUnderRated, pumpLimitMessage } from "$lib/readings.ts";
+  import { enduranceLabel, idealPumpPsi, isUnderRated } from "$lib/readings.ts";
   import { elevationPressurePsi } from "$hydraulics/line.ts";
   import { METHODS } from "$hydraulics/references.ts";
   import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
@@ -27,10 +27,10 @@
   import PieceMenu from "./PieceMenu.svelte";
   import PlaceRows from "./PlaceRows.svelte";
   import PumpPart from "./PumpPart.svelte";
-  import Round from "./Round.svelte";
+  import PumpRows from "./PumpRows.svelte";
   import Row from "./Row.svelte";
+  import Shell from "./Shell.svelte";
   import Stops from "./Stops.svelte";
-  import Typed from "./Typed.svelte";
   import ViewMenu from "./ViewMenu.svelte";
 
   // The drawer (UX.md §6): the route from the pump to the nozzle as a list,
@@ -81,7 +81,8 @@
     onIntent: (intent: Intent) => void;
     onSelect: (s: Selection) => void;
     onLine: (path: string[]) => void;
-    onPumpPanel: () => void;
+    /** Opens `Panel de bomba`, at the water or with nothing open. */
+    onPumpPanel: (part: "water" | null) => void;
     onPauseClock: () => void;
   } = $props();
 
@@ -102,31 +103,12 @@
   const nozzleOpen = $derived(selection?.kind === "nozzle" || (openJoint !== null && openJoint === count));
   const openHose = (id: string | undefined) => selection?.kind === "section" && selection.id === id;
 
-  // ── The pump ──────────────────────────────────────────────────────────────
-  const pump = $derived(tree.source.pump);
-  const rpm = $derived(pump?.mode === "rpm");
-  const control = $derived(rpm ? pump!.speedRpm : tree.source.pressurePsi);
-  const shown = $derived(rpm ? control : u.to(control, "psi"));
-  const step = $derived(rpm ? 50 : u.pressure === "bar" ? 0.1 : 1);
-  const setShown = (v: number) => onIntent(rpm ? { kind: "set-pump-speed", speedRpm: Math.max(0, v) } : { kind: "set-source-pressure", pressurePsi: Math.max(0, u.from(v, "psi")) });
-  const stepPump = (d: 1 | -1) => setShown(d > 0 ? (Math.floor(shown / step + 1e-6) + 1) * step : (Math.ceil(shown / step - 1e-6) - 1) * step);
   const openEnd = $derived(scenario.nozzle.design === "open-end");
-  const ideal = $derived(network || openEnd || rpm || !count ? null : result.requiredPumpPressurePsi);
-  const actualPsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : tree.source.pressurePsi);
-  const atIdeal = $derived(ideal !== null && Math.abs((actualPsi ?? -Infinity) - ideal) < 0.5);
+  const ideal = $derived(idealPumpPsi(scenario, tree, result, network !== null));
   const nozzle = $derived(readings.nozzles.get(view.nozzleId));
   const nozzlePsi = $derived(nozzle?.pressurePsi ?? null);
   const nozzleFlow = $derived(nozzle?.flowGpm ?? 0);
   const low = $derived(isUnderRated(scenario.nozzle, result.state, nozzlePsi));
-  /** One line when the pump cannot do what is asked of it. */
-  const pumpNote = $derived.by(() => {
-    const op = pumpResult.pump;
-    if (op?.pressurePsi === null) return pumpLimitMessage(op, u, false);
-    const issue = network?.issues[0] ?? pumpResult.issues[0];
-    if (issue) return balanceMessage(issue, u, false);
-    if (op?.status === "limited" && pump) return `Al límite de ${pump.curve.maxRpm} rpm: da ${u.p(op.pressurePsi, 0)} ${u.pressure}`;
-    return "";
-  });
 
   // ── Losses along the route ────────────────────────────────────────────────
   const known = $derived(!(result.pump?.pressurePsi === null && result.pump?.status !== "empty"));
@@ -164,36 +146,6 @@
     opener?.focus({ preventScroll: true });
   }
 
-  // ── Opening a part brings it into view; the street stays where it is ───────
-  let scroller: HTMLDivElement | undefined = $state();
-  let content: HTMLDivElement | undefined = $state();
-  let bar = $state({ top: 0, size: 0 });
-  function measure() {
-    if (!scroller) return;
-    const { scrollTop, scrollHeight, clientHeight } = scroller;
-    bar = scrollHeight > clientHeight + 4 ? { top: (scrollTop / scrollHeight) * clientHeight, size: (clientHeight / scrollHeight) * clientHeight } : { top: 0, size: 0 };
-  }
-  $effect(() => {
-    if (!content || !scroller) return;
-    const watcher = new ResizeObserver(measure);
-    watcher.observe(content);
-    watcher.observe(scroller);
-    return () => watcher.disconnect();
-  });
-  const openKey = $derived(JSON.stringify([selection, view.path]));
-  $effect(() => {
-    void openKey;
-    untrack(async () => {
-      if (!selection) return;
-      await tick();
-      const part = scroller?.querySelector<HTMLElement>("[data-open]");
-      if (!part || !scroller) return;
-      const box = scroller.getBoundingClientRect();
-      const { top, bottom } = part.getBoundingClientRect();
-      const move = top < box.top || bottom - top > box.height ? top - box.top - 6 : bottom > box.bottom ? bottom - box.bottom + 6 : 0;
-      if (move) scroller.scrollBy({ top: move, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    });
-  });
 </script>
 
 <svelte:window onkeydown={(e) => { if (e.key === "Escape" && popup && !document.querySelector("dialog[open]")) { e.stopImmediatePropagation(); closePopup(); } }} />
@@ -218,26 +170,13 @@
   </div>
 {/snippet}
 
-<aside class="drawer st" class:portrait class:landscape aria-label="Recorrido de la línea y sus ajustes">
-  {#if top}<div class="top">{@render top()}</div>{/if}
-  <div class="scroll" bind:this={scroller} onscroll={measure}>
-    <div bind:this={content}>
+<Shell {portrait} {landscape} label="Recorrido de la línea y sus ajustes" openKey={selection ? JSON.stringify([selection, view.path]) : null} {top}>
       {@render notices?.()}
       <div class="route" data-tour="budget">
         <!-- The pump: always here, open or not. -->
         <div data-open={pumpOpen || undefined} data-tour="pump">
-          <Row up={0} down={pumpRail} node={pumpOpen ? "open" : "stop"} height={54}>
-            <button type="button" class="name" aria-expanded={pumpOpen} onclick={() => onSelect({ kind: "pump" })}>Bomba</button>
-            {#if portrait}{@render pressure()}{/if}
-            {#if ideal !== null}
-              <button type="button" class="st-pill ideal" class:on={atIdeal} class:fix={low} aria-pressed={atIdeal} aria-label={`Presión ideal ${u.p(ideal, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ", poner"}`} onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: ideal })}>
-                {#if low}<Icon name="warn" size={18} />{/if}<span>Ideal</span><Digits text={u.p(ideal, 0)} />
-              </button>
-            {/if}
-          </Row>
-          {#if !portrait}<Row up={pumpRail} height={52}>{@render pressure()}</Row>{/if}
-          {#if pumpNote}<Row up={pumpRail}><span class="st-warn why"><Icon name="warn" size={20} />{pumpNote}</span></Row>{/if}
-          {#if pumpOpen}<PumpPart {scenario} {view} {tree} up={pumpRail} idealPsi={ideal} outletLossPsi={known ? applianceLoss(0) : null} {onIntent} {onPumpPanel} />{/if}
+          <PumpRows down={pumpRail} open={pumpOpen} {portrait} {tree} {pumpResult} {network} {ideal} {low} onOpen={() => onSelect({ kind: "pump" })} {onIntent} />
+          {#if pumpOpen}<PumpPart {scenario} {view} {tree} up={pumpRail} idealPsi={ideal} outletLossPsi={known ? applianceLoss(0) : null} {onIntent} onPumpPanel={() => onPumpPanel(null)} />{/if}
           {#if pumpJunction}
             {#each pumpJunction.outlets as o (o.id)}
               {@const spilling = o.empty && o.open && (outlets[pathKey(o.path)]?.flowGpm ?? 0) > 0}
@@ -246,7 +185,7 @@
           {/if}
           {#if tank || tree.source.hydrant || tree.source.pool}
             <Row up={pumpRail} height={48}>
-              <button type="button" class="water" onclick={onPumpPanel}>
+              <button type="button" class="water" onclick={() => onPumpPanel("water")}>
                 {#if tree.source.hydrant || tree.source.pool}
                   <span class="label">{tree.source.hydrant ? "Hidrante" : "Piscina"}<small>admisión {u.p(pumpResult.pump?.intakePsi, 0)} {u.pressure}</small></span>
                 {:else if tank}
@@ -342,68 +281,22 @@
       </div>
       {#if portrait || landscape}{@render actions()}{/if}
       {@render rest?.()}
-    </div>
-  </div>
-  {#if bar.size}<div class="bar" aria-hidden="true" style:height={`${bar.size}px`} style:transform={`translateY(${bar.top}px)`}></div>{/if}
-  {#if !portrait && !landscape}<div class="foot">{@render actions()}</div>{/if}
-  {#if popup === "view" && tools}<ViewMenu {tools} hasSelection={selection !== null} {xray} {onXRay} {large} {onLarge} {comparing} {onCompare} onClose={closePopup} />
-  {:else if popup === "pieces" && tools}<PieceMenu onPick={(piece) => { popup = null; tools.pick(piece); }} onClose={closePopup} />{/if}
-</aside>
-
-{#snippet pressure()}
-  <div class="pressure" role="group" aria-label={rpm ? "Giro de la bomba" : "Presión de la bomba"}>
-    <Round icon="minus" label={rpm ? "Bajar el giro" : "Bajar la presión"} hold disabled={control <= 0} onpress={() => stepPump(-1)} />
-    <Typed big text={rpm ? String(Math.round(control)) : u.p(control, 0)} unit={rpm ? "rpm" : u.pressure} value={Number(shown.toFixed(rpm ? 0 : 1))} label={rpm ? "Giro de la bomba" : "Presión de la bomba"} ontype={setShown} />
-    <Round icon="plus" label={rpm ? "Subir el giro" : "Subir la presión"} hold onpress={() => stepPump(1)} />
-  </div>
-{/snippet}
+  {#snippet after()}
+    {#if !portrait && !landscape}<div class="foot">{@render actions()}</div>{/if}
+    {#if popup === "view" && tools}<ViewMenu {tools} hasSelection={selection !== null} {xray} {onXRay} {large} {onLarge} {comparing} {onCompare} onClose={closePopup} />
+    {:else if popup === "pieces" && tools}<PieceMenu onPick={(piece) => { popup = null; tools.pick(piece); }} onClose={closePopup} />{/if}
+  {/snippet}
+</Shell>
 
 <style>
-  .drawer { --rail: 66px; --rail-mid: 36px; --drawer-right: 20px; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-  .drawer.portrait { --rail: 52px; --rail-mid: 26px; --drawer-right: 14px; }
-  .drawer.landscape { --rail: 56px; --rail-mid: 28px; --drawer-right: 16px; }
-  .top { flex: none; padding: 14px 12px 8px 20px; }
-  .landscape .top { padding: 4px 8px 2px 16px; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-  .scroll::-webkit-scrollbar { display: none; }
-  .bar { position: absolute; right: 3px; width: 4px; border-radius: 2px; background: color-mix(in srgb, var(--street-ink) 45%, var(--street-sign)); pointer-events: none; }
-  .drawer:has(.top) .bar { top: 68px; }
-  .landscape:has(.top) .bar { top: 52px; }
-  .portrait .bar { top: 0; }
   .route { padding: 2px 0 6px; }
   .foot { flex: none; padding: 10px 20px 20px; }
   .actions { display: flex; gap: 8px; }
-  .portrait .actions, .landscape .actions { padding: 8px var(--drawer-right) 14px var(--rail); }
+  .route + .actions { padding: 8px var(--drawer-right) 14px var(--rail); }
   .actions .add { flex: 1; }
   .actions .st-pill { min-height: 48px; padding: 0 12px; }
-
-  .name { font-size: 21px; font-weight: 700; }
   button.name.st-warn { align-items: center; }
-  button.name { min-height: 44px; padding: 0; border: 0; background: none; text-align: left; }
-  .name small { display: block; font-size: 14px; font-weight: 500; }
   .end { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; }
   .water { flex: 1; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; font-size: 17px; }
   .sizes { font-weight: 600; }
-  .pressure { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-  .drawer:not(.portrait) .pressure { flex: 1; }
-  .portrait .pressure { gap: 2px; }
-  .portrait .ideal { flex-direction: column; gap: 0; min-height: 46px; padding: 0 12px; line-height: 1; }
-  .portrait .ideal span:first-of-type { font-size: 14px; font-weight: 600; }
-  .portrait .ideal :global(svg) { display: none; }
-  @media (max-width: 379.98px) { .portrait .pressure { gap: 0; } .portrait .ideal { padding: 0 6px; } .portrait .pressure :global(.big) { min-width: 66px; } }
-
-  /* Shared by the parts' rows. */
-  .drawer :global(.label) { font-weight: 500; line-height: 1.08; min-width: 0; }
-  .drawer :global(.label small) { display: block; margin-top: 2px; font-size: 14px; line-height: 1.15; }
-  .drawer :global(.loss) { flex: none; font-size: 21px; font-weight: 700; white-space: nowrap; }
-  .drawer :global(.label small) { white-space: normal; }
-  .drawer :global(.note) { font-size: 14px; font-weight: 500; line-height: 1.2; }
-  .drawer :global(.why) { font-weight: 500; line-height: 1.2; padding: 5px 0; }
-  .drawer :global(.wide) { width: 100%; min-width: 0; padding: 4px 0 8px; }
-  /* Tools kept from the older style sit in the drawer as they are. */
-  .drawer :global(.older) { font-family: var(--font-ui); font-size: 14px; font-weight: 400; }
-  .drawer :global(.popup) { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: 82px; max-height: calc(100% - 94px); overflow-y: auto; padding: 6px 14px 12px; border: 3px solid var(--street-ink); border-radius: 6px; background: var(--street-sign); }
-  .portrait :global(.popup), .landscape :global(.popup) { left: 0; right: 0; bottom: 0; max-height: 100%; border-width: 3px 0 0; border-radius: 0; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-  .drawer :global(.popup header) { display: flex; align-items: center; justify-content: space-between; min-height: 46px; }
-  .drawer :global(.popup h2) { margin: 0; font-size: 26px; font-weight: 700; }
 </style>

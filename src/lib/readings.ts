@@ -2,8 +2,9 @@ import type { StreamReach } from "$hydraulics/reach.ts";
 import { POOL } from "$hydraulics/pool.ts";
 import type { BalanceIssue } from "$hydraulics/balance.ts";
 import type { HydrantLimit, PumpOperation } from "$hydraulics/pump.ts";
-import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
+import type { LineData, Scenario, ScenarioNozzle } from "$hydraulics/scenario.ts";
 import type { SeriesResult } from "$hydraulics/series.ts";
+import type { ScenarioTreeResult } from "$hydraulics/solve.ts";
 import { SECONDS_PER_MINUTE } from "$hydraulics/units.ts";
 
 /** The display-unit formatters a message needs; the UI edge passes its `u`. */
@@ -52,7 +53,7 @@ export function balanceMessage(issue: BalanceIssue, units: UnitFormatter, compac
 
 /** Explain the boundary reported at the attempted pump/lay operating point. */
 export function pumpLimitMessage(op: PumpOperation, units: UnitFormatter, compact = false): string {
-  if (op.status === "empty") return compact ? "Tanque vacío" : "Tanque vacío. Rellena el tanque en Abastecimiento.";
+  if (op.status === "empty") return compact ? "Tanque vacío" : "Tanque vacío. Llénalo o conecta un hidrante.";
   if (op.poolLimit) return compact ? "Caudal fuera de la tabla de aspiración" : poolRangeMessage(units);
   if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit, units);
   if (op.balanceIssue) return balanceMessage(op.balanceIssue, units, compact);
@@ -65,10 +66,29 @@ export function pumpLimitMessage(op: PumpOperation, units: UnitFormatter, compac
 
 export const deliveredFlow = (result: SeriesResult) => result.pump?.flowGpm === null ? null : result.flowGpm;
 
+/** The pressure this line's nozzle asks of the pump; none for a lay with several lines, an open end or a fixed speed. */
+export const idealPumpPsi = (line: LineData, tree: Scenario, result: SeriesResult, branched: boolean): number | null =>
+  branched || line.nozzle.design === "open-end" || tree.source.pump?.mode === "rpm" || !line.sections.length ? null : result.requiredPumpPressurePsi;
+
+/** The water runs out before the pump does: said at the water, not at the pump, where both have a place. */
+export const supplyFails = (op: PumpOperation | undefined) =>
+  !!op && (op.status === "empty" || !!op.poolLimit || op.hydrantLimit === "intake-zero" || op.hydrantLimit === "test-flow");
+
+/** One line when the pump cannot do what is asked of it; empty when it can. */
+export function pumpNoteText(tree: Scenario, pumpResult: SeriesResult, network: ScenarioTreeResult | null, units: UnitFormatter, withSupply: boolean): string {
+  const op = pumpResult.pump;
+  if (!withSupply && supplyFails(op)) return "";
+  if (op?.pressurePsi === null) return pumpLimitMessage(op, units, false);
+  const issue = network?.issues[0] ?? pumpResult.issues[0];
+  if (issue) return balanceMessage(issue, units, false);
+  if (op?.status === "limited" && tree.source.pump) return `Al límite de ${tree.source.pump.curve.maxRpm} rpm: da ${units.p(op.pressurePsi, 0)} ${units.pressure}`;
+  return "";
+}
+
 export function hydrantLimitMessage(limit: HydrantLimit, units: UnitFormatter) {
   switch (limit) {
-    case "intake-zero": return `Límite del modelo de hidrante: admisión a ${units.p(0, 0)} ${units.pressure} manométricos.`;
-    case "test-flow": return "La demanda supera el intervalo de caudal del ensayo del hidrante.";
+    case "intake-zero": return `El hidrante no da más: la admisión llegó a ${units.p(0, 0)} ${units.pressure}.`;
+    case "test-flow": return "El hidrante no da más: el caudal pasa de lo que da la red.";
     case "below-inlet": return "La presión de descarga solicitada es menor que la presión de admisión.";
   }
 }

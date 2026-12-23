@@ -441,7 +441,7 @@ function runIntent(scenario: Scenario, intent: Intent): IntentOutcome;
 **Implemented, 2026-12-03.** `state/workspace.svelte.ts` exposes
 `dispatch(intent)` and `dispatchExercise(intent)`, and the screen emits typed
 intents. `Canvas`, the drawer (`components/drawer/`), `Settings`,
-`EmptyPumpCanvas`, `TankPanel`, `SupplyPanel`,
+`EmptyPumpCanvas`, `panel/*`,
 `PumpCurvePanel`, `TruckPanel` and `FireFlowPractice` no longer assemble a
 whole scenario, source, tank or exercise; they emit an intent.
 `src/model/commands/intents.ts` resolves a typed target, runs the command and

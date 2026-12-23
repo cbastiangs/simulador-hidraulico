@@ -56,7 +56,6 @@
 </script>
 
 <section class="truck" aria-label="Configurar camión">
-  <h3>Camión</h3>
   <p>En la tendida: <strong>{scenario.apparatusName ?? "Configuración de la tendida"}</strong>. Sus valores son independientes del perfil guardado.</p>
   <label>Perfil<select value={draft.id} disabled={dirty} onchange={e => choose(e.currentTarget.value)}>
     {#each profiles as p (p.id)}<option value={p.id}>{p.name}{BUILTIN_APPARATUS.some(b => b.id === p.id) ? " · incluido" : " · local"}</option>{/each}
@@ -83,7 +82,7 @@
       <option value="ideal">Presión ideal · sin límite de capacidad</option>
       <option value="cx">Waterous CX · modelo de familia</option>
     </select></label>
-    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; cambia el control en «Descarga maestra».</p>{/if}
+    {#if draft.pump}<p>CX de referencia, no calibrada para M11-5. Se aplica con gobernador de presión, que sube el giro hasta {draft.pump.curve.maxRpm} rpm del eje de la bomba; cambia el control en «Bomba».</p>{/if}
     <label>Capacidad del tanque (US gal)<input type="number" inputmode="decimal" min="1" step="any" placeholder="Desconocida / sin tanque" bind:value={draft.tankCapacityGal} /></label>
     <label>Número de descargas<select value={draft.outlets.length} onchange={e => count(Number(e.currentTarget.value))}>{#each [1,2,3,4,5,6,7,8] as n}<option value={n}>{n}</option>{/each}</select></label>
     {#each draft.outlets as outlet, i}
@@ -101,8 +100,8 @@
 </section>
 
 <style>
-  .truck { padding: 14px; background: var(--surface); border-radius: var(--radius); display: grid; gap: 12px; min-width: 0; }
-  h3, p { margin: 0; } h3 { font-size: 16px; } p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .truck { padding: 0; background: var(--surface); border-radius: var(--radius); display: grid; gap: 12px; min-width: 0; }
+  p { margin: 0; } p { font-size: 13px; color: var(--muted); line-height: 1.5; }
   label { display: grid; gap: 5px; font-size: 13px; min-width: 0; }
   input, select, button { min-width: 0; width: 100%; min-height: 44px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: inherit; color: var(--ink); background: var(--surface); }
   button { cursor: pointer; } button:disabled { opacity: .5; cursor: default; }
@@ -114,5 +113,5 @@
   .reference { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
   .reference strong { font-size: 14px; }
   .primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  [role=alert] { color: var(--warn); }
+  [role=alert] { padding: 8px 10px; border-radius: 6px; background: var(--street-warn); color: var(--street-on-warn); }
 </style>

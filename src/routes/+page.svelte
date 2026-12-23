@@ -1,7 +1,8 @@
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
   import { u } from "$lib/display-units.svelte.ts";
-  import { pumpLimitMessage, deliveredFlow } from "$lib/readings.ts";
+  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpLimitMessage, supplyFails } from "$lib/readings.ts";
+  import { outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
   import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
@@ -46,7 +47,8 @@
 
   // Heavy on-demand views and dialogs are code-split into separate immutable chunks
   // (still pre-cached offline by src/service-worker.ts) to keep initial mobile loads fast.
-  const operatorDeck = lazyComponent(() => import("$lib/components/OperatorDeck.svelte"));
+  const pumpPanel = lazyComponent(() => import("$lib/components/panel/PumpPanel.svelte"));
+  const panelDrawer = lazyComponent(() => import("$lib/components/panel/PanelDrawer.svelte"));
   const networksLab = lazyComponent(() => import("$lib/components/NetworksLab.svelte"));
   const plt11Lab = lazyComponent(() => import("$lib/components/Plt11Lab.svelte"));
   const fireLab = lazyComponent(() => import("$lib/components/FireLab.svelte"));
@@ -82,7 +84,7 @@
   $effect(() => {
     if (sceneSession.specialScenario === "plt11") plt11Lab.load();
     else if (sceneSession.specialScenario !== null) networksLab.load();
-    else if (workspaceView === "pump-panel") operatorDeck.load();
+    else if (workspaceView === "pump-panel") { pumpPanel.load(); panelDrawer.load(); }
     else if (workspaceView === "scene") {
       if (sceneSession.subView === "fire") fireLab.load();
       else spatialPlanLab.load();
@@ -319,8 +321,8 @@
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
     // Esc clears the selection, unless it is closing a menu.
-    if (event.key === "Escape" && !document.querySelector("[role=menu]")) return deselect();
-    if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (event.key === "Escape" && !document.querySelector("[role=menu]")) return workspaceView === "pump-panel" ? void (panelPart = null) : deselect();
+    if (workspaceView !== "pump-panel" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (event.key === "[") { event.preventDefault(); stepPart(-1); return; }
       if (event.key === "]") { event.preventDefault(); stepPart(1); return; }
     }
@@ -652,18 +654,48 @@
   const updatePinA = () => { pinnedA = liveSnapshot; };
   const clearPinA = () => { pinnedA = null; };
   function selectCliff(target: CliffTarget) {
-    if (workspaceView === "pump-panel" && target !== "pump" && target !== "tank") workspaceView = "lay";
+    if (target === "tank") return openPanel("water");
+    if (workspaceView === "pump-panel" && target === "pump") return openPanel("pump");
+    workspaceView = "lay";
     if (target === "pump") { select({ kind: "pump" }); return; }
-    if (target === "tank") { workspaceView = "pump-panel"; return; }
     if (target === "nozzle") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
     const section = lineScenario.sections[target.index - 1];
     if (section?.id) select({ kind: "joint", id: section.id });
   }
-  function openLineFromDeck(path: string[]) {
+
+  // ── `Panel de bomba` (UX.md §6) ────────────────────────────────────────────
+  let panelPart = $state<PanelPart | null>(null);
+  const outletRows = $derived(panelOutlets(scenario, network));
+  /** A part that an undo or another truck took away is not open. */
+  const panelOpen = $derived(panelPart?.startsWith("outlet:") && !outletRows.some((o) => outletPart(o.id) === panelPart) ? null : panelPart);
+  const water = $derived(panelWater(scenario, pumpResult.pump, liveTank ?? null, u));
+  const idealPsi = $derived(idealPumpPsi(lineScenario, scenario, result, network !== null));
+  const dischargePsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi);
+  const lineLow = $derived(!network && lineScenario.sections.length > 0 && isUnderRated(lineScenario.nozzle, result.state, result.nozzlePressurePsi));
+  /** Opens a part of the panel; an outlet's line becomes the drawn one, so the cards read it. */
+  function openPanel(part: PanelPart | null) {
+    workspaceView = "pump-panel";
+    panelPart = part;
+    const outlet = outletRows.find((o) => part === outletPart(o.id));
+    if (outlet && !outlet.empty && view.path[0] !== outlet.id) selectLine(leafPaths(scenario).find((p) => p[0] === outlet.id) ?? view.path);
+  }
+  const togglePanel = (part: PanelPart, keep = false) => openPanel(part === panelOpen && !keep ? null : part);
+  /** Follow an outlet's line on the street. */
+  function openLine(outletId: string | null) {
+    if (outletId !== null) openPanel(outletPart(outletId));
     workspaceView = "lay";
-    if (path.length) selectLine(path);
     deselect();
   }
+  /** The cards on the panel: the pump and the line's outlet open here, the rest of the line on the street. */
+  const panelSelection = $derived<Selection | null>(panelOpen === "pump" ? { kind: "pump" } : panelOpen?.startsWith("outlet:") && panelOpen === `outlet:${view.path[0]}` && lineScenario.nozzle.id ? { kind: "nozzle", id: lineScenario.nozzle.id } : null);
+  function openCard(s: Selection, i: number) {
+    if (s.kind === "pump") return togglePanel("pump");
+    if (i === 1 && scenario.discharges && view.path.length) return togglePanel(outletPart(view.path[0]));
+    workspaceView = "lay";
+    select(s);
+  }
+  // What the list already says at `Agua` or `Bomba` is not said again above it.
+  const panelCliffs = $derived(cliffs.filter((c) => c.severity !== "active" || (c.target !== "pump" && c.target !== "tank") || (c.code === "pool-envelope" && !supplyFails(pumpResult.pump))));
   const drillEvaluation = $derived(activeDrill ? activeDrill.evaluate(scenario, solution, liveTank) : null);
   const quickEvents = $derived(timeline.active ? quickEventsFor(activeDocument.scenario) : []);
 
@@ -820,6 +852,8 @@
     else planner?.close();
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
+  /** The two screens with the cards on top and a drawer: the street and the pump panel. */
+  const split = $derived(layView || (!activeSpecial && workspaceView === "pump-panel"));
   /** The street's height on a phone held upright: a fixed share, so nothing jumps as parts open. A pump without hoses shows its outlets there and needs more. */
   let appWidth = $state(390);
   const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * 0.44, viewportHeight * 0.4))));
@@ -860,7 +894,7 @@
   {/if}
 {/snippet}
 
-{#snippet runBar()}
+{#snippet runBar(limits: typeof cliffs)}
   {#if activeDrill || timeline.active}
     <LiveRunBar
       drill={activeDrill}
@@ -875,8 +909,8 @@
       onExitDrill={exitDrill}
     />
   {/if}
-  {#if pinnedA || cliffs.length > 0}
-    <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
+  {#if pinnedA || limits.length > 0}
+    <CompareBar {pinnedA} delta={compareDelta} cliffs={limits} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
   {/if}
 {/snippet}
 
@@ -885,7 +919,7 @@
   {#if hasNotices}
     <div class="notices">
       {#if showGuide && guide}{#key loads}<GuideCard {guide} onHide={hideGuide} />{/key}{/if}
-      {@render runBar()}
+      {@render runBar(cliffs)}
       {#if nfa && practiceReadings}<PracticeSummary readings={practiceReadings} revealed={practiceRevealed} compact onOpen={openPractice} />{/if}
       {#if dischargePractice}
         <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
@@ -894,8 +928,12 @@
   {/if}
 {/snippet}
 
+{#snippet panelNotices()}
+  {#if activeDrill || timeline.active || pinnedA || panelCliffs.length}<div class="notices">{@render runBar(panelCliffs)}</div>{/if}
+{/snippet}
+
 {#snippet headerTools()}
-  <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => (menuOpen = true)} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={layView && !(phone && !landscape)} />
+  <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => (menuOpen = true)} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={split && !(phone && !landscape)} />
 {/snippet}
 
 {#snippet resultsBelow()}<div class="results in-drawer">{@render results()}</div>{/snippet}
@@ -957,7 +995,7 @@
 
 {#snippet cards()}
   <div class="cards-wrap">
-    <ReadingCards {lineScenario} {result} {pumpResult} branched={!!network} line={budgetLine} {totalFlow} tank={liveTank} enduranceMin={endurance} {selection} onSelect={select} onOpenTank={() => (workspaceView = "pump-panel")} compact={phone} short={landscape} />
+    <ReadingCards {lineScenario} {result} {pumpResult} branched={!!network} line={budgetLine} {totalFlow} tank={liveTank} enduranceMin={endurance} selection={layView ? selection : panelSelection} onSelect={(s, i) => (layView ? select(s) : openCard(s, i))} onOpenTank={() => (layView ? openPanel("water") : togglePanel("water"))} tankOpen={!layView && panelOpen === "water"} compact={phone} short={landscape} />
   </div>
 {/snippet}
 
@@ -994,21 +1032,59 @@
     onIntent={runIntent}
     onSelect={toggleSelect}
     onLine={selectLine}
-    onPumpPanel={() => (workspaceView = "pump-panel")}
+    onPumpPanel={openPanel}
     onPauseClock={pauseClock}
   />
 {/snippet}
 
-<div class="app" class:lay={layView} class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`}>
-  {#if layView}
-    <div class="stage">
+<div class="app" class:split class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`}>
+  {#if split}
+    <div class="stage" class:tall={!layView}>
       {@render header(phone && !landscape)}
       {#if !typing}{@render cards()}{/if}
-      {#if !phone}{@render notices()}{/if}
-      {@render street()}
+      {#if layView}
+        {#if !phone}{@render notices()}{/if}
+        {@render street()}
+      {:else}
+        {#if !phone}{@render panelNotices()}{/if}
+        {#if pumpPanel.Component}
+          <pumpPanel.Component tree={scenario} outlets={outletRows} {water} {dischargePsi} {idealPsi} flowGpm={totalFlow} tank={liveTank ?? null} open={panelOpen} compact={landscape ? "landscape" : phone ? "portrait" : null} onOpen={togglePanel} onIntent={runIntent} />
+        {:else if pumpPanel.error}
+          <div class="lazy-err" role="status"><span>{pumpPanel.error}</span><button type="button" onclick={() => { pumpPanel.retry(); panelDrawer.retry(); }}>Reintentar</button></div>
+        {:else}
+          <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
+        {/if}
+      {/if}
     </div>
-    <div class="drawer-wrap">{@render drawer()}</div>
-    {#if !phone}<div class="results">{@render results()}</div>{/if}
+    <div class="drawer-wrap">
+      {#if layView}{@render drawer()}
+      {:else if panelDrawer.Component}
+        <panelDrawer.Component
+          tree={scenario}
+          outlets={outletRows}
+          {water}
+          {pumpResult}
+          {network}
+          ideal={idealPsi}
+          low={lineLow}
+          tank={liveTank ?? null}
+          {totalFlow}
+          enduranceMin={endurance}
+          {clockRunning}
+          ghostPoint={pinnedA?.pumpPoint ?? null}
+          open={panelOpen}
+          portrait={phone && !landscape}
+          {landscape}
+          top={phone && !landscape ? undefined : headerTools}
+          notices={phone ? panelNotices : undefined}
+          onOpen={togglePanel}
+          onIntent={runIntent}
+          onToggleClock={toggleClock}
+          onLine={openLine}
+        />
+      {:else if !(phone && !landscape)}<div class="tools wait">{@render headerTools()}</div>{/if}
+    </div>
+    {#if layView && !phone}<div class="results">{@render results()}</div>{/if}
   {:else}
   {@render header(true)}
   {#if activeSpecial === "plt11"}
@@ -1106,49 +1182,6 @@
         <div class="lazy-err" role="status"><span>{spatialPlanLab.error}</span><button type="button" onclick={() => spatialPlanLab.retry()}>Reintentar</button></div>
       {:else}
         <p class="lazy-note" role="status">Cargando escena espacial…</p>
-      {/if}
-    </main>
-  {:else if workspaceView === "pump-panel"}
-    <main class="deck-stage">
-      {#if activeDrill || timeline.active}
-        <LiveRunBar
-          drill={activeDrill}
-          evaluation={drillEvaluation}
-          {timeline}
-          {quickEvents}
-          onToggleLive={() => workspace.toggleLive(performance.now())}
-          onStopLive={() => workspace.stopLive()}
-          onScrub={(idx) => workspace.scrubTo(idx)}
-          onQuickEvent={triggerQuickEvent}
-          onRestartDrill={restartDrill}
-          onExitDrill={exitDrill}
-        />
-      {/if}
-      {#if pinnedA || cliffs.length > 0}
-        <div class="compare-wrap">
-          <CompareBar {pinnedA} delta={compareDelta} {cliffs} onUpdateA={updatePinA} onClearA={clearPinA} onSelectCliff={selectCliff} />
-        </div>
-      {/if}
-      {#if operatorDeck.Component}
-        <operatorDeck.Component
-          {scenario}
-          {result}
-          {pumpResult}
-          {network}
-          tank={liveTank}
-          {totalFlow}
-          {clockRunning}
-          ghostPoint={pinnedA?.pumpPoint ?? null}
-          onIntent={runIntent}
-          onToggleClock={toggleClock}
-          onViewLine={openLineFromDeck}
-          onOpenWaterHammer={waterHammerSeed ? openWaterHammer : undefined}
-          onOpenManual={() => openManual("pump-panel")}
-        />
-      {:else if operatorDeck.error}
-        <div class="lazy-err" role="status"><span>{operatorDeck.error}</span><button type="button" onclick={() => operatorDeck.retry()}>Reintentar</button></div>
-      {:else}
-        <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
       {/if}
     </main>
   {/if}
@@ -1252,25 +1285,28 @@
 <style>
   /* Layout by width: docs/UX.md §6. */
   .app { min-width: 0; }
-  .app.lay { background: var(--street-sign); color: var(--street-ink); }
+  .app.split { background: var(--street-sign); color: var(--street-ink); }
+  .wait { padding: 14px 12px 8px 20px; }
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .street { flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--street-sky); }
   .drawer-wrap { display: grid; min-width: 0; min-height: 0; background: var(--street-sign); }
 
   /* A computer: the street and what is under it | the drawer, always in view. */
-  .app.lay.wide { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: "stage drawer" "results drawer"; }
+  .app.split.wide { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: "stage drawer" "results drawer"; }
   .wide .stage { grid-area: stage; height: 100dvh; min-height: 520px; }
+  /* The pump panel grows under a notice instead of squeezing its gauges. */
+  .wide .stage.tall { height: auto; min-height: 100dvh; }
   .wide .drawer-wrap { grid-area: drawer; position: sticky; top: 0; height: 100dvh; align-self: start; border-left: 3px solid var(--street-ink); }
   .wide .street { border-top: 3px solid var(--street-ink); }
   .wide .results { grid-area: results; padding: 14px 20px 24px; border-top: 3px solid var(--street-ink); background: var(--bg); color: var(--ink); }
 
   /* A phone upright: the street stays, the drawer scrolls under it. */
-  .app.lay.portrait { display: flex; flex-direction: column; height: var(--viewport-height, 100dvh); overflow: hidden; }
+  .app.split.portrait { display: flex; flex-direction: column; height: var(--viewport-height, 100dvh); overflow: hidden; }
   .portrait .stage { flex: none; }
   .portrait .street { flex: none; height: var(--street-height); border-block: 3px solid var(--street-ink); }
   .portrait .drawer-wrap { flex: 1; }
   /* On its side: the drawer goes to the right. */
-  .app.lay.landscape { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }
   .landscape .street { border-top: 3px solid var(--street-ink); }
 
@@ -1285,7 +1321,7 @@
   .tabs button:focus-visible { outline-offset: -5px; }
   .tools { flex: none; }
   .back { margin-left: auto; }
-  .app:not(.lay) .top { border-bottom: 3px solid var(--street-ink); }
+  .app:not(.split) .top { border-bottom: 3px solid var(--street-ink); }
   .portrait .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; min-height: 0; padding: 4px 8px 8px 12px; }
   .portrait .tools { grid-area: 1 / 2; }
   .portrait h1 { grid-area: 1 / 1; font-size: 21px; }

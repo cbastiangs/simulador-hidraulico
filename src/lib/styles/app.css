@@ -91,6 +91,13 @@
   --street-on-warn: #10213f;
   --street-crew: #2b3a46;
   --street-spray: rgba(255, 255, 255, 0.6);
+  /* `Panel de bomba` (UX.md §5): painted steel, instrument faces and engraved plates. */
+  --steel: #b9cdc0;
+  --steel-line: #9bb3a4;
+  --steel-dark: #8fa99a;
+  --gauge-face: #fbfaf3;
+  --gauge-black: #1b1f1d;
+  --lever-slot: #5f776a;
   color-scheme: light dark;
 }
 
@@ -146,6 +153,11 @@
     --street-warn: #ffb62b;
     --street-crew: #4a6078;
     --street-spray: rgba(255, 255, 255, 0.17);
+    --steel: #2a3d38;
+    --steel-line: #3d544d;
+    --steel-dark: #1f2f2b;
+    --gauge-face: #e6e9dd;
+    --lever-slot: #14211d;
   }
 }
 
@@ -197,6 +209,11 @@
   --street-warn: #ffb62b;
   --street-crew: #4a6078;
   --street-spray: rgba(255, 255, 255, 0.17);
+  --steel: #2a3d38;
+  --steel-line: #3d544d;
+  --steel-dark: #1f2f2b;
+  --gauge-face: #e6e9dd;
+  --lever-slot: #14211d;
 }
 
 /* A line's colour (line-colors.ts): a dot before its name. */

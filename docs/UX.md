@@ -598,9 +598,9 @@ and dropped: the pump was edited in two places and line settings in three.
 
 ## 5. Visual style
 
-**The street style (owner approved and built, 2026-12-23: §6).** For `Tendida`
-first, then `Panel de bomba` in the look of sketch 4 (`design/style-sketches.png`):
-the same truck up close, a steel panel, big gauges and switches; still to be drawn.
+**The street style (owner approved and built, 2026-12-23: §6).** `Tendida` is the
+street; `Panel de bomba` is the same truck up close, in the look of sketch 4
+(`design/style-sketches.png`): a painted steel panel, big gauges, levers and plates.
 The other views keep the older style below until they are moved over.
 
 | Role | Day (`Claro`) | Night (`Oscuro`) |
@@ -612,6 +612,8 @@ The other views keep the older style below until they are moved over.
 | Water | `#1C7BC0` | `#6CBDF5` |
 | Road | `#59626A` | `#2B343F` |
 | Warning | `#F8A91C` | `#FFB62B` |
+| Steel panel | `--steel`, `--steel-line`, `--steel-dark` | the same tokens, darker |
+| Gauge face, rim and engraved plates | `--gauge-face`, `--gauge-black` | cream dims, black stays |
 
 `Auto` follows the device. In `Claro` the street is by day, which ends the
 always-dark stage of 2026-12-19 on `Tendida`.
@@ -733,7 +735,7 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 | Pressure breakdown bar | gone: the list shows each loss |
 | `Ver cálculo`, power split, table of lines, sources, concepts | under the street on a computer; at the end of the drawer on a phone |
 | Guide of a lay, comparisons, limits, the live run bar | between the cards and the street; at the top of the drawer on a phone |
-| Tank, hydrant or pool readings | the `Agua` row under the pump; with a tank the fourth card is `Tanque`, as before |
+| Tank, hydrant or pool readings | the `Agua` row under the pump, which opens `Agua` in `Panel de bomba`; with a tank the fourth card is `Tanque`, as before |
 
 - **Start view.** The truck and the nozzle, at one scale with the road as the ruler; on
   a computer the landing point too. When the lay is too long to read that way, today's
@@ -786,6 +788,52 @@ list and lights the spots on the street. There is no eraser: every part has its 
 **1024 px and landscape phones** keep the drawer on the right, scrolling. A landscape
 phone shows the four cards shorter, with the detail beside the name. **Three or more lines** are listed one under
 another, with no special layout yet.
+
+### Panel de bomba (owner, 2026-12-23)
+
+Approved from drawings and built that day. It replaces `OperatorDeck`, `SupplyPanel`,
+`TankPanel` and the sliding tape.
+
+| Picture | Shows |
+|---|---|
+| `design/panel-computer.png`, `design/panel-phone.png` | the panel and its list |
+| `design/panel-other.png` | tank, pool and warnings |
+| `design/panel-simple.png` | a lay without a truck |
+
+**The task.** Feed the pump, set its pressure and share it among the outlets. The
+drawing follows the water: source, `Admisión`, `Descarga`, then each outlet with its
+gauge, lever and plate. The list beside it has the same parts in the same order and
+every control, so nobody has to drag a lever.
+
+- **On the steel.** A gauge opens its part in the list and changes nothing. Only a
+  lever changes something: up is open, in steps of 5 %, by drag, tap or arrow keys.
+  `Admisión` reads vacuum in inHg left of zero and pressure right of it.
+- **The source picture** (tank with its level, hydrant, or pool with its lift) is on
+  computers only. On a phone the `Agua` row says it.
+- **`Agua`** is the first row. Open, it picks `Tanque`, `Hidrante` or `Piscina` and
+  shows only that source's settings. Assumed losses, the starting water and the 1½″ jet
+  comparison are behind `Más ajustes`. Choosing hydrant or pool on an ideal pump
+  turns on the CX and says so in the row.
+- **`Bomba`**: −, the number, +, `Ideal N` on a single line. Open: the scale, `Control`
+  (`Gobernador` or `RPM fijas`), what it adds over the intake, `Curva y límite` and
+  `Detener`, which becomes `Volver a N`.
+- **Outlets**: number, name, flow and pressure after the valve, and a button with the
+  valve's state. Open: the valve's scale, what it takes, what reaches the nozzle, and
+  `Ver la línea`. Shut outlets without hose fold into one row.
+- **`Camión`** and **`Curva y límite`** are pages over the list; the back button or Esc
+  closes them.
+- **The cards.** `Bomba`, the line's outlet and `Tanque` open here. `Fricción` and
+  `Reacción` go to that part in `Tendida`.
+
+**States.** *Source cannot keep up or tank empty:* the `Agua` stop and the `Admisión` plate
+turn amber with one line; an empty tank offers an amber `Llenar`. *A half-shut valve
+starves its nozzle:* its button turns amber, `Da 61 gpm, no 95. Abre más la válvula.`, and
+tapping it opens the valve. *Open without a hose:* amber, `Bota agua al suelo`. *Not
+solved:* dashes, never a number. *No truck:* the two gauges and one outlet, no levers.
+*Undo:* every edit.
+
+**Phone.** The steel stays put and the list scrolls under it. Levers carry only the
+outlet's number; the names are in the list. A landscape phone has the list on the right.
 
 **Main screen, approved by the owner 2026-10-15 (history):**
 `design/main-screen.html` (static mock-up, open in a browser) and its
@@ -2148,6 +2196,8 @@ look-alike examples leave the menu (their files stay as v3 test fixtures).
 
 ### Pump control: tape and presets (owner, 2026-12-09)
 
+**Replaced 2026-12-23** by the scale in §6.
+
 **Why.** The pump is the control a lay is set with, and it was a typed
 number with ±1 psi: going from 50 to 150 psi took typing or 100 taps. The
 "Mandos de bomba" bench compared turning a dial, pulling a lever and
@@ -2273,6 +2323,8 @@ adds an undo entry (pure session/view state).
   honour `prefers-reduced-motion`; all controls meet 44 px touch targets.
 
 ### Interactive Pump Panel, Partial Gating & Automatic Nozzles (Act I.3, 2026-12-17)
+
+**The panel's screen was replaced 2026-12-23** by `Panel de bomba` in §6.
 
 **Why.** Real pump operation is managing a coupled manifold: setting master
 pressure or throttle, watching intake pressure across tank/hydrant/pool
@@ -2518,6 +2570,8 @@ the constant-size truck towered over them.
   and water streaks legible without bulky tubes.
 
 ### Pump Panel 2A, Field Manual 2B & Theme System (2026-12-20)
+
+**The panel's screen was replaced 2026-12-23** by `Panel de bomba` in §6.
 
 - **Pump Panel water-flow order & inline help** (`OperatorDeck.svelte`). The
   master cluster reads left-to-right in physical water-flow order

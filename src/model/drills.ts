@@ -110,9 +110,9 @@ export const DRILLS: readonly DrillDefinition[] = [
     title: "Compuerta cerrada a medias",
     symptom:
       "Radio Crosslay 1: «¡Tengo chorro flojo y poca reacción en mi línea de 1½″, aunque la bomba marca 175 psi!»",
-    hint: "Revisa el Panel de bomba: la compuerta de Crosslay 1 quedó regulada al 20 % y está quemando más de 120 psi antes de la manguera. Ábrela y equilibra ambas descargas.",
+    hint: "Revisa el Panel de bomba: la válvula de Crosslay 1 quedó regulada al 20 % y está quemando más de 120 psi antes de la manguera. Ábrela y equilibra ambas descargas.",
     explanation:
-      "Una compuerta parcialmente cerrada actúa como un orificio restrictor: la descarga maestra marca 175 psi, pero el manómetro de línea tras la compuerta cae drásticamente. Abrir la compuerta devuelve la presión y el caudal a Crosslay 1 sin sacrificar Piloto 1.",
+      "Una válvula parcialmente cerrada actúa como un orificio restrictor: la descarga de la bomba marca 175 psi, pero el manómetro de línea tras la compuerta cae drásticamente. Abrir la compuerta devuelve la presión y el caudal a Crosslay 1 sin sacrificar Piloto 1.",
     defaultView: "pump-panel",
     buildScenario: () =>
       withElementIds(
@@ -180,7 +180,7 @@ export const DRILLS: readonly DrillDefinition[] = [
         solved,
         summary: solved
           ? "Ambas líneas trabajan equilibradas: Crosslay 1 recuperó caudal y presión."
-          : "Crosslay 1 sigue estrangulada por la compuerta.",
+          : "Crosslay 1 sigue estrangulada por la válvula.",
         checks,
       };
     },
@@ -413,7 +413,7 @@ export const DRILLS: readonly DrillDefinition[] = [
     title: "En vivo · Segunda línea y cambio a hidrante",
     symptom:
       "Misión en vivo (RPM fijas, tanque 500 gal): a los 6 s entra Piloto 1 (2½″) y a los 14 s Crosslay 1 cierra brevemente. Estabiliza la presión (pasa a Gobernador o ajusta RPM) y cambia a Hidrante antes de vaciar el tanque.",
-    hint: "En Panel de bomba, cambia de RPM fijas a Gobernador (PSI) ~140–160 psi para absorber la apertura de Piloto 1, y cambia Abastecimiento de Tanque a Hidrante.",
+    hint: "En Panel de bomba, en «Bomba», cambia de RPM fijas a Gobernador, ~140–160 psi, para absorber la apertura de Piloto 1, y en «Agua», cambia de Tanque a Hidrante.",
     explanation:
       "Con RPM fijas, abrir una segunda línea de 2½″ desplaza el punto de operación a la derecha sobre la curva CX y cae la descarga; el gobernador compensa subiendo el giro automáticamente. Además, pasar de tanque a hidrante evita quedar en seco durante el ataque sostenido.",
     defaultView: "pump-panel",
@@ -509,7 +509,7 @@ export const DRILLS: readonly DrillDefinition[] = [
     title: "En vivo · Caída de hidrante (2.º camión)",
     symptom:
       "Misión en vivo (Hidrante 1 línea): a los 8 s otro camión se conecta a la matriz y el caudal de prueba cae de 900 a 550 gpm. Evita que la admisión colapse cambiando a 2 líneas de alimentación o regulando descargas.",
-    hint: "Observa el manómetro compuesto de admisión: al caer el hidrante, cambia «Conexión al camión» a «2 líneas → 2 entradas» y/o regula la presión para mantener admisión positiva (≥ 10 psi).",
+    hint: "Observa el manómetro compuesto de admisión: al caer el hidrante, abre «Agua», elige «Dos líneas» y/o regula la presión para mantener admisión positiva (≥ 10 psi).",
     explanation:
       "Una sola línea de alimentación de 2½″ genera alta pérdida de carga al subir la demanda; cuando un segundo camión baja el residual de la matriz, la admisión cae hacia cero. Doblar la alimentación reduce a un cuarto la fricción de entrada y protege el residual.",
     defaultView: "pump-panel",

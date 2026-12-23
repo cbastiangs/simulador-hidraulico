@@ -3,7 +3,7 @@
 
   // One row of the route list (UX.md §6): the hose runs down the left as a
   // rail, and a part that is a stop has its circle on it.
-  let { up = 0, down = up, node, edge = false, water = false, side = false, height = 44, onpress, open, label, tour, children }: {
+  let { up = 0, down = up, node, edge = false, water = false, side = false, wet = false, hook = "pale", beside = "stop", height = 44, onpress, open, label, tour, children }: {
     /** The rail's thickness above and below the row's middle, px; 0 leaves a gap. */
     up?: number;
     down?: number;
@@ -14,6 +14,11 @@
     water?: boolean;
     /** Another line's stop, beside the rail; "own" is indented without a hook. */
     side?: boolean | "own";
+    /** The rail carries the pump's supply: blue all along, or only above the stop. */
+    wet?: boolean | "above";
+    /** The hose to a side stop: full colour with water in it, grey without. */
+    hook?: "pale" | "live" | "dry";
+    beside?: "stop" | "open" | "warn";
     height?: number;
     /** The whole row opens its part. */
     onpress?: () => void;
@@ -26,13 +31,13 @@
 
 <div class="row" class:side={!!side} style:min-height={`${height}px`} data-tour={tour}>
   <div class="rail" aria-hidden="true">
-    {#if up && up === down && !node}<i class:edge class="whole" style:--w={`${up}px`}></i>
+    {#if up && up === down && !node}<i class:edge class:wet={!!wet} class="whole" style:--w={`${up}px`}></i>
     {:else}
-    {#if up}<i class:edge class="above" style:--w={`${up}px`}></i>{/if}
-    {#if down}<i class:edge class="below" style:--w={`${down}px`}></i>{/if}
+    {#if up}<i class:edge class:wet={!!wet} class="above" style:--w={`${up}px`}></i>{/if}
+    {#if down}<i class:edge class:wet={wet === true} class="below" style:--w={`${down}px`}></i>{/if}
     {/if}
     {#if water}<b></b>{/if}
-    {#if side === true}<s></s><em class="beside"></em>{/if}
+    {#if side === true}<s class={hook}></s><em class={["beside", beside]}></em>{/if}
     {#if node}<em class={node}></em>{/if}
   </div>
   {#if onpress}
@@ -46,6 +51,7 @@
   .row { position: relative; display: flex; padding: 0 var(--drawer-right) 0 var(--rail); }
   .rail { position: absolute; left: 0; top: 0; bottom: 0; width: var(--rail); }
   .rail i { position: absolute; left: var(--rail-mid); width: var(--w); margin-left: calc(var(--w) / -2); background: var(--street-hose); }
+  .rail i.wet { background: var(--street-water); }
   .whole { top: -0.5px; bottom: -0.5px; }
   .above { top: -0.5px; height: calc(50% + 1px); }
   .below { top: 50%; height: calc(50% + 0.5px); }
@@ -56,6 +62,8 @@
   em.warn { background: var(--street-warn); }
   /* Another line leaving here: a pale hose to its own small stop. */
   s { position: absolute; left: calc(var(--rail-mid) - 4.5px); top: 0; width: calc(var(--rail) - var(--rail-mid) + 6px); height: calc(50% + 4.5px); border: solid color-mix(in srgb, var(--street-hose) 55%, var(--street-sign)); border-width: 0 0 9px 9px; border-bottom-left-radius: 20px; z-index: -1; }
+  s.live { border-color: var(--street-hose); }
+  s.dry { border-color: color-mix(in srgb, var(--street-ink) 30%, var(--street-sign)); }
   .row.side { isolation: isolate; }
   em.beside { left: calc(var(--rail) + 6px); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-width: 4.5px; }
   .body { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; }

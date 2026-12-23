@@ -16,7 +16,12 @@ replaces the panel.
 menu, `Vista`, and the truck, water and curve tools inside `Panel de bomba`) was approved
 from drawings, built, liked by the owner and committed on 2026-12-23.
 `UX.md` §6 describes it and `design/drawer-*.png` and `menu-and-view.png` are what was
-approved. Next: `Panel de bomba` in the look of sketch 4. Propose it first.
+approved.
+
+**`Panel de bomba` is built in the look of sketch 4** (2026-12-23), from approved drawings
+(`design/panel-*.png`); `UX.md` §6 describes it. It lives in `src/lib/pump-panel.ts` (what
+it reads) and `src/lib/components/panel/` (the steel, the list and the water settings).
+It shares the drawer's frame, rows and scales with `Tendida`.
 
 Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open part),
 `ReadingCards`, `MainMenu`, `HeaderTools`, `src/lib/styles/street-ui.css`, and
@@ -24,12 +29,12 @@ Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open
 header, bottom sheet and pressure bar are deleted.
 
 Still in the older look, on purpose: the guide and comparison bars, the results under the
-street, the scenario picker and other dialogs, a pump without hoses, `Panel de bomba`,
+street, the scenario picker and other dialogs, a pump without hoses,
 `Escena y Fuego` and the special scenarios.
 
 It started as six sketches (`design/style-sketches.png`); the owner liked 1, 4 and 6.
 The street comes from 6, the controls from 1, the lettering from 4, and
-`Panel de bomba` will take the look of 4.
+`Panel de bomba` took the look of 4.
 
 Notes that are not in `UX.md`:
 
@@ -87,10 +92,10 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 ## Repo
 
-- Branch `feature/readable-lay`, six commits ahead of `master`, **not
+- Branch `feature/readable-lay`, seven commits ahead of `master`, **not
   pushed**: `303cb79` (fixes), `ad97d76` (branched lays open on their hoses,
   hose labels), `99c51c0` and `4e5eb2f` (docs), then the
-  street and the drawer.
+  street, the drawer and the pump panel.
 - Checked 2026-12-23: 203 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
@@ -166,7 +171,7 @@ Readings: pump 131.6 psi and 95 gpm; coupling 130 psi; nozzle 100 psi and
 95 gpm. Friction 23.1 psi (1.8 in the 2½″, 21.3 in the 1½″), elevation 8.5 psi,
 reaction 48 lbf. Floors at 0, 3 and 6 m.
 
-Drawings to reuse, in `src/lib/components/`: `RearTruck`, `Gauge`,
+Drawings to reuse, in `src/lib/components/`: `RearTruck`,
 `NozzleDrawing`, `WyeDrawing`, `PieceStrip`.
 
 ## What the style has to fix in `Tendida`
@@ -196,7 +201,7 @@ Measured on the built app, 2026-12-22:
    simulator with a short message. Update `ROADMAP.md` §1 and the availability principle in `UX.md`.
 3. ~~Build `Tendida`, with before and after pictures at 390, 1024 and 1440 px.~~
    Done 2026-12-23.
-4. Then `Panel de bomba`.
+4. ~~Then `Panel de bomba`.~~ Built 2026-12-23.
 
 ## Drills: what the walk found (parked)
 

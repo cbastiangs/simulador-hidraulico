@@ -55,24 +55,24 @@
     {
       id: "pump-panel",
       label: "Panel de bomba",
-      intro: "Sigue el flujo real del agua de izquierda a derecha: Abastecimiento → Admisión → Descarga maestra → Descargas y compuertas.",
+      intro: "Sigue el flujo real del agua de izquierda a derecha: fuente, admisión, descarga y salidas. Toca un manómetro para abrir su parte en la lista; la lista tiene los mismos mandos.",
       entries: [
         {
-          title: "1. Abastecimiento (Tanque / Hidrante / Piscina)",
-          body: "Tanque modela el volumen a bordo y su autonomía al caudal actual. Hidrante suma presión positiva de red (1 línea, 2 líneas o siamesa). Piscina modela aspiración en vacío (Waterous F-2093, 250–1000 gpm).",
+          title: "1. Agua (tanque, hidrante o piscina)",
+          body: "Abre «Agua», la primera fila de la lista, y elige la fuente; debajo quedan solo sus ajustes. Tanque modela el volumen a bordo y su autonomía al caudal actual. Hidrante suma presión positiva de red (1 línea, 2 líneas o siamesa). Piscina modela aspiración en vacío (Waterous F-2093, 250–1000 gpm).",
           note: "Al conectar hidrante o piscina sobre una bomba ideal se activa automáticamente la curva Waterous CX para poder calcular la admisión y el techo real.",
         },
         {
-          title: "2. Admisión compuesta (VAC / residual)",
-          body: "Lecturas positivas muestran presión residual de hidrante; lecturas negativas en inHg (VAC) muestran vacío al aspirar de piscina. Mantener ≥ 20 psi residual en hidrante evita colapsar la línea de abastecimiento.",
+          title: "2. Admisión compuesta (vacío o presión)",
+          body: "Lecturas positivas muestran presión residual de hidrante; lecturas negativas en inHg muestran vacío al aspirar de piscina. Mantener ≥ 20 psi residual en hidrante evita colapsar la línea de abastecimiento.",
         },
         {
           title: "3. Gobernador vs. RPM fijas",
-          body: "En Gobernador fijas la presión de descarga objetivo y la bomba varía las RPM hasta su tope (curva CX). En RPM fijas la velocidad queda constante y la presión sube o baja cuando abres o cierras líneas.",
+          body: "Se elige en «Bomba». En Gobernador fijas la presión de descarga objetivo y la bomba varía las RPM hasta su tope (curva CX). En RPM fijas la velocidad queda constante y la presión sube o baja cuando abres o cierras líneas.",
         },
         {
-          title: "4. Compuertas de descarga (0–100 %)",
-          body: "Cada salida de camión (M11-5 o Genérico) puede estrangularse parcialmente para entregar menos presión a una línea corta mientras otra línea larga exige mayor descarga maestra.",
+          title: "4. Válvulas de las salidas (0–100 %)",
+          body: "Cada salida de camión (M11-5 o Genérico) tiene su palanca: arriba está abierta. Medio cerrada le da menos presión a una línea corta mientras una larga exige más a la bomba. Si deja al pitón sin caudal, su botón se pone ámbar.",
         },
       ],
     },
@@ -137,7 +137,7 @@
       entries: [
         {
           title: "Simulacros de diagnóstico y Caja negra",
-          body: "Resuelve fallas ciegas (trampa de pitón automático, compuerta cerrada, tope de gobernador, piscina fuera de banda, punto alto y eventos en vivo). Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
+          body: "Resuelve fallas ciegas (trampa de pitón automático, válvula medio cerrada, tope de gobernador, piscina fuera de banda, punto alto y eventos en vivo). Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
         },
         {
           title: "Proyector QR, tabla de bomba y paquetes",

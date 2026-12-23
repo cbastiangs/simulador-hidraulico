@@ -8,7 +8,8 @@
  * convert to other display units (bar, L/min, ft) at their edge; nothing
  * else holds a conversion factor.
  *
- * Every factor below is exact by definition (NIST SP 811, Appendix B).
+ * Every factor below is exact by definition (NIST SP 811, Appendix B), but the
+ * inch of mercury, which is a convention.
  */
 
 /** The international foot (1959). */
@@ -33,6 +34,9 @@ export const KILOGRAMS_PER_POUND = 0.45359237;
 export const PASCALS_PER_PSI = (KILOGRAMS_PER_POUND * 9.80665) / METERS_PER_INCH ** 2;
 
 export const PASCALS_PER_BAR = 100_000;
+
+/** The conventional inch of mercury (NIST SP 811, Appendix B.8): what an intake gauge reads below zero. */
+export const PASCALS_PER_INCH_OF_MERCURY = 3386.389;
 
 /** Standard gravity, m/s² (CGPM 1901): the kilogram-force and the pound-force are defined by it. */
 export const STANDARD_GRAVITY = 9.80665;
@@ -64,6 +68,10 @@ export function barToPsi(bar: number) {
 
 export function psiToBar(psi: number) {
   return (psi * PASCALS_PER_PSI) / PASCALS_PER_BAR;
+}
+
+export function psiToInchesOfMercury(psi: number) {
+  return (psi * PASCALS_PER_PSI) / PASCALS_PER_INCH_OF_MERCURY;
 }
 
 export function litersPerMinuteToGpm(litersPerMinute: number) {
