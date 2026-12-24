@@ -30,9 +30,12 @@ an adapter piece.
 - **Where:** any browser, from a projector to an older phone. Static files,
   works offline, no login. Can be embedded in fd-app (iframe or web
   component) without sharing its stack.
+- **Hidden until polished** (owner, 2026-12-24). The app offers `Tendida` and `Panel de
+  bomba`. Drills, water hammer, the fire and building views, and `Redes y torre` are
+  hidden, not deleted (`UX.md` §6, "Two screens for now"), and come back one at a time.
 - **Phone scope** (owner, 2026-12-22). A phone has to do three jobs well:
   open a lay from a link or QR code; change the pressure, a hose, a nozzle or
-  a valve and see the effect; and do a drill. Building a lay from scratch,
+  a valve and see the effect; and, once they return, do a drill. Building a lay from scratch,
   placing hoses on the plan or in 3D, `Redes y torre`, water hammer and the
   fire views belong to bigger screens: what already works on a phone stays,
   with no more phone polish. A phone problem is urgent only when it breaks one

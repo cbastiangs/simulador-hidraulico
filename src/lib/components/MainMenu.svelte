@@ -12,7 +12,8 @@
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
     redo: Entry;
-    scene: Entry;
+    /** Not offered: null. */
+    scene: Entry | null;
     practice: Entry[];
     lines: Entry[];
     files: Entry[];
@@ -61,9 +62,11 @@
     </header>
     {#if page === "main"}
       {#if full}{@render item(redo)}{/if}
-      <h3>Practicar y calcular</h3>
-      {#if full}{@render item(scene)}{/if}
-      {#each practice as e (e.label)}{@render item(e)}{/each}
+      {#if practice.length || (full && scene)}
+        <h3>Practicar y calcular</h3>
+        {#if full && scene}{@render item(scene)}{/if}
+        {#each practice as e (e.label)}{@render item(e)}{/each}
+      {/if}
       <h3>Mis líneas</h3>
       {@render deeper("Cambiar nombre", "name")}
       {#each lines as e (e.label)}{@render item(e)}{/each}

@@ -93,7 +93,7 @@
       <section id="limites">
         <h2>Límites del modelo</h2>
         <ul>
-          <li>El cálculo principal representa condiciones estables. Los transitorios, como el golpe de ariete, se estudian aparte en el laboratorio 1D de Redes (Método de Características).</li>
+          <li>El cálculo principal representa condiciones estables. Los transitorios, como el golpe de ariete, no se calculan.</li>
           <li>La curva Waterous CX representa una familia de bombas. El perfil M11-5 es aproximado y su curva requiere validación en el equipo.</li>
           <li>El alcance de las gotas y la referencia de caudal NFA sirven para comparar escenarios de práctica. La extinción depende de condiciones que el simulador no representa.</li>
         </ul>

@@ -733,9 +733,8 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 |---|---|
 | `Detener` | `Panel de bomba` |
 | Truck profile, pump curve, tank size and level, supply tests | `Panel de bomba` |
-| `Caudal objetivo`, `Golpe de ariete` | ☰ menu |
-| `Simulacros` | ☰ menu |
-| `Escena y Fuego` | third tab on a computer; ☰ menu on a phone |
+| `Caudal objetivo` | removed 2026-12-24: it could mark a pressure as right while the nozzle's ring asked for another. `Ideal` gives the pressure a line needs |
+| `Golpe de ariete`, `Simulacros`, `Escena y Fuego` | hidden until polished ("Two screens for now") |
 | `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
 | Pressure breakdown bar, `Ver cálculo`, power split, table of lines, sources, concepts | the results, under the street on a computer and at the end of the drawer on a phone ("The results") |
 | Guide of a lay, comparisons, near limits | the strip joined under the cards; at the top of the drawer on a phone ("The strip and brief messages") |
@@ -747,6 +746,13 @@ street on a phone. The drawer always has every control, so nobody has to drag.
   start rule applies (§8.1).
 - **Phone.** The street stays put and the drawer scrolls under it, with a thin scroll
   bar. This replaces the bottom sheet (§8.2) on `Tendida`.
+
+**The second card is `Pitón`** (owner, 2026-12-24), on both screens: it reads at the
+nozzle, while the panel's outlet of the same name reads at the pump. Under it goes whose
+nozzle it is, `92 gpm, Línea 1`; a phone puts the number by the name, `Pitón 1`. The street
+always keeps the followed line's nozzle sign in view. On a phone, a lay with several lines
+drops the words of a low nozzle's sign and keeps its amber and triangle, so every sign
+fits; the card and the list give the flow.
 
 **States.** *Nothing open:* the list shows the route and its losses. *Pump too low:*
 the nozzle's card and sign turn amber with a triangle and one line (`Da 77 gpm, no
@@ -773,7 +779,8 @@ one line beside the control. *Undo:* every edit, as today.
 - **Coupling.** Its sizes, `Altura`, `Distancia` from the pump, `Pérdida`, and
   `Unir los dos tramos`.
 - **Bifurco.** One row for each outlet with its floor, flow and pressure and its own
-  `Abierta`; tapping the other line's name follows that line. `Salidas` 2 or 3, `Altura`,
+  `Abierta`. A line whose nozzle gets too little has a triangle and `Da 88 gpm, no 95`
+  there too, so it is seen while another line is followed; tapping the other line's name follows that line. `Salidas` 2 or 3, `Altura`,
   `Distancia`, `Quitar`.
 - **Something missing.** Said at the part with an amber triangle and an amber `Poner`.
   What comes after it reads `— psi`.
@@ -782,7 +789,7 @@ one line beside the control. *Undo:* every edit, as today.
   the basis of the reach and reaction figures and the maker's sheet.
 
 **☰** opens over the drawer on a computer and fills the screen on a phone, where it
-also holds `Rehacer` and `Escena y Fuego`. On the other tabs, undo, redo and ☰ sit at the
+also holds `Rehacer`. On the other tabs, undo, redo and ☰ sit at the
 right end of the header. An entry that cannot run now is greyed, with its reason.
 
 **`Vista`** opens above its button on a computer and under the street on a phone, so
@@ -795,6 +802,15 @@ list and lights the spots on the street. There is no eraser: every part has its 
 **1024 px and landscape phones** keep the drawer on the right, scrolling. A landscape
 phone shows the four cards shorter, with the detail beside the name. **Three or more lines** are listed one under
 another, with no special layout yet.
+
+### Two screens for now (owner, 2026-12-24)
+
+`Tendida` and `Panel de bomba` are the app until the rest is as good as they are.
+`Simulacros`, `Golpe de ariete`, `Escena y Fuego` and `Redes y torre` have no tab, menu
+entry, manual page or picker tab. Academia loses `Proyector QR` with the drills: its small
+code holds a drill's link, never a lay's, which is several times too long. Nothing is deleted: `src/lib/availability.ts` lists them,
+and one word there brings one back. An old link or QR code to a drill opens the
+simulator and says `Ese simulacro no está disponible por ahora.`
 
 ### Choosing a lay (owner, 2026-12-23)
 
@@ -809,8 +825,8 @@ the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
   beside it; the arrow by the name points up. A phone gets the whole screen, titled
   `Tendidas`. Esc, ✕, the name or the dimmed drawer close it, and focus returns to the
   name. ☰ `Abrir o guardar` opens it at `Mis líneas`.
-- **Four square tabs:** `Ejemplos`, `Prácticas guiadas`, `Redes y torre`, `Mis líneas`. It
-  opens at the tab of what is on screen.
+- **Three square tabs:** `Ejemplos`, `Prácticas guiadas`, `Mis líneas` (`Redes y torre` is
+  hidden for now). It opens at the tab of what is on screen.
 - **A row** is a small picture, the name and one line. The picture is made from the lay's
   own hoses, floors and lines (`src/lib/lay-picture.ts`), with heights exaggerated so a
   floor shows; a closed line has no stream. Networks, the platform, the hydrant and the
@@ -850,7 +866,9 @@ the top of the drawer. With nothing to say it is not there.
   not.
 - **Práctica 3** has its own row to save the readings and see the table.
 - **Brief messages** are a filled sign at the bottom, clear of the header, the tabs and a
-  computer's drawer. They stay longer when the text is long or there is a button.
+  computer's drawer. They stay longer when the text is long or there is a button; with a
+  button, a tap anywhere else puts them away. The text stays short enough for the button
+  to fit at 390 px: a link's notice doesn't repeat the lay's name, which the header shows.
 
 ### The results (owner, 2026-12-23)
 
@@ -1060,7 +1078,7 @@ actions; "inspector" = the side column (desktop) or the sheet at full.
 
 **When.** First visit only, remembered per browser (a failed storage read
 shows it again, never breaks the page). It starts on the default Turbojet reach example. A shared link or a pasted scenario never starts it: the
-notice that names the lay offers "¿Primera vez? Ver recorrido" instead, and
+notice offers `Ver recorrido` instead, and
 the tour then runs on that lay. Reopen it from **Ayuda (?) → Ver recorrido**
 at any width. The invitation is a modal dialog. Empezar closes it and starts
 the hands-on steps. Ahora no or Escape returns to the editor.
@@ -2766,7 +2784,8 @@ the constant-size truck towered over them.
   claiming the single-truck lay is active), hides the single-truck-only tabs
   (`Tendida`, `Panel de bomba`, `Escena y Fuego`), and offers a one-tap
   **`← Volver a mi tendida`** escape hatch while preserving the user's lay.
-- **Availability principle (owner, 2026-12-21).** Start from physical honesty
+- **Availability principle (owner, 2026-12-21; superseded 2026-12-24 by §6 "Two screens
+  for now", which hides `Escena y Fuego`, `Golpe de ariete` and `Redes y torre`).** Start from physical honesty
   with opt-in aids (1:1 scale → `Nav` / `V×2`), and scope views to what is
   physically valid for the active scenario: hide single-truck views on
   multi-truck/aerial scenarios, while keeping always-valid active-lay tools

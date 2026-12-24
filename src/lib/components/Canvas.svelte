@@ -956,8 +956,11 @@
           const text = capital(flowLabel(r, nozzle));
           if (r.state === "isolated" || r.state === "nozzle-closed" || r.pump?.status === "stopped") rows.push({ text });
           else wrong(text);
-        } else if (isUnderRated(nozzle, r.state, psi))
-          wrong(`Da ${u.q(flowGpm, 0)} ${u.flow}, no ${u.q(resolvedNozzle(line.line.sections, nozzle).ratedFlowGpm, 0)}`);
+        } else if (isUnderRated(nozzle, r.state, psi)) {
+          // Two worded signs leave no room for the rest on a phone: with several lines the card and the list give the flow.
+          if (phone && otherLines.length) warn = true;
+          else wrong(`Da ${u.q(flowGpm, 0)} ${u.flow}, no ${u.q(resolvedNozzle(line.line.sections, nozzle).ratedFlowGpm, 0)}`);
+        }
       }
       if (i === 0 && r.pump?.pressurePsi === null) wrong(pumpLimitMessage(r.pump, u, true));
       if (psi !== null && psi < 0) wrong("Presión negativa");
@@ -975,7 +978,7 @@
   /** The plates' centres, world px. Measured in screen px, so they only move with the zoom and the lay. */
   const signSpots = $derived(
     placeSigns(
-      signs.map((s, i) => ({ x: s.mark.x * zoom, y: s.mark.y * zoom, ...signBoxes[i], first: s.end })),
+      signs.map((s, i) => ({ x: s.mark.x * zoom, y: s.mark.y * zoom, ...signBoxes[i], first: s.end, keep: s.end && s.line === editedKey })),
       SIGN_RISE,
       [
         { x1: (truckX - TRUCK_LENGTH_M * truckM) * zoom, x2: truckX * zoom, y1: (streetY - truckHeight) * zoom, y2: streetY * zoom },

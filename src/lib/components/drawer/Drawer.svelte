@@ -6,7 +6,7 @@
   import { removalFor } from "$lib/format/pieces.ts";
   import { branchReasonText } from "$lib/format/reasons.ts";
   import { jointName, sizeLabel } from "$lib/names.ts";
-  import { enduranceLabel, idealPumpPsi, isUnderRated } from "$lib/readings.ts";
+  import { enduranceLabel, idealPumpPsi, isUnderRated, type OutletReading } from "$lib/readings.ts";
   import { elevationPressurePsi } from "$hydraulics/line.ts";
   import { METHODS } from "$hydraulics/references.ts";
   import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
@@ -52,7 +52,7 @@
     pumpResult: SeriesResult;
     network: ScenarioTreeResult | null;
     readings: ReturnType<typeof readingsById>;
-    outlets: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
+    outlets: Record<string, OutletReading>;
     selection: Selection | null;
     floorM: number;
     tank?: Tank | null;

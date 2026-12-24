@@ -1,7 +1,8 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
+  import type { OutletReading } from "$lib/readings.ts";
   import { floorText } from "$lib/format/place.ts";
-  import { branchesOf, type Scenario } from "$hydraulics/scenario.ts";
+  import { branchesOf, resolvedNozzle, type Scenario } from "$hydraulics/scenario.ts";
   import type { Intent } from "../../../model/commands/intents.ts";
   import { pathKey } from "../../../model/document.ts";
   import { segmentAt, segmentEndElevation, type Junction } from "../../../model/line.ts";
@@ -13,7 +14,7 @@
   let { outlet, tree, outlets, floorM, up, gate, onIntent, onLine }: {
     outlet: Junction["outlets"][number];
     tree: Scenario;
-    outlets: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }>;
+    outlets: Record<string, OutletReading>;
     floorM: number;
     up: number;
     /** Show the valve; a closed part's side stop has only the name. */
@@ -28,21 +29,23 @@
   const name = $derived(outlet.empty ? "Salida vacía" : `${outlet.name}${floor ? `, ${floor.toLowerCase()}` : ""}`);
   const opening = $derived((segment as { opening?: number } | undefined)?.opening ?? 1);
   const spilling = $derived(outlet.empty && outlet.open && (reading?.flowGpm ?? 0) > 0);
+  const warns = $derived(spilling || (!!reading?.low && outlet.open && !outlet.empty));
   const says = $derived.by(() => {
     if (!outlet.open) return outlet.empty ? "cerrada" : "sin agua";
     if (reading?.isolated) return "sin conectar";
     if (!reading) return "";
     const flow = `${u.q(reading.flowGpm, 0)} ${u.flow}`;
     if (outlet.empty) return `${flow} al suelo`;
+    if (reading.low && segment) return reading.nozzlePsi === null ? `${flow}, un pitón recibe poca presión` : `Da ${flow}, no ${u.q(resolvedNozzle(segment.sections, segment.nozzle).ratedFlowGpm, 0)}`;
     return reading.nozzlePsi === null ? flow : `${flow}, ${u.p(reading.nozzlePsi, 0)} ${u.pressure}`;
   });
 </script>
 
 <Row {up} side={outlet.active ? "own" : true} height={gate ? 54 : 48}>
   {#if outlet.active || outlet.empty}
-    <span class="who" class:now={outlet.active}><b class="st-warn">{#if spilling}<Icon name="warn" size={20} />{/if}{name}</b><small>{says}</small></span>
+    <span class="who" class:now={outlet.active}><b class="st-warn">{#if warns}<Icon name="warn" size={20} />{/if}{name}</b><small>{says}</small></span>
   {:else}
-    <button type="button" class="who" aria-label={`Seguir ${name}: ${says}`} onclick={() => onLine(outlet.path)}><u>{name}</u><small>{says}</small></button>
+    <button type="button" class="who" aria-label={`Seguir ${name}: ${says}`} onclick={() => onLine(outlet.path)}><span class="st-warn">{#if warns}<Icon name="warn" size={20} />{/if}<u>{name}</u></span><small>{says}</small></button>
   {/if}
   {#if gate}<button type="button" class="st-pill" class:on={outlet.open && !spilling} class:fix={spilling} aria-pressed={outlet.open} aria-label={`Válvula de ${name}: ${outlet.open ? "abierta" : "cerrada"}`} onclick={() => onIntent({ kind: "toggle-gate", path: outlet.path })}>{!outlet.open ? "Cerrada" : opening < 1 ? `Al ${Math.round(opening * 100)} %` : "Abierta"}</button>{/if}
 </Row>

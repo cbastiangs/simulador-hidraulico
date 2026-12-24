@@ -27,7 +27,7 @@ test("F-2093 fig. 3 worked example and limits of the 5-inch teaching rig", () =>
     const r = solvePump(pump, 150, () => ({ flowGpm: q, balanced: true }), pool);
     if (q === 100 || q === 1100) {
       assert.equal(r.flowGpm, null);
-      assert.equal(r.poolLimit, true);
+      assert.equal(r.poolLimit, q === 100 ? "below" : "above");
     } else {
       assert.equal(r.flowGpm, q);
       assert.equal(r.intakePsi, poolIntakePsi(pool, q));

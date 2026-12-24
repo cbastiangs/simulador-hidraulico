@@ -28,6 +28,8 @@ export type SignPost = {
   h: number;
   /** Placed first, so it keeps its own spot. */
   first?: boolean;
+  /** The followed line's nozzle: kept in view even if other posts then pass behind its plate. */
+  keep?: boolean;
 };
 
 const GAP = 6;
@@ -64,7 +66,7 @@ export function placeSigns(posts: readonly SignPost[], rise: number, solid: read
       if (overlaps(o.b, b, GAP - 0.5)) sum += 1e6;
       if (behind(p, b, o.b) || behind(posts[o.i], o.b, b)) sum += 1500;
     }
-    if (b.y1 < minY) sum += 3000;
+    if (b.y1 < minY) sum += p.keep ? 2e4 : p.first ? 6000 : 3000;
     sum += solid.filter((q) => overlaps(q, b)).length * 1e4;
     return sum + Math.min(20, hose.filter((q) => q.x > b.x1 - 4 && q.x < b.x2 + 4 && q.y > b.y1 - 4 && q.y < b.y2 + 4).length) * 40;
   };

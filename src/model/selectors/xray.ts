@@ -49,17 +49,6 @@ export type PinnedSnapshot = {
   pumpPoint: { flowGpm: number; pressurePsi: number } | null;
 };
 
-export type CompareDelta = {
-  flowGpm: number | null;
-  flowPct: number | null;
-  totalFlowGpm: number | null;
-  pumpPsi: number | null;
-  nozzlePsi: number | null;
-  frictionPsi: number | null;
-  reactionLbf: number | null;
-  reachM: number | null;
-};
-
 export type CliffSeverity = "active" | "approaching";
 export type CliffTarget = "pump" | "nozzle" | "tank" | { kind: "joint"; index: number };
 
@@ -187,27 +176,6 @@ export function captureSnapshot(
     nozzleElevationM: lastNode?.elevationM ?? 0,
     hgl: profile.nodes,
     pumpPoint,
-  };
-}
-
-const diff = (a: number | null, b: number | null): number | null =>
-  a === null || b === null ? null : b - a;
-
-/** Signed deltas from pinned reference A to live state B (B - A). */
-export function compareSnapshots(a: PinnedSnapshot, b: PinnedSnapshot): CompareDelta {
-  const flowGpm = diff(a.flowGpm, b.flowGpm);
-  const flowPct = flowGpm !== null && a.flowGpm !== null && a.flowGpm > 0
-    ? (flowGpm / a.flowGpm) * 100
-    : null;
-  return {
-    flowGpm,
-    flowPct,
-    totalFlowGpm: diff(a.totalFlowGpm, b.totalFlowGpm),
-    pumpPsi: diff(a.pumpPsi, b.pumpPsi),
-    nozzlePsi: diff(a.nozzlePsi, b.nozzlePsi),
-    frictionPsi: diff(a.frictionPsi, b.frictionPsi),
-    reactionLbf: diff(a.reactionLbf, b.reactionLbf),
-    reachM: diff(a.reachM, b.reachM),
   };
 }
 

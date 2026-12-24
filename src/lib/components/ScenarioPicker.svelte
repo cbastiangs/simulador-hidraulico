@@ -5,6 +5,7 @@
   import { PRACTICE_SECTION_LABELS, type ContentGroup, type ExampleEntry, type PracticeEntry, type PracticeSection } from "../../model/content/catalog.ts";
   import { SPECIAL_SCENARIOS, type SpecialScenarioId } from "../../state/session.svelte.ts";
   import { FIXED_PICTURES, layPicture, type LayPicture as Picture } from "$lib/lay-picture.ts";
+  import { offers } from "$lib/availability.ts";
   import Icon from "./drawer/Icon.svelte";
   import LayPicture from "./LayPicture.svelte";
   import SavedLays from "./SavedLays.svelte";
@@ -12,12 +13,13 @@
   // Every lay a person can open (UX.md §6): under the lay's name, over the
   // street, with the drawer dimmed beside it; the whole screen on a phone.
   export type PickerGroup = ContentGroup | "special" | "saved";
-  const TABS: readonly { id: PickerGroup; label: string; short: string }[] = [
+  const ALL_TABS: readonly { id: PickerGroup; label: string; short: string }[] = [
     { id: "examples", label: "Ejemplos", short: "Ejemplos" },
     { id: "practices", label: "Prácticas guiadas", short: "Prácticas" },
     { id: "special", label: "Redes y torre", short: "Redes" },
     { id: "saved", label: "Mis líneas", short: "Mis líneas" },
   ];
+  const TABS = ALL_TABS.filter((t) => t.id !== "special" || offers("networks"));
   const PRACTICE_NOTES: Readonly<Record<PracticeSection, string>> = {
     editor: "Reemplaza la tendida de ahora. Vuelves con Deshacer.",
     independent: "Se abre en otra página. Tu tendida queda como está.",

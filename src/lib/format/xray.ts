@@ -1,5 +1,5 @@
-import type { UnitFormatter } from "../readings.ts";
-import type { CompareDelta, OperatingCliff } from "../../model/selectors/xray.ts";
+import { wholeReach, type UnitFormatter } from "../readings.ts";
+import type { OperatingCliff, PinnedSnapshot } from "../../model/selectors/xray.ts";
 
 /** A limit in one line: what it is, what it means, and the part that shows it. */
 export function limitText(limit: OperatingCliff, u: UnitFormatter): { lead: string; text: string; go: string } {
@@ -36,27 +36,32 @@ export function limitText(limit: OperatingCliff, u: UnitFormatter): { lead: stri
   }
 }
 
-/** A change as it is shown on a card; null when the shown figure would be zero. */
-function change(value: number | null, shown: (v: number) => string, unit: string): string | null {
-  if (value === null || !Number.isFinite(value)) return null;
-  const text = shown(Math.abs(value));
-  return /[1-9]/.test(text) ? `${value > 0 ? "+" : "−"}${text} ${unit}` : null;
+/** The change between two readings as they are shown, so that it always matches the figures on screen; null when they read the same. */
+function change(from: number | null, to: number | null, shown: (v: number) => string, unit: string): string | null {
+  if (from === null || to === null) return null;
+  const now = shown(to);
+  const by = Number(now) - Number(shown(from));
+  if (!Number.isFinite(by)) return null;
+  const text = Math.abs(by).toFixed(now.split(".")[1]?.length ?? 0);
+  return Number(text) === 0 ? null : `${by > 0 ? "+" : "−"}${text} ${unit}`;
 }
 
 /** What each reading card changed since the saved lay: pump, nozzle, friction, reaction. The pump gives its flow while its pressure stays. */
-export function changeTags(delta: CompareDelta, u: UnitFormatter): (string | null)[] {
+export function changeTags(from: PinnedSnapshot, to: PinnedSnapshot, u: UnitFormatter): (string | null)[] {
   const p = (v: number) => u.p(v, 0);
+  const q = (v: number) => u.q(v, 0);
+  const total = from.totalFlowGpm !== null && to.totalFlowGpm !== null ? "totalFlowGpm" : "flowGpm";
   return [
-    change(delta.pumpPsi, p, u.pressure) ?? change(delta.totalFlowGpm ?? delta.flowGpm, (v) => u.q(v, 0), u.flow),
-    change(delta.nozzlePsi, p, u.pressure),
-    change(delta.frictionPsi, p, u.pressure),
-    change(delta.reactionLbf, (v) => String(Math.round(v)), "lbf"),
+    change(from.pumpPsi, to.pumpPsi, p, u.pressure) ?? change(from[total], to[total], q, u.flow),
+    change(from.nozzlePsi, to.nozzlePsi, p, u.pressure),
+    change(from.frictionPsi, to.frictionPsi, p, u.pressure),
+    change(from.reactionLbf, to.reactionLbf, (v) => String(Math.round(v)), "lbf"),
   ];
 }
 
 /** The comparison in a sentence: the reach where both are published, since no card shows it. */
-export function changeText(delta: CompareDelta, u: UnitFormatter): string {
-  const reach = change(delta.reachM, (v) => u.l(v, 0), u.length);
+export function changeText(from: PinnedSnapshot, to: PinnedSnapshot, u: UnitFormatter): string {
+  const reach = change(from.reachM, to.reachM, (v) => String(wholeReach(v, u)), u.length);
   if (reach) return `El chorro llega ${reach.slice(1)} más ${reach[0] === "+" ? "lejos" : "cerca"}.`;
-  return changeTags(delta, u).some(Boolean) ? "Cada lectura dice cuánto cambió." : "Todavía no cambia nada.";
+  return changeTags(from, to, u).some(Boolean) ? "Cada lectura dice cuánto cambió." : "Todavía no cambia nada.";
 }

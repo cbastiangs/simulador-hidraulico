@@ -132,11 +132,9 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 ## Open: ask, do not assume
 
 1. **Pushing `master`.**
-2. **Hiding features while polishing:** the drills, `Escena y Fuego` and the
-   four special scenarios (relay, siamese, standpipe, PLT-11). Proposed; the
-   owner answered "okay…", which is not a clear yes. The combined drawing hides
-   none of them: it only moves the drills, and on the phone `Escena y Fuego`,
-   into the menu.
+2. ~~Hiding features while polishing.~~ Decided and done 2026-12-24 (`UX.md` §6, "Two
+   screens for now"). Open from it: a QR code for a lay needs a larger code than
+   `src/lib/qr.ts` draws (it stops at 271 bytes; a lay's link is 650 to 1,400).
 3. **Adding "wait for the owner's OK before building" to `AGENTS.md`.**
    Offered, not answered.
 
@@ -210,7 +208,8 @@ Measured on the built app, 2026-12-22:
 
 1. ~~Write it into `UX.md` §5 and §6, and the stream's fall into `MODEL.md` §3.14.~~
    Done 2026-12-23.
-2. If hiding is confirmed, the ways in are, in `+page.svelte`, the header tabs, the `menu` entries and
+2. ~~Hide the unpolished features.~~ Done 2026-12-24 (`src/lib/availability.ts`; `UX.md` §6,
+   "Two screens for now"). The ways in were, in `+page.svelte`, the header tabs, the `menu` entries and
    `openLink` (drill links); `AcademyDialog.svelte:214`;
    `FieldManualDialog.svelte:135`; and the `special` tab of `ScenarioPicker.svelte`. Drills
    shipped in 2026.12.18, so an old link or QR code should open the normal

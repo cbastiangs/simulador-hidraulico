@@ -21,9 +21,22 @@ export type UnitFormatter = {
 export const reading = (value: number | null | undefined, digits = 1) =>
   value == null || !Number.isFinite(value) ? "—" : value.toFixed(digits);
 
+/** One outlet of a bifurco or of the pump, as the list reads it. */
+export type OutletReading = {
+  flowGpm: number | null;
+  isolated: boolean;
+  /** Null past another wye. */
+  nozzlePsi: number | null;
+  /** A nozzle on it gets too little pressure. */
+  low: boolean;
+};
+
+/** A reach in whole display units, as every label shows it. */
+export const wholeReach = (reachM: number, units: UnitFormatter) => Math.round(Number(units.l(reachM, 1)));
+
 /** What the drawn stream may claim (UX.md §6): metres only where a published table backs them. */
 export function reachLabel(reach: StreamReach, aimDeg: number, units: UnitFormatter) {
-  if (reach.fitted) return `Alcance ≈ ${Math.round(Number(units.l(reach.reachM, 1)))} ${units.length}`;
+  if (reach.fitted) return `Alcance ≈ ${wholeReach(reach.reachM, units)} ${units.length}`;
   return reach.angleProjectionM !== null ? `Dibujo ilustrativo a ${aimDeg}°` : "Dibujo ilustrativo";
 }
 
@@ -54,7 +67,7 @@ export function balanceMessage(issue: BalanceIssue, units: UnitFormatter, compac
 /** Explain the boundary reported at the attempted pump/lay operating point. */
 export function pumpLimitMessage(op: PumpOperation, units: UnitFormatter, compact = false): string {
   if (op.status === "empty") return compact ? "Tanque vacío" : "Tanque vacío. Llénalo o conecta un hidrante.";
-  if (op.poolLimit) return compact ? "Caudal fuera de la tabla de aspiración" : poolRangeMessage(units);
+  if (op.poolLimit) return poolRangeMessage(op.poolLimit, units, compact);
   if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit, units);
   if (op.balanceIssue) return balanceMessage(op.balanceIssue, units, compact);
   if (op.status === "outside-curve") {
@@ -93,6 +106,12 @@ export function hydrantLimitMessage(limit: HydrantLimit, units: UnitFormatter) {
   }
 }
 
-export function poolRangeMessage(units: UnitFormatter) {
-  return `Fuera del intervalo de aspiración con datos (${units.q(POOL.minGpm, 0)}–${units.q(POOL.maxGpm, 0)} ${units.flow}).`;
+/** The suction table's two ends: what the lay asks for, and what to do about it. */
+export function poolRangeMessage(limit: "below" | "above", units: UnitFormatter, compact = false) {
+  const least = `${units.q(POOL.minGpm, 0)} ${units.flow}`;
+  const most = `${units.q(POOL.maxGpm, 0)} ${units.flow}`;
+  if (compact) return limit === "below" ? `Piscina: menos de ${least}` : `Piscina: más de ${most}`;
+  return limit === "below"
+    ? `La piscina solo tiene datos desde ${least} y tu tendida pide menos. Abre otra línea, pon un pitón de más caudal o vuelve al tanque.`
+    : `La piscina solo tiene datos hasta ${most} y tu tendida pide más. Cierra una línea o baja la presión.`;
 }

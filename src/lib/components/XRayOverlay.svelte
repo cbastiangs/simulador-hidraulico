@@ -3,6 +3,7 @@
   import { HANDS } from "$lib/canvas/street-equipment.ts";
   import { u } from "$lib/display-units.svelte.ts";
   import { PX_PER_M } from "$lib/geometry/world.ts";
+  import { wholeReach } from "$lib/readings.ts";
   import type { HglProfile, PinnedSnapshot } from "../../model/selectors/xray.ts";
 
   // SVG X-Ray layer (UX.md "X-Ray Physics"): draws the Hydraulic Grade Line
@@ -89,7 +90,7 @@
       d: polyline(points.map((p) => ({ x: x0 + p.x * PX_PER_M, y: y0 + p.y * PX_PER_M * vScale }))),
       x1: x0 + (pinnedA.reachM ?? 0) * PX_PER_M,
       y0,
-      label: pinnedA.reachM === null ? null : `Guardado, ${Math.round(Number(u.l(pinnedA.reachM, 1)))} ${u.length}`,
+      label: pinnedA.reachM === null ? null : `Guardado, ${wholeReach(pinnedA.reachM, u)} ${u.length}`,
     };
   });
 

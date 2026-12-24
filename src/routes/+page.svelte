@@ -1,9 +1,9 @@
 <script lang="ts">
   import { beforeNavigate } from "$app/navigation";
   import { u } from "$lib/display-units.svelte.ts";
-  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpNoteText, supplyFails } from "$lib/readings.ts";
-  import { outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
-  import { resolvedNozzle, withElementIds } from "$hydraulics/scenario.ts";
+  import { deliveredFlow, idealPumpPsi, isUnderRated, pumpNoteText, supplyFails, type OutletReading } from "$lib/readings.ts";
+  import { lowNozzle, outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
+  import { resolvedNozzle, withElementIds, type ScenarioBranch } from "$hydraulics/scenario.ts";
   import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import { powerSplit } from "$hydraulics/power.ts";
@@ -35,8 +35,8 @@
   import Strip from "$lib/components/strip/Strip.svelte";
   import { GuideRun } from "$lib/guide-run.svelte.ts";
   import { changeTags, changeText } from "$lib/format/xray.ts";
+  import { offers } from "$lib/availability.ts";
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
-  import TargetFlowPlanner from "$lib/components/TargetFlowPlanner.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { lazyComponent } from "$lib/lazy.svelte.ts";
 
@@ -59,7 +59,6 @@
   import { runsOf } from "$lib/geometry/world.ts";
   import {
     captureSnapshot,
-    compareSnapshots,
     operatingCliffs,
     type OperatingCliff,
     type PinnedSnapshot,
@@ -391,9 +390,9 @@
 
   /** Each outlet's reading, keyed by the one canonical path key. */
   const outlets = $derived.by(() => {
-    const out: Record<string, { flowGpm: number | null; isolated: boolean; nozzlePsi: number | null }> = {};
+    const out: Record<string, OutletReading> = {};
     const walk = (node: TreeSegmentResult, path: string[]) => {
-      if (path.length) out[pathKey(path)] = { flowGpm: deliveredFlow(node.result), isolated: node.isolated, nozzlePsi: node.branches.length ? null : node.outletPressurePsi };
+      if (path.length) out[pathKey(path)] = { flowGpm: deliveredFlow(node.result), isolated: node.isolated, nozzlePsi: node.branches.length ? null : node.outletPressurePsi, low: lowNozzle(segmentAt(scenario, path) as ScenarioBranch, node) };
       for (const b of node.branches) walk(b, [...path, b.id!]);
     };
     if (network) walk(network.root, []);
@@ -466,7 +465,6 @@
   }
 
   let menuOpen = $state(false);
-  let plannerOpen = $state(false);
   function openPicker(group?: PickerGroup) {
     picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
   }
@@ -507,6 +505,14 @@
     // Long enough to read, and to reach its button.
     noticeTimer = setTimeout(() => ((notice = ""), (noticeAction = null)), Math.max(action ? 8000 : 3000, text.length * 70));
   }
+  let noticeBox: HTMLDivElement | undefined = $state();
+  /** A notice with a button stays longer, so a tap anywhere else puts it away. */
+  function tapAway(event: PointerEvent) {
+    if (!noticeAction || noticeBox?.contains(event.target as Node)) return;
+    clearTimeout(noticeTimer);
+    notice = "";
+    noticeAction = null;
+  }
   /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
   function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
     sceneSession.specialScenario = null;
@@ -522,11 +528,21 @@
     loads += 1;
     deselect();
   }
+  const TOUR_OFFER = { label: "Ver recorrido", run: startTour };
+  /** The address asked for a drill, which is not offered: its notice is not covered by another. */
+  let drillAsked = false;
   /** Opens the lay a link names; false when the address names none. */
   async function openLink(undoable: boolean) {
     const fragment = location.hash;
     if (!fragment) return false;
     const drillMatch = fragment.match(/^#simulacro=([a-z0-9-]+)$/i);
+    if (drillMatch && !offers("drills")) {
+      // Old links and printed QR codes still open the app, and say why there is no drill.
+      drillAsked = true;
+      say("Ese simulacro no está disponible por ahora.", tourSeen() ? null : TOUR_OFFER);
+      history.replaceState(history.state, "", location.pathname + location.search);
+      return false;
+    }
     if (drillMatch) {
       const drill = drillById(drillMatch[1]);
       if (drill) {
@@ -542,7 +558,9 @@
       loadShared(next, undoable);
       opened = true;
       // A first visit by a link is offered the tour rather than shown it over the lay it was sent (UX.md §8.4).
-      say(`Abierto desde el enlace: ${next.scenario.name}`, tourSeen() ? null : { label: "¿Primera vez? Ver recorrido", run: startTour });
+      // The header names the lay, so the notice does not repeat it.
+      if (tourSeen()) say("Tendida abierta desde el enlace");
+      else say("Tendida abierta desde el enlace. ¿Primera vez aquí?", TOUR_OFFER);
     } catch (error) {
       say(error instanceof share.ShareError ? error.message : "No se pudo abrir el enlace.");
     }
@@ -570,6 +588,7 @@
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
       // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
+      if (drillAsked) return;
       if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
       else if (unread.length > 0) novedadesOpen = true;
@@ -645,7 +664,6 @@
   const liveSnapshot = $derived(
     captureSnapshot(network ? lineName : scenario.name, lineScenario, result, pumpResult, totalFlow, liveDistancesM),
   );
-  const compareDelta = $derived(pinnedA ? compareSnapshots(pinnedA, liveSnapshot) : null);
   // A nozzle under its pressure is said on the nozzle, its card and its row, not again above the street.
   const cliffs = $derived(operatingCliffs(lineScenario, result, pumpResult, liveTank).filter((c) => c.code !== "nozzle-under-rated"));
   const togglePinA = () => { pinnedA = pinnedA ? null : liveSnapshot; };
@@ -655,8 +673,8 @@
   const pumpSays = $derived(pumpNoteText(scenario, pumpResult, network, u, true) !== "");
   const unsaid = (c: OperatingCliff) => c.code === "step-350" && c.severity === "active" && !pumpSays;
   const layLimits = $derived(cliffs.filter((c) => c.severity === "approaching" || unsaid(c) || (c.code === "automatic-under-pumped" && selection?.kind !== "nozzle")));
-  const changes = $derived(compareDelta ? changeTags(compareDelta, u) : null);
-  const compare = $derived(pinnedA && compareDelta ? { with: pinnedA.label === liveSnapshot.label ? "Comparas con lo guardado." : `Comparas con «${pinnedA.label}».`, text: changeText(compareDelta, u) } : null);
+  const changes = $derived(pinnedA ? changeTags(pinnedA, liveSnapshot, u) : null);
+  const compare = $derived(pinnedA ? { with: pinnedA.label === liveSnapshot.label ? "Comparas con lo guardado." : `Comparas con «${pinnedA.label}».`, text: changeText(pinnedA, liveSnapshot, u) } : null);
   function showLimit({ code, target }: OperatingCliff) {
     if (code === "tank-low" || code === "hydrant-zero-intake" || code === "pool-envelope") return openPanel("water");
     if (workspaceView === "pump-panel" && target === "pump") return openPanel("pump");
@@ -818,20 +836,18 @@
 
 
   // ── The menu (UX.md §6) ───────────────────────────────────────────────────
-  const plannerOff = $derived(!lineScenario.sections.length ? "Primero conecta una manguera" : network ? "Solo con una línea" : "");
   const manualHere = $derived<ManualSection>(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay");
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  const menu: { redo: Entry; scene: Entry; practice: Entry[]; lines: Entry[]; files: Entry[]; help: Entry[]; app: Entry[] } = $derived({
+  const menu: { redo: Entry; scene: Entry | null; practice: Entry[]; lines: Entry[]; files: Entry[]; help: Entry[]; app: Entry[] } = $derived({
     redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
-    scene: { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } },
+    scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } } : null,
     practice: [
-      { label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active },
+      ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }] : []),
       ...(nfa ? [{ label: "Práctica NFA", run: openPractice }] : []),
-      { label: "Caudal objetivo", run: () => (plannerOpen = true), off: plannerOff },
-      { label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" },
+      ...(offers("water-hammer") ? [{ label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" }] : []),
     ],
     lines: [
-      { label: "Línea en blanco", run: newLine },
+      { label: "Línea nueva", run: newLine },
       { label: "Abrir o guardar", run: () => openPicker("saved") },
       { label: "Compartir enlace", run: () => void copy("link") },
     ],
@@ -852,11 +868,6 @@
       { label: "Novedades", run: openNovedades },
     ],
   });
-  let planner: HTMLDialogElement | undefined = $state();
-  $effect(() => {
-    if (plannerOpen) planner?.showModal();
-    else planner?.close();
-  });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
   /** The two screens with the cards on top and a drawer: the street and the pump panel. */
   const split = $derived(layView || (!activeSpecial && workspaceView === "pump-panel"));
@@ -870,7 +881,7 @@
 </script>
 
 <svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onpointerdown={tapAway} />
 
 {#snippet results()}
   <Results tree={scenario} line={lineScenario} {view} {result} {network} split={power} lines={budgetLines} compareId={comparing} {reference} {referenceNetwork} referenceSplit={referencePower} />
@@ -932,7 +943,7 @@
       <div class="tabs" role="tablist" aria-label="Vista de trabajo">
         <button type="button" role="tab" aria-selected={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
         <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
-        {#if !phone || workspaceView === "scene"}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
+        {#if offers("scene") && (!phone || workspaceView === "scene")}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
       </div>
     {/if}
     {#if tools}<div class="tools">{@render headerTools()}</div>{/if}
@@ -1174,12 +1185,6 @@
 </div>
 
 <MainMenu open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
-<dialog class="planner st" bind:this={planner} aria-labelledby="planner-title" onclose={() => (plannerOpen = false)} onclick={(e) => e.target === planner && planner?.close()}>
-  <header><h2 id="planner-title">Caudal objetivo</h2><button type="button" class="st-icon" aria-label="Cerrar" onclick={() => (plannerOpen = false)}><Icon name="close" size={24} /></button></header>
-  {#if plannerOpen && !plannerOff}
-    <TargetFlowPlanner line={lineScenario} pump={scenario.source.pump} currentPumpPsi={pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi} onApplyPressure={(pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi })} />
-  {/if}
-</dialog>
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Importar archivo de escenario" />
 <ScenarioPicker
   bind:this={picker}
@@ -1198,7 +1203,7 @@
 />
 <ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
-  <div class="notice st" class:beside={wide && split} role="status">
+  <div class="notice st" class:beside={wide && split} role="status" bind:this={noticeBox}>
     <span>{notice}</span>
     {#if noticeAction}<button type="button" class="st-pill" onclick={noticeAction.run}>{noticeAction.label}</button>{/if}
   </div>
@@ -1343,10 +1348,6 @@
   .results.in-drawer { border-top: 2.5px solid var(--street-ink); }
   .deck-stage { display: grid; gap: 10px; min-width: 0; max-width: 2000px; margin: 0 auto; padding: 12px 12px 24px; align-content: start; }
   .file-input { display: none; }
-  .planner { width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: auto; padding: 8px 16px 16px; border: 3px solid var(--street-ink); border-radius: 6px; overflow-y: auto; }
-  .planner::backdrop { background: rgb(16 33 63 / 0.35); }
-  .planner header { display: flex; align-items: center; justify-content: space-between; margin-right: -10px; }
-  .planner h2 { margin: 0; font-size: 26px; }
   .scene-subtabs {
     display: flex;
     gap: 4px;
@@ -1460,7 +1461,8 @@
   .notice { position: fixed; left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: min(640px, calc(100vw - 40px)); min-height: 56px; padding: 6px 16px; border: 2.5px solid var(--street-sign); border-radius: 6px; background: var(--street-ink); color: var(--street-sign); font-weight: 600; }
   .notice.beside { max-width: min(640px, calc(100vw - 376px)); }
   .notice:has(button) { padding-right: 7px; }
-  .notice .st-pill { border-color: var(--street-sign); background: none; }
+  .notice span { min-width: 0; overflow-wrap: anywhere; }
+  .notice .st-pill { flex: none; border-color: var(--street-sign); background: none; }
   @media (max-width: 639px) { .notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: none; } }
 
   .lazy-note, .lazy-err {

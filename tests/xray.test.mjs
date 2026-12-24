@@ -9,10 +9,10 @@ import { parseDocument } from "../src/model/document.ts";
 import { lineTo } from "../src/model/line.ts";
 import {
   captureSnapshot,
-  compareSnapshots,
   hglProfile,
   operatingCliffs,
 } from "../src/model/selectors/xray.ts";
+import { changeTags, changeText } from "../src/lib/format/xray.ts";
 
 const preset = (name) =>
   parseDocument(JSON.parse(readFileSync(new URL(`../data/presets/${name}`, import.meta.url), "utf8"))).scenario;
@@ -44,7 +44,7 @@ test("hglProfile conserves total hydraulic head minus friction and fittings", ()
   }
 });
 
-test("compareSnapshots computes exact signed deltas when upgrading 1½″ hose to 2½″", () => {
+test("the comparison is the difference of the shown figures when upgrading 1½″ hose to 2½″", () => {
   const base = preset("alcance-turbojet.json");
   const viewA = lineTo(base, []);
   const resA = solveScenarioTree(base).root.result;
@@ -58,12 +58,16 @@ test("compareSnapshots computes exact signed deltas when upgrading 1½″ hose t
   const resB = solveScenarioTree(upgraded).root.result;
   const snapB = captureSnapshot("2½″", viewB.line, resB, resB, resB.flowGpm);
 
-  const delta = compareSnapshots(snapA, snapB);
-  assert.ok(delta.flowGpm > 5, "wider hose increases delivered flow");
-  assert.ok(delta.flowPct > 5, "percentage gain is positive");
-  assert.ok(delta.frictionPsi < -15, "friction loss drops sharply");
-  assert.ok(delta.nozzlePsi > 15, "nozzle pressure rises");
-  assert.ok(delta.reachM > 0, "stream reach increases");
+  const u = { pressure: "psi", flow: "gpm", length: "m", p: (v, d) => v.toFixed(d), q: (v, d) => v.toFixed(d), l: (v, d) => v.toFixed(d) };
+  const shown = (key) => Math.round(snapB[key]) - Math.round(snapA[key]);
+  const [, nozzle, friction] = changeTags(snapA, snapB, u);
+  assert.ok(shown("nozzlePsi") > 15 && shown("frictionPsi") < -15, "a wider hose loses less and leaves more at the nozzle");
+  assert.equal(nozzle, `+${shown("nozzlePsi")} psi`);
+  assert.equal(friction, `−${-shown("frictionPsi")} psi`);
+  assert.match(changeText(snapA, snapB, u), /más lejos\.$/);
+
+  // 43.6 and 44.4 m both read 44: the sentence must not claim a metre.
+  assert.equal(changeText({ ...snapA, reachM: 43.6 }, { ...snapA, reachM: 44.4 }, u), "Todavía no cambia nada.");
 });
 
 test("operatingCliffs detects under-pumped nozzle, high-point collapse, and low tank", () => {

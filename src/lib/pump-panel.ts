@@ -34,7 +34,8 @@ export type PanelOutlet = {
   low: { flowGpm: number; ratedGpm: number } | "several" | null;
 };
 
-function lowNozzle(branch: ScenarioBranch, reading: TreeSegmentResult | undefined): boolean {
+/** Some nozzle at the end of this line, or past its wye, gets too little pressure. */
+export function lowNozzle(branch: ScenarioBranch, reading: TreeSegmentResult | undefined): boolean {
   if (!reading) return false;
   const next = branchesOf(branch);
   if (next.length) return next.some((b) => lowNozzle(b, reading.branches.find((r) => r.id === b.id)));
@@ -94,7 +95,7 @@ export function panelWater(tree: Scenario, op: PumpOperation | undefined, tank: 
     const warn = op?.hydrantLimit === "intake-zero" || op?.hydrantLimit === "test-flow" ? hydrantLimitMessage(op.hydrantLimit, u) : "";
     return { ...base, name: "Hidrante", value: u.p(op?.hydrantPsi, 0), unit: u.pressure, warn };
   }
-  if (pool) return { ...base, name: "Piscina", value: u.l(pool.liftM, 1), unit: u.length, warn: op?.poolLimit ? poolRangeMessage(u) : "" };
+  if (pool) return { ...base, name: "Piscina", value: u.l(pool.liftM, 1), unit: u.length, warn: op?.poolLimit ? poolRangeMessage(op.poolLimit, u) : "" };
   if (!tank) return { ...base, name: "Sin límite", value: "", unit: "", warn: "" };
   return { ...base, name: "Tanque", value: tank.remainingGal.toFixed(0), unit: "gal", warn: tank.remainingGal === 0 ? "Tanque vacío: no sale agua" : "" };
 }

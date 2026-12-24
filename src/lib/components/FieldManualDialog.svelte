@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from "$app/paths";
+  import { offers, type Feature } from "$lib/availability.ts";
 
   export type ManualSection =
     | "lay"
@@ -14,16 +15,19 @@
     title: string;
     body: string;
     note?: string;
+    /** Shown only while this feature is offered. */
+    needs?: Feature;
   };
 
   type SectionDef = {
     id: ManualSection;
     label: string;
     intro: string;
+    needs?: Feature;
     entries: readonly ManualEntry[];
   };
 
-  const SECTIONS: readonly SectionDef[] = [
+  const ALL_SECTIONS: readonly SectionDef[] = [
     {
       id: "lay",
       label: "Tendida",
@@ -36,7 +40,8 @@
         },
         {
           title: "Golpe de ariete al cerrar el pitón",
-          body: "Desde el menú ☰ o el Panel de bomba puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
+          needs: "water-hammer",
+          body: "Desde el menú ☰ puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
         },
         {
           title: "Rayos X (Línea piezométrica · HGL)",
@@ -47,8 +52,8 @@
           body: "En «Vista», «Guardar» conserva la tendida de ahora. Al cambiar diámetro, largo o presión, cada tarjeta dice cuánto cambió y la línea de abajo cuánto más lejos llega el chorro.",
         },
         {
-          title: "Caudal objetivo (Q → P) y Calibrar C",
-          body: "Caudal objetivo, en el menú ☰, calcula cuánta presión de bomba necesitas para un caudal deseado (avisando si la gravedad ya excede la demanda o si topas con la curva/admisión). Calibrar C, en «Fricción C» de cada manguera, calcula el coeficiente real de tus mangueras a partir de una prueba de caudal en estación.",
+          title: "Calibrar C",
+          body: "En «Fricción C» de cada manguera, calcula el coeficiente real de tus mangueras a partir de una prueba de caudal en estación.",
         },
       ],
     },
@@ -78,6 +83,7 @@
     },
     {
       id: "spatial",
+      needs: "scene",
       label: "Escena y Fuego",
       intro: "Unifica Planta 2D, Corte 3D y Curvas de fuego sobre el mismo edificio y el mismo caudal resuelto de tu tendida: puertas, ventanas, dimensiones y ruta permanecen sincronizadas al cambiar de sub-vista.",
       entries: [
@@ -93,6 +99,7 @@
     },
     {
       id: "networks",
+      needs: "networks",
       label: "Redes y torre",
       intro: "Toca el nombre de la tendida y elige «Redes y torre». Tu tendida principal queda guardada (vuelves con «Volver a mi tendida»). Impulsados por el solucionador de redes GGA y las placas de carga PLT-11.",
       entries: [
@@ -116,6 +123,7 @@
     },
     {
       id: "fire",
+      needs: "scene",
       label: "Fuego",
       intro: "Modelo didáctico de compartimento en dos zonas (CFAST / Kawagoe–Huggett / MQH / NFPA 92) acoplado en vivo al caudal de tu tendida.",
       entries: [
@@ -132,16 +140,17 @@
     },
     {
       id: "academy",
-      label: "Simulacros y Academia",
+      label: offers("drills") ? "Simulacros y Academia" : "Academia",
       intro: "Entrenamiento en sala de guardia y práctica sin servidor.",
       entries: [
         {
           title: "Simulacros de diagnóstico y Caja negra",
+          needs: "drills",
           body: "La radio te da el síntoma y tú buscas la causa: hay fallas quietas y misiones con eventos en vivo. Si te atascas, pide la pista. Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
         },
         {
-          title: "Proyector QR, tabla de bomba y paquetes",
-          body: "Desde el menú ☰ → Academia puedes proyectar un código QR para lanzar simulacros en teléfonos, generar la tabla de bomba lado a lado (Modelo base vs. Manual CGBVP 2019) en CSV e intercambiar paquetes .pack.json de compañía.",
+          title: "Tabla de bomba y paquetes",
+          body: "Desde el menú ☰ → Academia puedes generar la tabla de bomba lado a lado (Modelo base vs. Manual CGBVP 2019) en CSV e intercambiar paquetes .pack.json de compañía.",
         },
       ],
     },
@@ -163,16 +172,24 @@
           body: "Modelo base usa constantes físicas exactas (0,4335 psi/ft, regla de accesorios > 350 gpm = +10 psi). Manual CGBVP 2019 reproduce las reglas prácticas de enseñanza del manual (1,5 psi/m, 5 psi fijos por accesorio, reacción simplificada) para ver dónde coinciden o divergen.",
         },
         {
-          title: "VAC / inHg · PRV · FDC",
-          body: "VAC / inHg: presión negativa (vacío) en pulgadas de mercurio al aspirar de piscina (1 psi ≈ 2,04 inHg). PRV: válvula reductora de presión en columna. FDC: conexión siamesa de bomberos para presurizar la columna de un edificio.",
+          title: "VAC / inHg",
+          body: "VAC / inHg: presión negativa (vacío) en pulgadas de mercurio al aspirar de piscina (1 psi ≈ 2,04 inHg).",
+        },
+        {
+          title: "PRV · FDC",
+          needs: "networks",
+          body: "PRV: válvula reductora de presión en columna. FDC: conexión siamesa de bomberos para presurizar la columna de un edificio.",
         },
         {
           title: "HRR · η · zᵢ",
+          needs: "scene",
           body: "HRR: tasa de liberación de calor del incendio (kW o MW). η: fracción efectiva de la capacidad de enfriamiento del agua aprovechada sobre el gas caliente (supuesto explícito del usuario). zᵢ: altura de la interfaz de la capa de humo respecto al piso.",
         },
       ],
     },
   ];
+  const shown = (x: { needs?: Feature }) => !x.needs || offers(x.needs);
+  const SECTIONS = ALL_SECTIONS.filter(shown).map((s) => ({ ...s, entries: s.entries.filter(shown) }));
 
   let {
     open = false,

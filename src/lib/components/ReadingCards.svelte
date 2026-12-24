@@ -72,6 +72,9 @@
   const low = $derived(flowing && isUnderRated(lineScenario.nozzle, result.state, nozzlePsi));
   const flowText = (q: number | null) => `${u.q(q, 0)} ${u.flow}`;
 
+  /** The card reads at the nozzle, not at the outlet of the same name: it says so, and whose nozzle it is. */
+  const nozzleWord = $derived(openEnd && hasLine ? "Punta" : "Pitón");
+  const nozzleName = $derived(compact ? [nozzleWord, line?.name.match(/\d+$/)?.[0]].filter(Boolean).join(" ") : nozzleWord);
   const pumpSub = $derived.by(() => {
     if (pumpResult.pump?.status === "empty") return "tanque vacío";
     if (unavailable) return "sin equilibrio";
@@ -96,7 +99,7 @@
   type Card = { name: string; value: string; unit: string; sub: string; on: boolean; warn: boolean; change?: string | null; open?: () => void };
   const cards = $derived<Card[]>([
     { name: "Bomba", value: unavailable ? "—" : u.p(pumpPsi, 0), unit: u.pressure, sub: pumpSub, on: selection?.kind === "pump", warn: pumpWarn, change: changes?.[0], open: () => onSelect({ kind: "pump" }, 0) },
-    { name: line?.name ?? (openEnd && hasLine ? "Punta" : "Pitón"), value: nozzlePsi === null ? "—" : u.p(nozzlePsi, 0), unit: u.pressure, sub: nozzleSub, on: selection?.kind === "nozzle", warn: nozzleWarn, change: changes?.[1], open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 1) : undefined },
+    { name: nozzleName, value: nozzlePsi === null ? "—" : u.p(nozzlePsi, 0), unit: u.pressure, sub: line && !compact ? `${nozzleSub}, ${line.name}` : nozzleSub, on: selection?.kind === "nozzle", warn: nozzleWarn, change: changes?.[1], open: hasLine && lineScenario.nozzle.id ? () => onSelect({ kind: "nozzle", id: lineScenario.nozzle.id! }, 1) : undefined },
     { name: "Fricción", value: !hasLine || unavailable ? "—" : u.p(frictionPsi, 0), unit: u.pressure, sub: frictionPct === null ? "sin caudal" : compact ? `${frictionPct} %` : `${frictionPct} % de la bomba`, on: selection?.kind === "section", warn: false, change: changes?.[2], open: hasLine && lineScenario.sections[0].id ? () => onSelect({ kind: "section", id: lineScenario.sections[0].id! }, 2) : undefined },
     showTank && tank
       ? { name: "Tanque", value: whole(tank.remainingGal), unit: "gal", sub: tank.remainingGal === 0 ? "vacío" : pumpFlow === 0 ? "sin consumo" : enduranceMin !== null ? enduranceLabel(enduranceMin) : "—", on: tankOpen, warn: tank.remainingGal === 0, open: onOpenTank ?? (() => onSelect({ kind: "pump" }, 3)) }

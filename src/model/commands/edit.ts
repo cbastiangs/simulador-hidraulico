@@ -410,7 +410,7 @@ export const floorOf = (scenario: LineData) => scenario.floorHeightM;
 
 /**
  * "Línea nueva": one flat 15 m length of 1½″ and an Akron Turbojet 1720, the
- * pump at 100 psi, keeping the current method; built from the catalog.
+ * pump at the round pressure that gives it its full flow, keeping the current method; built from the catalog.
  */
 export function blankLine(scenario: Scenario): Scenario {
   const hose = HOSE_SIZES.find((h) => h.id === "1-1/2")!;
@@ -424,7 +424,7 @@ export function blankLine(scenario: Scenario): Scenario {
     methodId: scenario.methodId,
     autoFittings: scenario.autoFittings,
     floorHeightM: scenario.floorHeightM,
-    source: { kind: "fixed-pressure", pressurePsi: 100 },
+    source: { kind: "fixed-pressure", pressurePsi: 110 },
     sections,
     nozzle: nozzleFromSpec(nozzle),
   };

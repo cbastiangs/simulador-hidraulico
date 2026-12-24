@@ -19,7 +19,8 @@ export type PumpOperation = {
   status: "holding" | "limited" | "rpm" | "stopped" | "outside-curve" | "unbalanced" | "empty";
   hydrantPsi?: number | null;
   addedPsi?: number | null;
-  poolLimit?: boolean;
+  /** The demand falls outside the suction table: under its first flow, or over its last. */
+  poolLimit?: false | "below" | "above";
   hydrantLimit?: HydrantLimit;
   balanceIssue?: BalanceIssue;
   intakePsi?: number | null;
@@ -107,7 +108,7 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
     const d = demand(pressurePsi);
     system.push(d.balanced && dischargeAt(d.flowGpm) !== null ? { pressurePsi, flowGpm: d.flowGpm } : null);
   }
-  let poolLimit = false;
+  let poolLimit: PumpOperation["poolLimit"] = false;
   function answer(status: PumpOperation["status"], pressurePsi: number | null, flowGpm: number | null,
     hydrantLimit?: HydrantLimit): PumpOperation {
     const result = { status, pressurePsi, flowGpm, curve, system };
@@ -131,7 +132,7 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
     // available pressure, the intersection falls in the unsupported gap.
     const first = dischargeAt(POOL.minGpm);
     if (first === null || demand(Math.max(0, Math.min(upper, first))).flowGpm < POOL.minGpm) {
-      poolLimit = first !== null || top.flowGpm < POOL.minGpm;
+      poolLimit = first !== null || top.flowGpm < POOL.minGpm ? "below" : false;
       return answer("outside-curve", null, null);
     }
   }
@@ -145,7 +146,7 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
   // an intersection would require extrapolation. Pressure mode can hold a
   // lower set-point only if that point was accepted above.
   if (top.flowGpm > maxQ && demand(Math.max(0, Math.min(upper, curve.at(-1)!.pressurePsi))).flowGpm > maxQ) {
-    poolLimit = !!pool && maxQ === POOL.maxGpm;
+    poolLimit = !!pool && maxQ === POOL.maxGpm ? "above" : false;
     return answer("outside-curve", null, null, domainLimit);
   }
   let lo = 0, hi = upper, x = upper;

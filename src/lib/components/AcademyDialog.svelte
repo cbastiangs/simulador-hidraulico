@@ -1,5 +1,6 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
+  import { offers } from "$lib/availability.ts";
   import { encodeQr } from "$lib/qr.ts";
   import { readLibraryDetailed, writeLibrary } from "$lib/library.ts";
   import * as share from "$lib/share.ts";
@@ -31,7 +32,7 @@
   } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
-  let tab = $state<"qr" | "chart" | "pack">("qr");
+  let tab = $state<"qr" | "chart" | "pack">(offers("drills") ? "qr" : "chart");
 
   // --- Tab 1: Projector QR Classroom ---
   let qrMode = $state<"drill" | "current">("drill");
@@ -186,15 +187,16 @@
     <header class="head">
       <div>
         <span class="kicker">ACADEMIA Y ESTACIÓN · SIN SERVIDOR</span>
-        <h2 id="academy-title">Proyector QR, tabla de bomba y paquetes</h2>
+        <h2 id="academy-title">{offers("drills") ? "Proyector QR, tabla" : "Tabla"} de bomba y paquetes</h2>
       </div>
       <button type="button" class="close" aria-label="Cerrar Academia" onclick={onClose}>×</button>
     </header>
 
     <div class="tabs" role="tablist" aria-label="Herramientas de academia">
-      <button type="button" role="tab" aria-selected={tab === "qr"} class:on={tab === "qr"} onclick={() => (tab = "qr")}>
+      <!-- Only a drill's link is short enough for the code; a lay's never is. -->
+      {#if offers("drills")}<button type="button" role="tab" aria-selected={tab === "qr"} class:on={tab === "qr"} onclick={() => (tab = "qr")}>
         Proyector QR
-      </button>
+      </button>{/if}
       <button type="button" role="tab" aria-selected={tab === "chart"} class:on={tab === "chart"} onclick={() => (tab = "chart")}>
         Tabla de bomba
       </button>
