@@ -2,10 +2,10 @@ import type { u as Units } from "$lib/display-units.svelte.ts";
 
 const minus = (text: string) => text.replace("-", "−");
 
-/** A length without a needless decimal: "30 m", "27.7 m". */
+/** A length without a needless decimal: "30 m", "27.7 m". The number and its unit stay on one line. */
 export function lengthText(m: number, u: typeof Units, digits = 1): string {
   const shown = Number(u.to(m, "m").toFixed(digits));
-  return `${minus(String(shown))} ${u.length}`;
+  return `${minus(String(shown))}\u00A0${u.length}`;
 }
 
 /** The storey a height stands on, "Piso 3", or null between two. The street is Piso 1. */
