@@ -104,8 +104,8 @@ export function createTurning(deps: TurnDeps) {
     const ended = gesture;
     release();
     if (fingers.size) {
-      // One finger of two is lifted: the other goes on turning, and is no tap.
-      gesture = { kind: "one", from: e, tapPx: 0, slide: false, takes: null, moved: true, held: false };
+      // One finger of two is lifted: the other goes on turning, and is no tap. Of three, two go on.
+      gesture = fingers.size > 1 ? { kind: "two" } : { kind: "one", from: e, tapPx: 0, slide: false, takes: null, moved: true, held: false };
       return;
     }
     gesture = null;

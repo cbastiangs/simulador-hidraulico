@@ -63,7 +63,7 @@ export type Crew = {
 export function crewWith(parts: Parts, name: string, look: Look, { nozzle, art, tape, at, hands, headingDeg, aimDeg, diameterIn }: Crew) {
   const { specId, design, kind, open } = nozzle;
   const lies = design === "open-end";
-  return parts.part(name, JSON.stringify([look.night, !!art, tape, at, hands, headingDeg, aimDeg, specId, design, kind, open]), () => {
+  return parts.part(name, JSON.stringify([look.night, !!art, tape, at, hands, headingDeg, aimDeg, diameterIn, specId, design, kind, open]), () => {
     const g = new Group();
     const body = parts.ofLay(nozzleSolid(nozzle, art, open, tape));
     body.rotation.order = "YZX";
