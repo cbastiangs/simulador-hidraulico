@@ -51,6 +51,8 @@ test("a hose keeps the direction it was given, and only that hose", () => {
 
   const moved = ok(runIntent(turned, { kind: "move-coupling", line: [], sectionId: id, runM: 12, elevationM: 0 })).scenario;
   assert.equal(moved.sections[0].headingDeg, -170, "a move in the side view leaves the direction alone");
+  const back = ok(runIntent(turned, { kind: "move-coupling", line: [], sectionId: id, runM: 5, elevationM: 0, headingDeg: null })).scenario;
+  assert.equal("headingDeg" in back.sections[0], false, "a move can give the direction back to the drawing");
   const view = lineTo(moved, []);
   assert.deepEqual(edit.splitSection(view.line, 0).sections.map((s) => s.headingDeg), [-170, -170, ...view.line.sections.slice(1).map((s) => s.headingDeg)]);
   assert.equal(edit.insertSection(view.line, 0).sections[0].headingDeg, undefined, "a new hose has none of its own");

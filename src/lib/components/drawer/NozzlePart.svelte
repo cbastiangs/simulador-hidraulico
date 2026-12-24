@@ -5,6 +5,7 @@
   import { reachTableFor } from "$hydraulics/reach.ts";
   import { couplingOf, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
+  import type { SpaceTools } from "$lib/canvas/tools.ts";
   import type { Intent } from "../../../model/commands/intents.ts";
   import type { LineView } from "../../../model/line.ts";
   import AngleControl from "./AngleControl.svelte";
@@ -16,7 +17,7 @@
   import Stepper from "./Stepper.svelte";
   import Stops from "./Stops.svelte";
 
-  let { scenario, view, tree, floorM, result, flowGpm, nozzlePsi, inletLossPsi, onIntent }: {
+  let { scenario, view, tree, floorM, result, flowGpm, nozzlePsi, inletLossPsi, space, onIntent }: {
     scenario: LineData;
     view: LineView;
     tree: Scenario;
@@ -25,6 +26,7 @@
     flowGpm: number;
     nozzlePsi: number | null;
     inletLossPsi: number | null;
+    space?: SpaceTools;
     onIntent: (intent: Intent) => void;
   } = $props();
 
@@ -105,7 +107,7 @@
     </Row>
   {/if}
 {/if}
-<PlaceRows {scenario} {line} index={last} {floorM} up={0} {water} {onIntent} />
+<PlaceRows {scenario} {line} index={last} {floorM} up={0} {water} {space} {onIntent} />
 <Row {water} height={56}>
   <span class="label">Ángulo</span>
   <AngleControl aimDeg={n.aimDeg} {testDeg} onaim={setAim} />

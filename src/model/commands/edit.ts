@@ -139,13 +139,14 @@ export function setHeading<T extends LineData>(scenario: T, i: number, headingDe
 
 /**
  * Moves the coupling at the end of section `i` to a horizontal run and a
- * height, and in 3D to a direction. Everything downstream moves with it:
- * later sections keep their own runs and rises.
+ * height, and in 3D to a direction (null for the drawing's own choice).
+ * Everything downstream moves with it: later sections keep their own runs and
+ * rises.
  */
 export function moveCoupling<T extends LineData>(
   scenario: T,
   i: number,
-  target: { runM: number; elevationM: number; headingDeg?: number },
+  target: { runM: number; elevationM: number; headingDeg?: number | null },
 ): T {
   const section = scenario.sections[i];
   const mode = modeOf(section);
@@ -162,13 +163,13 @@ export function moveCoupling<T extends LineData>(
   }
   const end = start + rise;
   const shift = end - section.endElevationM;
-  const turned = target.headingDeg === undefined ? {} : { headingDeg: wrapHeading(target.headingDeg) };
-  return {
+  const moved = {
     ...scenario,
     sections: scenario.sections.map((s, k) =>
-      k < i ? s : k === i ? { ...s, lengthM: length, endElevationM: end, runM: run, ...turned } : { ...s, endElevationM: s.endElevationM + shift },
+      k < i ? s : k === i ? { ...s, lengthM: length, endElevationM: end, runM: run } : { ...s, endElevationM: s.endElevationM + shift },
     ),
   };
+  return target.headingDeg === undefined ? moved : setHeading(moved, i, target.headingDeg ?? undefined);
 }
 
 /**

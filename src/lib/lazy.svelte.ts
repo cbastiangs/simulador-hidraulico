@@ -7,10 +7,10 @@ import type { Component } from "svelte";
  * transient failure surfaces a retryable error rather than failing silently.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyComponent<P extends Record<string, any>>(
-  loader: () => Promise<{ default: Component<P> }>,
+export function lazyComponent<P extends Record<string, any>, E extends Record<string, any> = {}>(
+  loader: () => Promise<{ default: Component<P, E> }>,
 ) {
-  let component = $state.raw<Component<P> | null>(null);
+  let component = $state.raw<Component<P, E> | null>(null);
   let error = $state<string | null>(null);
   let pending: Promise<void> | null = null;
 

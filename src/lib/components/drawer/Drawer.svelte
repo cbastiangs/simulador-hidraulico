@@ -240,7 +240,7 @@
                   <Row up={next} height={58}><span class="label">Salidas{#if why.some(Boolean)}<small>{branchReasonText(why.find(Boolean)!)}</small>{/if}</span>
                     <Stops label="Salidas" width={110} options={DEVICES.map((d, k) => ({ ...d, on: d.value === wye.device, disabled: why[k] !== null }))} onpick={(device) => onIntent({ kind: "set-device", path: wye.owner, device })} />
                   </Row>
-                  <PlaceRows {scenario} line={view.path} index={i} {floorM} up={next} {onIntent} />
+                  <PlaceRows {scenario} line={view.path} index={i} {floorM} up={next} space={tools?.space} {onIntent} />
                 {/if}
               {:else}
                 {#if missingAt(joint)}{@render missingRows(joint)}
@@ -253,7 +253,7 @@
                 {/if}
                 {#if jointOpen}
                   {@const gap = missingAt(joint) ? 0 : next}
-                  <PlaceRows {scenario} line={view.path} index={i} {floorM} up={gap} {onIntent} />
+                  <PlaceRows {scenario} line={view.path} index={i} {floorM} up={gap} space={tools?.space} {onIntent} />
                   <JointPart {scenario} {view} {tree} {joint} up={gap} lossPsi={known ? loss : null} {onIntent} />
                 {/if}
               {/if}
@@ -275,7 +275,7 @@
             </Row>
             {#if low}{@const rated = resolvedNozzle(scenario.sections, scenario.nozzle)}<Row water={nozzleOpen}><span class="st-warn why"><Icon name="warn" size={20} />{u.p(nozzlePsi, 0)} {u.pressure}, necesita {u.p(rated.ratedPressurePsi, 0)}. Da {u.q(nozzleFlow, 0)} {u.flow}, no {u.q(rated.ratedFlowGpm, 0)}</span></Row>
             {:else if result.state === "no-pressure"}<Row><span class="st-warn why"><Icon name="warn" size={20} />La bomba no llega hasta el punto más alto</span></Row>{/if}
-            {#if nozzleOpen}<NozzlePart {scenario} {view} {tree} {floorM} {result} flowGpm={nozzleFlow} {nozzlePsi} inletLossPsi={known ? applianceLoss(count) : null} {onIntent} />{/if}
+            {#if nozzleOpen}<NozzlePart {scenario} {view} {tree} {floorM} {result} flowGpm={nozzleFlow} {nozzlePsi} inletLossPsi={known ? applianceLoss(count) : null} space={tools?.space} {onIntent} />{/if}
           </div>
         {:else}
           <Row height={60}><span class="why">Esta salida no tiene manguera. Elige una en Piezas y toca la salida donde va.</span></Row>

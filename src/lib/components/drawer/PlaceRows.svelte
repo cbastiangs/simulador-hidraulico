@@ -1,5 +1,6 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
+  import type { SpaceTools } from "$lib/canvas/tools.ts";
   import { heightText, lengthText, stepFloor } from "$lib/format/place.ts";
   import type { LineData } from "$hydraulics/scenario.ts";
   import { modeOf } from "../../../model/commands/edit.ts";
@@ -9,14 +10,17 @@
   import Stepper from "./Stepper.svelte";
 
   // Where the part at the end of hose `index` stands: its height and its
-  // distance from the pump, the same two things a drag on the street sets.
-  let { scenario, line, index, floorM, up, water = false, onIntent }: {
+  // distance from the pump, the same two things a drag on the street sets, and
+  // in 3D (UX.md §11) the way its hose goes on the ground.
+  let { scenario, line, index, floorM, up, water = false, space, onIntent }: {
     scenario: LineData;
     line: BranchPath;
     index: number;
     floorM: number;
     up: number;
     water?: boolean;
+    /** Only while the street is drawn in 3D. */
+    space?: SpaceTools;
     onIntent: (intent: Intent) => void;
   } = $props();
 
@@ -33,6 +37,9 @@
 
   const setHeight = (endElevationM: number) => onIntent({ kind: "set-end-elevation", line, sectionId: section.id!, endElevationM });
   const setDistance = (m: number) => onIntent({ kind: "move-coupling", line, sectionId: section.id!, runM: Math.max(0, m - beforeM), elevationM: section.endElevationM });
+  const heading = $derived(space?.headingOf(section.id!) ?? null);
+  const headingDeg = $derived(Math.round(heading?.deg ?? 0));
+  const setHeading = (headingDeg: number | null) => onIntent({ kind: "set-heading", line, sectionId: section.id!, headingDeg });
   function stepDistance(d: 1 | -1) {
     const shown = u.to(distanceM, "m");
     setDistance(u.from(d > 0 ? Math.floor(shown + 0.001) + 1 : Math.ceil(shown - 0.001) - 1, "m"));
@@ -49,3 +56,11 @@
   <Stepper label="Distancia desde la bomba" text={lengthText(distanceM, u, 0)} value={Number(u.l(distanceM, 1))}
     atMin={runs[index] <= 0.01} atMax={atReach} onstep={stepDistance} ontype={(v) => setDistance(u.from(v, "m"))} />
 </Row>
+{#if heading}
+  <Row {up} {water} height={50}>
+    <span class="label">Dirección<small>{headingDeg === 0 ? "recto" : headingDeg > 0 ? "a la derecha" : "a la izquierda"}</small></span>
+    <Stepper label="Dirección" turn={{ left: "Girar a la izquierda", right: "Girar a la derecha" }} text={`${Math.abs(headingDeg)}°`} value={headingDeg}
+      onstep={(d) => setHeading((d > 0 ? Math.floor(heading.deg / 5 + 0.001) + 1 : Math.ceil(heading.deg / 5 - 0.001) - 1) * 5)} ontype={(v) => setHeading(v)} />
+  </Row>
+  {#if heading.chosen}<Row {up} {water} height={44}><small class="note">La cambiaste tú</small><button type="button" class="st-small" onclick={() => setHeading(null)}><span>Automática</span></button></Row>{/if}
+{/if}

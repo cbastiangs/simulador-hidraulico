@@ -508,6 +508,14 @@ for the app's lifetime (client-only, `ssr = false`).
   → positions and overlay boxes, in `lib/geometry/`), a camera module, a
   gesture state machine, and small renderers. It emits intents; it does not
   import `edit`.
+- **The 3D street** (`UX.md` §11) is a second canvas with the same props,
+  selections and intents. Where things go in space is pure and tested:
+  `lib/geometry/lay3d.ts` (the lay), `hose3d.ts` (a hose at its real length),
+  `stream3d.ts` (a stream), `orbit.ts` (the camera's maths). `lib/street3d/`
+  draws them: `stage.ts` owns three.js and when a picture is drawn, `scene.ts`
+  what stands on it, `city.ts`, `equipment.ts`, `nozzle.ts` and `rope.ts` the
+  shapes. `picture`, `camera`, `labels` and `hand` (`.svelte.ts`) are its life,
+  its view, its words and its gestures. `Street3D.svelte` composes them.
 - **Content** (presets, exercises, order, descriptions, lessons) is one
   catalog in `model/content`, validated once, iterated by the tests.
 
@@ -532,7 +540,7 @@ Keep the budget: tests catch wrong numbers that look right. Add only:
 | Id migration | A v1 document without ids gets the same ids every time; assignments map to the same nozzles |
 | Commands | Each intent on a single line, a wye, nested wyes and discharges; blocked reasons; assignment pruning |
 | Storage and share codecs | Round trips, corrupt input, migrations |
-| Boundaries | The tier rule in §5.1 |
+| Boundaries | The tier rule in §5.1, and three.js only under `src/lib/street3d/` (D10) |
 
 ---
 
@@ -863,7 +871,7 @@ solver. Only the engine and the parser change.
 | D6 | When the document becomes a node/link graph | When siamese, relay or several sources are scheduled; not before |
 | D7 | Drawing annotations (`runM`, `headingDeg`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) stay in the document as per-element annotations that `compile` ignores, rather than a separate layout section | **Accepted (owner, 2026-12-03).** `ROADMAP.md` §4, `PATTERNS.md` §3.1 and the `scenario.ts` header updated |
 | D9 | `headingDeg` on a hose: the way it is laid on the ground, in degrees from the street, for the 3D view (`UX.md` §11). Optional, no version change: an older app drops it and opens the lay as before. Absent means the drawing chooses, so no stored lay changes | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
-| D10 | One 3D renderer, three.js, in its own chunk that loads only when a 3D view opens. It is imported only under `src/lib/street3d/`; where things go is pure code in `src/lib/geometry/` (`lay3d.ts`, `hose3d.ts`, `orbit.ts`), tested without it | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
+| D10 | One 3D renderer, three.js, in its own chunk that loads only when a 3D view opens. It is imported only under `src/lib/street3d/`; where things go is pure code in `src/lib/geometry/` (`lay3d.ts`, `hose3d.ts`, `stream3d.ts`, `orbit.ts`), tested without it | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
 | D8 | Practice guesses (area and flow estimates): kept when the dialog closes, cleared on a scenario switch or a change of floor dimensions (today's behaviour, now owned by the session) | **Accepted (owner, 2026-12-03).** |
 
 ---
@@ -920,6 +928,7 @@ status column records the 2026-11-29 review.
 | page document/history/session/clock | `state/workspace.svelte.ts` + `model/run.ts` | Shipped: `dispatch(intent)` and `dispatchExercise(intent)` own all edits; the page only composes panels and document loads |
 | `lib/geometry/*`, `nozzle-art/*`, `nozzle-anatomy.ts`, `water-motion.ts`, components | view (`lib/`) | In place |
 | `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) | Partial extraction: `lib/canvas/` has layout, camera, gestures, labels and `CanvasHose`; `Canvas.svelte` still binds the SVG, hit targets and emits intents |
+| `Street3D.svelte` | `lib/street3d/` (three.js, camera, gestures, labels) + `lib/geometry/` (layout in space) | New (2026-12-24, `feat/greenfield-3d-view`, for review) |
 
 ### B · Glossary
 

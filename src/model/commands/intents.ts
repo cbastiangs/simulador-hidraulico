@@ -34,7 +34,7 @@ export type Intent =
       requiredPsi: number | null;
     }
   | { kind: "place"; piece: PieceId; spot: Spot; line: BranchPath }
-  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number; headingDeg?: number; /** One value per press of the pointer: all that a drag does is one undo step. */ drag?: string }
+  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number; headingDeg?: number | null; /** One value per press of the pointer: all that a drag does is one undo step. */ drag?: string }
   | { kind: "set-heading"; line: BranchPath; sectionId: string; headingDeg: number | null }
   | { kind: "toggle-length-lock"; line: BranchPath; sectionId: string }
   | { kind: "set-section-hose"; line: BranchPath; sectionId: string; hoseSizeId: string }

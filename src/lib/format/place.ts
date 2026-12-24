@@ -31,3 +31,9 @@ export function standsAt(m: number, floorM: number, u: typeof Units): string {
   const tag = floorTag(m, floorM);
   return tag === null ? `A ${lengthText(m, u)}` : m === 0 ? tag : `${tag}, a ${lengthText(m, u)}`;
 }
+
+/** Which way a hose goes on the ground, as someone walking from the pump would say it. */
+export function headingText(deg: number): string {
+  const n = Math.round(deg);
+  return n === 0 ? "recto" : `${Math.abs(n)}° a la ${n > 0 ? "derecha" : "izquierda"}`;
+}

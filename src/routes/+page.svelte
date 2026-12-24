@@ -42,6 +42,7 @@
 
   // Heavy on-demand views and dialogs are code-split into separate immutable chunks
   // (still pre-cached offline by src/service-worker.ts) to keep initial mobile loads fast.
+  const street3d = lazyComponent(() => import("$lib/components/Street3D.svelte"));
   const pumpPanel = lazyComponent(() => import("$lib/components/panel/PumpPanel.svelte"));
   const panelDrawer = lazyComponent(() => import("$lib/components/panel/PanelDrawer.svelte"));
   const networksLab = lazyComponent(() => import("$lib/components/NetworksLab.svelte"));
@@ -69,6 +70,7 @@
   import PracticeSummary from "$lib/components/PracticeSummary.svelte";
   import FireFlowPractice from "$lib/components/FireFlowPractice.svelte";
   import type { Intent } from "../model/commands/intents.ts";
+  import type { CanvasTools } from "$lib/canvas/tools.ts";
   import type { ExerciseIntent } from "../model/commands/exercise.ts";
   import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
   import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
@@ -83,6 +85,9 @@
       if (sceneSession.subView === "fire") fireLab.load();
       else spatialPlanLab.load();
     }
+  });
+  $effect(() => {
+    if (inSpace) street3d.load();
   });
   $effect(() => {
     if (waterHammerOpen) waterHammerDialog.load();
@@ -163,6 +168,12 @@
   let selection: Selection | null = $state(null);
   /** Ephemeral workspace mode: 1:1 side-profile lay, interactive pump panel, or unified Escena y Fuego (Planta 2D / Corte 3D / Fuego). */
   let workspaceView = $state<"lay" | "pump-panel" | "scene">("lay");
+  /** The lay's street in 3D (UX.md §11): a way to look at it, so it is not remembered. */
+  let inSpace = $state(false);
+  function showLay(space: boolean) {
+    inSpace = space;
+    workspaceView = "lay";
+  }
   let waterHammerOpen = $state(false);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
   let selectedPath: string[] = $state([]);
@@ -210,7 +221,7 @@
   let showXRay = $state(false);
   let pinnedA = $state<PinnedSnapshot | null>(null);
   /** The street, for the drawer's `Vista` and `Agregar pieza`. */
-  let canvas = $state<ReturnType<typeof Canvas>>();
+  let canvas = $state<{ tools: CanvasTools }>();
 
   function select(s: Selection) {
     selection = s;
@@ -218,6 +229,11 @@
   /** Tap on empty street or Esc: no part is open. */
   function deselect() {
     selection = null;
+  }
+  /** A part of another line was tapped on the street: that line becomes the edited one. */
+  function pickOn(path: string[], s: Selection) {
+    selectedPath = path;
+    select(s);
   }
   /** A tap on the open part's row closes it again. */
   const toggleSelect = (s: Selection) => (JSON.stringify(s) === JSON.stringify(selection) ? deselect() : select(s));
@@ -400,6 +416,7 @@
     if (network) walk(network.root, []);
     return out;
   });
+  const outletFlows = $derived(Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm])));
   /** The lay's other lines, drawn beside the edited one: each from the wye where it leaves it. */
   const others = $derived.by(() => {
     if (!network) return [];
@@ -874,7 +891,8 @@
   const split = $derived(layView || (!activeSpecial && workspaceView === "pump-panel"));
   /** The street's height on a phone held upright: a fixed share, so nothing jumps as parts open. A pump without hoses shows its outlets there and needs more. */
   let appWidth = $state(390);
-  const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * 0.44, viewportHeight * 0.4))));
+  // In 3D a street has depth as well as length, so it gets more of a phone's height.
+  const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * (inSpace ? 0.78 : 0.44), viewportHeight * (inSpace ? 0.37 : 0.4)))));
   // While typing on a phone the keyboard takes half the window; the cards give way.
   const typing = $derived(phone && keyboardBottom > 100);
   const layStrip = $derived(showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
@@ -942,7 +960,8 @@
       <button type="button" class="st-pill back" onclick={returnToLay}>Volver a mi tendida</button>
     {:else}
       <div class="tabs" role="tablist" aria-label="Vista de trabajo">
-        <button type="button" role="tab" aria-selected={workspaceView === "lay"} onclick={() => (workspaceView = "lay")}>Tendida</button>
+        <button type="button" role="tab" aria-selected={layView && !inSpace} onclick={() => showLay(false)}>Tendida</button>
+        <button type="button" role="tab" aria-selected={layView && inSpace} aria-label="Tendida en 3D" onpointerenter={() => street3d.load()} onclick={() => showLay(true)}>3D</button>
         <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
         {#if offers("scene") && (!phone || workspaceView === "scene")}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
       </div>
@@ -955,6 +974,42 @@
   <div class="street" data-tour="canvas">
     {#if !lineScenario.sections.length && network}
       <EmptyPumpCanvas {scenario} {network} onIntent={runIntent} onPump={() => select({ kind: "pump" })} />
+    {:else if inSpace}
+      {#if street3d.Component}
+        <street3d.Component
+          bind:this={canvas}
+          scenario={lineScenario}
+          {view}
+          tree={scenario}
+          {result}
+          {readings}
+          {selection}
+          {phone}
+          floorM={scenario.floorHeightM}
+          resetKey={`${presetId}#${loads}`}
+          onSelect={select}
+          onTapEmpty={deselect}
+          onDeselect={deselect}
+          onIntent={runIntent}
+          onTakeBack={takeBack}
+          {fitSignal}
+          {others}
+          editedPath={view.path}
+          editedName={lineName.split(" › ").at(-1)}
+          linePaths={network ? leafPaths(scenario) : []}
+          {outletFlows}
+          onPick={pickOn}
+          {showGauges}
+          onFlat={() => showLay(false)}
+        />
+      {:else}
+        <div class="opening st" role="status">
+          {#if street3d.error}
+            <p>No se pudo abrir la vista 3D.</p>
+            <div><button type="button" class="st-pill" onclick={() => street3d.retry()}>Reintentar</button><button type="button" class="st-pill" onclick={() => showLay(false)}>Volver a Tendida</button></div>
+          {:else}<p>Abriendo la vista 3D…</p>{/if}
+        </div>
+      {/if}
     {:else}
       <Canvas
         bind:this={canvas}
@@ -977,11 +1032,8 @@
         editedPath={view.path}
         editedName={lineName.split(" › ").at(-1)}
         linePaths={network ? leafPaths(scenario) : []}
-        outletFlows={Object.fromEntries(Object.entries(outlets).map(([key, o]) => [key, o.flowGpm]))}
-        onPick={(path, sel) => {
-          selectedPath = path;
-          select(sel);
-        }}
+        {outletFlows}
+        onPick={pickOn}
         {showGauges}
         {trueScale}
         {showXRay}
@@ -1275,6 +1327,9 @@
   .wait { padding: 14px 12px 8px 20px; }
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .street { flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--street-sky); }
+  .opening { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: var(--street-sky); font-size: 19px; font-weight: 600; text-align: center; }
+  .opening p { margin: 0; }
+  .opening div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .drawer-wrap { display: grid; min-width: 0; min-height: 0; background: var(--street-sign); }
 
   /* A computer: the street and what is under it | the drawer, always in view. */
@@ -1315,7 +1370,7 @@
   .portrait .tools { grid-area: 1 / 2; }
   .portrait h1 { grid-area: 1 / 1; font-size: 21px; }
   .portrait :is(.tabs, .back) { grid-column: 1 / -1; margin: 4px 4px 0 0; }
-  .portrait .tabs button { flex: 1; }
+  .portrait .tabs button { flex: 1 1 auto; }
   .landscape .top { min-height: 52px; padding: 0 10px 0 12px; gap: 8px; }
   .landscape h1 { font-size: 17px; }
   .landscape .tabs button { padding: 0 9px; font-size: 14px; }
