@@ -41,7 +41,7 @@
   {@render toggle("Equipo grande", "dibujo fuera de escala", large, onLarge)}
   {@render toggle("Altura al doble", "estira el dibujo hacia arriba", tools.doubled, () => (tools.doubled = !tools.doubled))}
   <div class="vr">
-    <span class="label">Comparar<small>{comparing ? "con la línea guardada" : "con la línea de ahora"}</small></span>
+    <span class="label">Comparar<small>{comparing ? "con la tendida guardada" : "con la tendida de ahora"}</small></span>
     <button type="button" class="st-pill" class:on={comparing} aria-pressed={comparing} onclick={onCompare}>{comparing ? "Quitar" : "Guardar"}</button>
   </div>
 </section>

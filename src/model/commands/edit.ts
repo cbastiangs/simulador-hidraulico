@@ -409,7 +409,7 @@ export function setFloorHeight(scenario: Scenario, floorHeightM: number): Scenar
 export const floorOf = (scenario: LineData) => scenario.floorHeightM;
 
 /**
- * "Línea nueva": one flat 15 m length of 1½″ and an Akron Turbojet 1720, the
+ * "Tendida nueva": one flat 15 m length of 1½″ and an Akron Turbojet 1720, the
  * pump at the round pressure that gives it its full flow, keeping the current method; built from the catalog.
  */
 export function blankLine(scenario: Scenario): Scenario {
@@ -420,7 +420,7 @@ export function blankLine(scenario: Scenario): Scenario {
   return {
     schema: scenario.schema,
     version: scenario.version,
-    name: "Línea nueva",
+    name: "Tendida nueva",
     methodId: scenario.methodId,
     autoFittings: scenario.autoFittings,
     floorHeightM: scenario.floorHeightM,

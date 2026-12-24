@@ -31,7 +31,7 @@
     {
       id: "lay",
       label: "Tendida",
-      intro: "Arma la línea desde la descarga hasta el pitón. La presión de bomba manda y el caudal es siempre un resultado resuelto por las leyes físicas.",
+      intro: "Arma la tendida desde la descarga hasta el pitón. La presión de bomba manda y el caudal es siempre un resultado resuelto por las leyes físicas.",
       entries: [
         {
           title: "La calle y la lista",
@@ -140,8 +140,8 @@
     },
     {
       id: "academy",
-      label: offers("drills") ? "Simulacros y Academia" : "Academia",
-      intro: "Entrenamiento en sala de guardia y práctica sin servidor.",
+      label: offers("drills") ? "Simulacros y tabla de bomba" : "Tabla de bomba",
+      intro: "Presiones de referencia para imprimir, y paquetes para pasar tendidas a tu compañía.",
       entries: [
         {
           title: "Simulacros de diagnóstico y Caja negra",
@@ -150,7 +150,7 @@
         },
         {
           title: "Tabla de bomba y paquetes",
-          body: "Desde el menú ☰ → Academia puedes generar la tabla de bomba lado a lado (Modelo base vs. Manual CGBVP 2019) en CSV e intercambiar paquetes .pack.json de compañía.",
+          body: "En el menú ☰, «Tabla de bomba» compara lado a lado el modelo base y el Manual CGBVP 2019; puedes imprimirla o copiarla como CSV. «Paquetes de compañía» junta tus tendidas en un archivo .pack.json para pasarlas.",
         },
       ],
     },

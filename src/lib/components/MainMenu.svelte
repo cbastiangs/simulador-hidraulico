@@ -7,7 +7,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. Each entry closes it and runs; two open a second page here.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lines, files, help, app, name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, app, name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -15,8 +15,11 @@
     /** Not offered: null. */
     scene: Entry | null;
     practice: Entry[];
-    lines: Entry[];
-    files: Entry[];
+    lay: Entry[];
+    /** `Compartir`: what leaves with the lay, what brings one in, and starting this one over. */
+    send: Entry[];
+    bring: Entry[];
+    reset: Entry;
     help: Entry[];
     app: Entry[];
     name: string;
@@ -25,7 +28,7 @@
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "files" | "help" | "name">("main");
+  let page = $state<"main" | "share" | "help" | "name">("main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -41,7 +44,7 @@
     // The dialog closes first, so what opens next takes the focus.
     requestAnimationFrame(entry.run);
   }
-  const TITLES = { main: "Menú", files: "Archivos y texto", help: "Ayuda", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", help: "Ayuda", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -67,16 +70,20 @@
         {#if full && scene}{@render item(scene)}{/if}
         {#each practice as e (e.label)}{@render item(e)}{/each}
       {/if}
-      <h3>Mis líneas</h3>
+      <h3>Tendida</h3>
+      {#each lay as e (e.label)}{@render item(e)}{/each}
+      {@render deeper("Compartir", "share")}
       {@render deeper("Cambiar nombre", "name")}
-      {#each lines as e (e.label)}{@render item(e)}{/each}
-      {@render deeper("Archivos y texto", "files")}
       <h3>La app</h3>
-      {@render item(app[0])}
-      {@render deeper("Ayuda y recorrido", "help")}
-      {#each app.slice(1) as e (e.label)}{@render item(e)}{/each}
-    {:else if page === "files"}
-      {#each files as e (e.label)}{@render item(e)}{/each}
+      {#each app as e (e.label)}{@render item(e)}{/each}
+      {@render deeper("Ayuda", "help")}
+    {:else if page === "share"}
+      <h3>Enviar</h3>
+      {#each send as e (e.label)}{@render item(e)}{/each}
+      <h3>Abrir</h3>
+      {#each bring as e (e.label)}{@render item(e)}{/each}
+      <h3>Volver al comienzo</h3>
+      {@render item(reset)}
       <p>{saveStatus}</p>
     {:else if page === "help"}
       {#each help as e (e.label)}{@render item(e)}{/each}
@@ -84,7 +91,7 @@
       <div class="older"><Offline /><NinuSignature /></div>
     {:else}
       <form onsubmit={(e) => { e.preventDefault(); onClose(); }}>
-        <label>Nombre de la línea<input bind:this={field} type="text" maxlength="80" value={name} oninput={(e) => onName(e.currentTarget.value)} /></label>
+        <label>Nombre de la tendida<input bind:this={field} type="text" maxlength="80" value={name} oninput={(e) => onName(e.currentTarget.value)} /></label>
         <button type="submit" class="st-pill on">Listo</button>
       </form>
     {/if}

@@ -23,7 +23,7 @@ export function intentReasonText(reason: IntentReason, units: ActionUnits): stri
     case "unknown-line": return "Esa línea ya no está en la tendida";
     case "unknown-action": return "Esa acción no se aplica aquí";
     case "unknown-outlet": return "Esa salida ya no está disponible";
-    case "edit-refused": return "Ese cambio no se puede aplicar a esta línea";
+    case "edit-refused": return "Ese cambio no se puede aplicar a esta tendida";
     case "nozzle-already":
     case "line-needs-section":
     case "same-hose-size":

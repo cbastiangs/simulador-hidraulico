@@ -33,7 +33,7 @@ function actionLabelText(label: ActionLabel, c: ActionContext, units: ActionUnit
     case "insert-section-at-outlet": return "Insertar tramo en la salida";
     case "apply-required-pressure":
       return c.requiredPsi === null ? "Presión ideal no disponible" : `Poner la presión ideal (${units.p(c.requiredPsi, 0)} ${units.pressure})`;
-    case "fit-line": return "Ver toda la línea";
+    case "fit-line": return "Ver toda la tendida";
   }
 }
 

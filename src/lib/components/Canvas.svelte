@@ -113,7 +113,7 @@
     onSelect: (s: Selection, open?: boolean) => void;
     /** Run one typed edit; the canvas never builds a whole scenario or calls an edit helper. */
     onIntent: (intent: Intent) => void;
-    /** Changes when "Ver toda la línea" runs from the action list: the whole lay is shown. */
+    /** Changes when "Ver toda la tendida" runs from the action list: the whole lay is shown. */
     fitSignal?: number;
     /** Touch layout below 1024 px: a smaller street with the drawer under it or beside it. */
     phone?: boolean;
@@ -1318,7 +1318,7 @@
         height={layout.heightPx * zoom}
         viewBox={`0 0 ${layout.widthPx} ${layout.heightPx}`}
         role="application"
-        aria-label="Vista lateral de la línea"
+        aria-label="Vista lateral de la tendida"
         oncontextmenu={(e) => openMenu(e, { kind: "line" })}
         onpointerdown={(e) => holdStart(e, { kind: "line" })}
         onpointerleave={() => (peek = null)}

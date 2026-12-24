@@ -780,8 +780,8 @@ one line beside the control. *Undo:* every edit, as today.
   `Unir los dos tramos`.
 - **Bifurco.** One row for each outlet with its floor, flow and pressure and its own
   `Abierta`. A line whose nozzle gets too little has a triangle and `Da 88 gpm, no 95`
-  there too, so it is seen while another line is followed; tapping the other line's name follows that line. `Salidas` 2 or 3, `Altura`,
-  `Distancia`, `Quitar`.
+  there too, so it is seen while another line is followed; tapping the other line's name
+  follows that line. `Salidas` 2 or 3, `Altura`, `Distancia`, `Quitar`.
 - **Something missing.** Said at the part with an amber triangle and an amber `Poner`.
   What comes after it reads `— psi`.
 - **Nozzle.** As drawn on 2026-12-23. The pattern has only three stops; a saved value
@@ -789,7 +789,19 @@ one line beside the control. *Undo:* every edit, as today.
   the basis of the reach and reaction figures and the maker's sheet.
 
 **☰** opens over the drawer on a computer and fills the screen on a phone, where it
-also holds `Rehacer`. On the other tabs, undo, redo and ☰ sit at the
+also holds `Rehacer`. It has seven entries in two groups (owner, 2026-12-24):
+
+- **`Tendida`:** `Tendida nueva`, `Abrir o guardar`, `Compartir`, `Cambiar nombre`.
+- **`La app`:** `Tabla de bomba` (was `Academia`; the company packs are its second tab),
+  `Ajustes`, `Ayuda`.
+- `Compartir` opens a page: `Enviar` (link, text, file), `Abrir` (pasted text, file) and
+  `Reiniciar esta tendida`. `Ayuda` has the tour, the manual, `Novedades` and the sources.
+
+**One name for each thing** (owner, 2026-12-24). `Tendida` is the whole lay: truck, hoses and
+nozzles. `Línea` is one run to one nozzle. `Escenario` is not used on screen; the code and
+the file format keep `scenario`. Older sections of this document keep the old names.
+
+On the other tabs, undo, redo and ☰ sit at the
 right end of the header. An entry that cannot run now is greyed, with its reason.
 
 **`Vista`** opens above its button on a computer and under the street on a phone, so
@@ -824,8 +836,8 @@ the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
 - **Where it opens.** Under the lay's name, over the street, with the drawer dimmed
   beside it; the arrow by the name points up. A phone gets the whole screen, titled
   `Tendidas`. Esc, ✕, the name or the dimmed drawer close it, and focus returns to the
-  name. ☰ `Abrir o guardar` opens it at `Mis líneas`.
-- **Three square tabs:** `Ejemplos`, `Prácticas guiadas`, `Mis líneas` (`Redes y torre` is
+  name. ☰ `Abrir o guardar` opens it at `Mis tendidas`.
+- **Three square tabs:** `Ejemplos`, `Prácticas guiadas`, `Mis tendidas` (`Redes y torre` is
   hidden for now). It opens at the tab of what is on screen.
 - **A row** is a small picture, the name and one line. The picture is made from the lay's
   own hoses, floors and lines (`src/lib/lay-picture.ts`), with heights exaggerated so a
@@ -833,7 +845,7 @@ the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
   pool have fixed pictures. The open lay is filled and says `Abierta ahora`, until it is
   edited. Two columns, or one when the street is narrow.
 - **An example's name on the street is its name in the list.**
-- **`Mis líneas`** saves the lay on screen with a name, and lists the copies. A tap opens
+- **`Mis tendidas`** (`Mis líneas` until 2026-12-24) saves the lay on screen with a name, and lists the copies. A tap opens
   one; ⋯ opens `Cambiar nombre`, `Duplicar`, `Exportar` and `Eliminar` under it. Deleting
   leaves `Deshacer` in the row's place until the tab closes.
 - **States.** *Empty:* one line on how to save. *A copy that cannot be read:* an amber

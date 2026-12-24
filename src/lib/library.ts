@@ -36,7 +36,7 @@ export function downloadScenario(scenario: AppDocument) {
   );
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${scenario.scenario.name.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "escenario"}.json`;
+  link.download = `${scenario.scenario.name.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "tendida"}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

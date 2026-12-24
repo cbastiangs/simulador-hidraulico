@@ -144,7 +144,7 @@
     try {
       existing = readLibraryDetailed();
     } catch {
-      packError = "No se pudo leer Mis líneas en este navegador; no se sobrescribirá la biblioteca.";
+      packError = "No se pudo leer Mis tendidas en este navegador; no se sobrescribirá la biblioteca.";
       if (packFileInput) packFileInput.value = "";
       return;
     }
@@ -158,12 +158,12 @@
     try {
       writeLibrary([...added, ...existing.rows], existing.quarantined);
     } catch {
-      packError = "No se pudo guardar el paquete en Mis líneas (almacenamiento lleno o bloqueado).";
+      packError = "No se pudo guardar el paquete en Mis tendidas (almacenamiento lleno o bloqueado).";
       if (packFileInput) packFileInput.value = "";
       return;
     }
     onLoadDocument(parsed.pack.lays[0]);
-    packStatus = `Importado "${parsed.pack.stationName}" (${added.length} tendidas guardadas en Mis líneas; primera cargada).`;
+    packStatus = `Importado "${parsed.pack.stationName}" (${added.length} tendidas guardadas en Mis tendidas; primera cargada).`;
     if (packFileInput) packFileInput.value = "";
   }
 
@@ -186,13 +186,12 @@
   <div class="box">
     <header class="head">
       <div>
-        <span class="kicker">ACADEMIA Y ESTACIÓN · SIN SERVIDOR</span>
-        <h2 id="academy-title">{offers("drills") ? "Proyector QR, tabla" : "Tabla"} de bomba y paquetes</h2>
+        <h2 id="academy-title">{offers("drills") ? "Simulacros por QR y tabla de bomba" : "Tabla de bomba"}</h2>
       </div>
-      <button type="button" class="close" aria-label="Cerrar Academia" onclick={onClose}>×</button>
+      <button type="button" class="close" aria-label="Cerrar Tabla de bomba" onclick={onClose}>×</button>
     </header>
 
-    <div class="tabs" role="tablist" aria-label="Herramientas de academia">
+    <div class="tabs" role="tablist" aria-label="Tabla o paquetes">
       <!-- Only a drill's link is short enough for the code; a lay's never is. -->
       {#if offers("drills")}<button type="button" role="tab" aria-selected={tab === "qr"} class:on={tab === "qr"} onclick={() => (tab = "qr")}>
         Proyector QR
@@ -241,7 +240,7 @@
               viewBox={`-4 -4 ${qrMatrix.size + 8} ${qrMatrix.size + 8}`}
               shape-rendering="crispEdges"
               role="img"
-              aria-label="Código QR para abrir este escenario en teléfonos"
+              aria-label="Código QR para abrir esta tendida en teléfonos"
             >
               <rect x="-4" y="-4" width={qrMatrix.size + 8} height={qrMatrix.size + 8} fill="#ffffff" />
               {#each qrMatrix.modules as row, r (r)}
@@ -337,7 +336,7 @@
     {:else}
       <div class="pane">
         <p class="desc">
-          Empaqueta tu tendida actual y tus <strong>Mis líneas</strong> guardadas en un solo archivo <code>.pack.json</code> sin conexión para distribuirlo en tu compañía.
+          Empaqueta tu tendida actual y las de <strong>Mis tendidas</strong> en un solo archivo <code>.pack.json</code> sin conexión para distribuirlo en tu compañía.
         </p>
 
         <label class="field">
@@ -387,11 +386,10 @@
   .academy::backdrop { background: rgba(10, 16, 24, 0.55); }
   .box { display: grid; gap: 12px; padding: 14px; overflow-y: auto; max-height: calc(100dvh - 24px); }
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-  .kicker { font-family: var(--font-mono); font-size: 10.5px; font-weight: 750; color: var(--accent); letter-spacing: 0.05em; }
   .head h2 { margin: 2px 0 0; font-size: 18px; font-weight: 750; }
   .close { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 22px; cursor: pointer; flex: none; }
 
-  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--radius-sm); background: var(--band); border: 1px solid var(--line); }
+  .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: var(--radius-sm); background: var(--band); border: 1px solid var(--line); }
   .tabs button { min-height: 44px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
   .tabs button.on { background: var(--surface); border-color: var(--line-strong); color: var(--accent); }
 

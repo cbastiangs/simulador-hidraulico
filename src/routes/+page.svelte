@@ -124,7 +124,7 @@
   let opened = $state(0);
   const scrubbed = $derived(workspace.scrubbedFrame);
   const scenario = $derived(scrubbed ? scrubbed.scenario : activeDocument.scenario);
-  const scenarioTitle = $derived(scenario.name.trim() || "Escenario sin nombre");
+  const scenarioTitle = $derived(scenario.name.trim() || "Tendida sin nombre");
   const activeSpecial = $derived(sceneSession.specialScenario);
   const displayTitle = $derived(activeSpecial ? specialScenarioTitle(activeSpecial) : scenarioTitle);
   /** The document's tank with this sitting's drained level (D2), or the scrubbed black-box frame. */
@@ -604,7 +604,7 @@
     const text = kind === "link" ? await share.linkOf(activeDocument, location.href) : share.toText(activeDocument);
     try {
       await navigator.clipboard.writeText(text);
-      say(kind === "link" ? "Enlace copiado: quien lo abra ve este escenario" : "Escenario copiado como texto");
+      say(kind === "link" ? "Enlace copiado: quien lo abra ve esta tendida" : "Tendida copiada como texto");
     } catch {
       textCopy = text;
       textMode = "copy";
@@ -619,7 +619,7 @@
       const next = await share.fromText(text);
       textMode = null;
       loadShared(next, true);
-      say(`Escenario pegado: ${next.scenario.name}`);
+      say(`Tendida pegada: ${next.scenario.name}`);
     } catch (error) {
       pasteError = error instanceof share.ShareError ? error.message : "No se pudo abrir.";
     }
@@ -630,7 +630,7 @@
     restoring: "Recuperando la última tendida…",
     saved: "Última tendida guardada automáticamente en este navegador",
     pending: "Guardando la última tendida…",
-    "restore-failed": "No se pudo recuperar la última tendida. No se sobrescribirá: guarda una copia en Mis líneas o exporta tu trabajo.",
+    "restore-failed": "No se pudo recuperar la última tendida. No se sobrescribirá: guarda una copia en Mis tendidas o exporta tu trabajo.",
     "save-failed": "No se pudo guardar automáticamente. Exporta un archivo para conservar tu trabajo.",
   };
   const saveStatus = $derived(SAVE_STATUS[workspace.saveState]);
@@ -646,7 +646,7 @@
       if (file.size > share.MAX_DOCUMENT_BYTES) throw new Error("El archivo supera 1 MB.");
       const next = parseDocument(JSON.parse(await file.text()));
       loadShared(next, true); say(`Archivo abierto: ${next.scenario.name}`);
-    } catch { say("No se pudo abrir: el archivo debe contener un escenario JSON válido de hasta 1 MB."); }
+    } catch { say("No se pudo abrir: el archivo debe ser una tendida guardada desde el simulador, de hasta 1 MB."); }
     if (fileInput) fileInput.value = "";
   }
 
@@ -838,7 +838,8 @@
   // ── The menu (UX.md §6) ───────────────────────────────────────────────────
   const manualHere = $derived<ManualSection>(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay");
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  const menu: { redo: Entry; scene: Entry | null; practice: Entry[]; lines: Entry[]; files: Entry[]; help: Entry[]; app: Entry[] } = $derived({
+  type MenuEntries = { redo: Entry; scene: Entry | null; practice: Entry[]; lay: Entry[]; send: Entry[]; bring: Entry[]; reset: Entry; help: Entry[]; app: Entry[] };
+  const menu: MenuEntries = $derived({
     redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
     scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } } : null,
     practice: [
@@ -846,26 +847,28 @@
       ...(nfa ? [{ label: "Práctica NFA", run: openPractice }] : []),
       ...(offers("water-hammer") ? [{ label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" }] : []),
     ],
-    lines: [
-      { label: "Línea nueva", run: newLine },
+    lay: [
+      { label: "Tendida nueva", run: newLine },
       { label: "Abrir o guardar", run: () => openPicker("saved") },
-      { label: "Compartir enlace", run: () => void copy("link") },
     ],
-    files: [
+    send: [
+      { label: "Copiar enlace", run: () => void copy("link") },
       { label: "Copiar como texto", run: () => void copy("text") },
-      { label: "Pegar escenario", run: paste },
       { label: "Guardar en un archivo", run: () => downloadScenario(activeDocument) },
-      { label: "Abrir un archivo", run: () => fileInput?.click() },
-      { label: "Reiniciar este escenario", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
     ],
+    bring: [
+      { label: "Pegar tendida", run: paste },
+      { label: "Abrir un archivo", run: () => fileInput?.click() },
+    ],
+    reset: { label: "Reiniciar esta tendida", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
     help: [
       { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
       { label: "Manual y glosario", run: () => openManual(manualHere) },
+      { label: "Novedades", run: openNovedades },
     ],
     app: [
+      { label: "Tabla de bomba", run: () => (academyOpen = true) },
       { label: "Ajustes", run: () => (settingsOpen = true) },
-      { label: "Academia", run: () => (academyOpen = true) },
-      { label: "Novedades", run: openNovedades },
     ],
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
@@ -1185,7 +1188,7 @@
 </div>
 
 <MainMenu open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
-<input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Importar archivo de escenario" />
+<input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
   {examples}

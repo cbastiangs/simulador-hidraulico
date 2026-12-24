@@ -23,7 +23,7 @@ export const MAX_TEXT_CHARS = 2_000_000;
 /** Base64url expands bytes by 4/3; leave room for a fragment prefix. */
 export const MAX_FRAGMENT_CHARS = 1_500_000;
 
-const tooLarge = () => new ShareError("El escenario supera el tamaño máximo de 1 MB.");
+const tooLarge = () => new ShareError("La tendida supera el tamaño máximo de 1 MB.");
 
 const toBase64Url = (bytes: Uint8Array) => {
   let s = "";
@@ -98,17 +98,17 @@ function fromJson(json: string): AppDocument {
   try {
     value = JSON.parse(json);
   } catch {
-    throw new ShareError("No es un escenario: el texto no es JSON válido.");
+    throw new ShareError("No es una tendida: el texto está incompleto o dañado.");
   }
   try {
     return parseDocument(value);
   } catch (error) {
     // The parser's wording is the engine's (English); the person gets the field it stopped at.
     if (error instanceof NewerVersionError) {
-      throw new ShareError("Este escenario se hizo con una versión más nueva del simulador: actualiza la página para abrirlo.");
+      throw new ShareError("Esta tendida se hizo con una versión más nueva del simulador: actualiza la página para abrirla.");
     }
     if (error instanceof ScenarioError) {
-      throw new ShareError(error.path === "schema" ? "No es un escenario del simulador." : `El escenario no es válido: revisa «${error.path}».`);
+      throw new ShareError(error.path === "schema" ? "No es una tendida del simulador." : `La tendida no es válida: revisa «${error.path}».`);
     }
     throw error;
   }
@@ -122,6 +122,6 @@ export async function fromText(text: string): Promise<AppDocument> {
   if (t.startsWith("{")) return fromJson(t);
   const hash = t.indexOf("#");
   const scenario = hash >= 0 ? await fromFragment(t.slice(hash)) : null;
-  if (!scenario) throw new ShareError("No es un escenario: pega el texto copiado o un enlace del simulador.");
+  if (!scenario) throw new ShareError("No es una tendida: pega el texto copiado o un enlace del simulador.");
   return scenario;
 }

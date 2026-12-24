@@ -6,7 +6,7 @@
   import Icon from "./drawer/Icon.svelte";
   import LayPicture from "./LayPicture.svelte";
 
-  // `Mis líneas` (UX.md §6): saving, opening and tidying named copies, in the
+  // `Mis tendidas` (UX.md §6): saving, opening and tidying named copies, in the
   // picker's last tab. Mounted when the tab opens, so it always reads fresh.
   let { scenario, onOpen }: { scenario: AppDocument; onOpen: (doc: AppDocument) => void } = $props();
 
@@ -44,7 +44,7 @@
       failed = false;
       return true;
     } catch {
-      message = "No se pudo guardar en este navegador. Exporta un archivo para no perder la línea.";
+      message = "No se pudo guardar en este navegador. Exporta un archivo para no perder la tendida.";
       failed = true;
       return false;
     }
@@ -92,7 +92,7 @@
 </form>
 <div class="under">
   {#if !ready}
-    <p class="st-warn" role="alert"><Icon name="warn" /> No se pudieron leer tus líneas guardadas. No se borra ni se cambia nada; exporta la de ahora para no perderla.</p>
+    <p class="st-warn" role="alert"><Icon name="warn" /> No se pudieron leer tus tendidas guardadas. No se borra ni se cambia nada; exporta la de ahora para no perderla.</p>
   {:else if failed}
     <p class="st-warn" role="alert"><Icon name="warn" /> {message}</p>
   {:else}
@@ -103,7 +103,7 @@
 
 {#if quarantined.length}
   <div class="unread">
-    <p class="st-warn" role="alert"><Icon name="warn" /> {quarantined.length === 1 ? "Una línea guardada no se pudo leer. Sigue guardada aparte." : `${quarantined.length} líneas guardadas no se pudieron leer. Siguen guardadas aparte.`}</p>
+    <p class="st-warn" role="alert"><Icon name="warn" /> {quarantined.length === 1 ? "Una tendida guardada no se pudo leer. Sigue guardada aparte." : `${quarantined.length} tendidas guardadas no se pudieron leer. Siguen guardadas aparte.`}</p>
     <div class="actions">
       <button type="button" class="st-pill" onclick={() => downloadQuarantinedRows(quarantined)}>Descargar respaldo</button>
       <button type="button" class="st-pill" onclick={() => store(rows, "Descartadas.", [])}>Descartar</button>

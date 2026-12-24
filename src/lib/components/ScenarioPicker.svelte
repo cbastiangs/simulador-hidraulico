@@ -17,7 +17,7 @@
     { id: "examples", label: "Ejemplos", short: "Ejemplos" },
     { id: "practices", label: "Prácticas guiadas", short: "Prácticas" },
     { id: "special", label: "Redes y torre", short: "Redes" },
-    { id: "saved", label: "Mis líneas", short: "Mis líneas" },
+    { id: "saved", label: "Mis tendidas", short: "Mis tendidas" },
   ];
   const TABS = ALL_TABS.filter((t) => t.id !== "special" || offers("networks"));
   const PRACTICE_NOTES: Readonly<Record<PracticeSection, string>> = {
@@ -47,7 +47,7 @@
     practices: readonly PracticeEntry[];
     /** The lay behind a catalog entry, for its picture. */
     documentOf: (id: string) => AppDocument | undefined;
-    /** The lay on the street, which `Mis líneas` saves. */
+    /** The lay on the street, which `Mis tendidas` saves. */
     document: AppDocument;
     current: string | null;
     activeSpecial?: SpecialScenarioId | null;

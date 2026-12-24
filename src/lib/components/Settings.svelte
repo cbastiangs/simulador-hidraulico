@@ -9,7 +9,7 @@
   import type { ThemePreference } from "../../state/prefs.svelte.ts";
 
   // "Ajustes" (UX.md §10.1): choices about the whole simulation, not about a
-  // piece. Escenario is saved with the lay (an undo step each); Vista stays
+  // piece. Tendida is saved with the lay (an undo step each); Vista stays
   // in this browser and changes no number.
   let {
     open,
@@ -55,7 +55,7 @@
     </header>
 
     <section aria-labelledby="settings-scenario">
-      <h3 id="settings-scenario">Escenario <small>se guarda con el escenario</small></h3>
+      <h3 id="settings-scenario">Tendida <small>se guarda con ella</small></h3>
       <div class="field">
         <span>Método de cálculo</span>
         <div class="seg" role="radiogroup" aria-label="Método de cálculo">
@@ -118,7 +118,7 @@
 
     <section aria-labelledby="settings-about">
       <h3 id="settings-about">Acerca de</h3>
-      {#if currentVersion}<p class="about">Versión {currentVersion}. Novedades en el menú Escenario.</p>{/if}
+      {#if currentVersion}<p class="about">Versión {currentVersion}. Novedades está en ☰, Ayuda.</p>{/if}
       <p class="about">© 2026 Sebastián Gonzales. Todos los derechos reservados sobre el código y la documentación originales. El modelo hidráulico se compila de fuentes citadas en cada valor (manual CGBVP 2019, Colorado DFPC y otras), que pertenecen a sus autores. Consultas sobre licencias: <a href="mailto:sebasgonsot@gmail.com">sebasgonsot@gmail.com</a>.</p>
     </section>
   </div>

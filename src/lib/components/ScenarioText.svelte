@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Escenario menu's text box (lib/share.ts): "paste" takes a copied
+  // The text box of ☰ `Compartir` (lib/share.ts): "paste" takes a copied
   // scenario or a link; "copy" shows the text to copy by hand where the
   // browser keeps the clipboard closed (an http address on the station's
   // network, an older phone).
@@ -41,15 +41,15 @@
       else onClose();
     }}
   >
-    <h2 id="scenario-text-title">{mode === "copy" ? "Copiar escenario" : "Pegar escenario"}</h2>
+    <h2 id="scenario-text-title">{mode === "copy" ? "Copiar tendida" : "Pegar tendida"}</h2>
     <p>
       {#if mode === "copy"}
         El navegador no dejó copiar solo. Selecciona el texto y cópialo (Ctrl+C o mantener pulsado).
       {:else}
-        Pega un escenario copiado o un enlace del simulador. Se abre como un cambio más: «Deshacer» vuelve atrás.
+        Pega una tendida copiada o un enlace del simulador. Se abre como un cambio más: «Deshacer» vuelve atrás.
       {/if}
     </p>
-    <textarea bind:this={area} bind:value={draft} readonly={mode === "copy"} rows="8" spellcheck="false" aria-label={mode === "copy" ? "Escenario para copiar" : "Escenario para pegar"}></textarea>
+    <textarea bind:this={area} bind:value={draft} readonly={mode === "copy"} rows="8" spellcheck="false" aria-label={mode === "copy" ? "Tendida para copiar" : "Tendida para pegar"}></textarea>
     {#if error && mode === "paste"}<p class="error" role="alert">{error}</p>{/if}
     <div class="row">
       <button type="button" onclick={onClose}>{mode === "copy" ? "Cerrar" : "Cancelar"}</button>
