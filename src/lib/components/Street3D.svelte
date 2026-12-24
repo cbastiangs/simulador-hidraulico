@@ -25,6 +25,8 @@
   import { createLabels } from "$lib/street3d/labels.svelte.ts";
   import { marksOf, TRUCK_CORNERS, type Hit, type Mark } from "$lib/street3d/pick.ts";
   import { createPicture } from "$lib/street3d/picture.svelte.ts";
+  import { createStreet } from "$lib/street3d/scene.ts";
+  import Sorry from "$lib/street3d/Sorry.svelte";
   import { spotsIn, type StreetSpot } from "$lib/street3d/spots.ts";
   import { gearOf, jetsOf, spillsOf, waterIn } from "$lib/street3d/state.ts";
   import { pathKey } from "../../model/document.ts";
@@ -139,7 +141,7 @@
 
   /* ---------------------------------------- the picture and what is on it */
 
-  const picture = createPicture(() => canvas);
+  const picture = createPicture(() => canvas, createStreet);
   const labels = createLabels({
     view: () => size,
     orbit: () => orbit,
@@ -191,13 +193,13 @@
 
   $effect(() => { if (width) picture.stage?.resize(size); });
   $effect(() => {
-    if (!picture.stage || !picture.street || !width) return;
-    picture.street.see(orbit, size);
+    if (!picture.stage || !picture.scene || !width) return;
+    picture.scene.see(orbit, size);
     picture.stage.look(orbit);
   });
   $effect(() => {
     const { hovered } = hand;
-    picture.street?.show({
+    picture.scene?.show({
       lay, night, floorM, ruler, phone, arts, jets,
       water: waterIn(lines, readings, lay),
       spills: spillsOf(lay, outletFlows),
@@ -327,15 +329,7 @@
     } else if (e.key === "Delete" || e.key === "Backspace") {
       if (selection) e.preventDefault();
       removeOpen();
-    } else if (e.ctrlKey || e.metaKey || e.altKey || !box?.contains(t)) return;
-    else if (e.key === "+" || e.key === "=") camera.zoom(1 / 1.25);
-    else if (e.key === "-") camera.zoom(1.25);
-    else if (e.key === "0") camera.showWhole(orbit);
-    else if (t === box && e.key.startsWith("Arrow")) {
-      e.preventDefault();
-      const [dx, dy] = { ArrowLeft: [30, 0], ArrowRight: [-30, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[e.key]!;
-      camera.turn(dx, dy);
-    }
+    } else if (box?.contains(t)) hand.keyOnPicture(e);
   }
   $effect(() => {
     // Ahead of the page's own Esc.
@@ -407,7 +401,7 @@
               aria-valuenow={m.at.y}
               aria-valuetext={stopText(m)}
               transform={`translate(${at.x} ${at.y})`}
-              onkeydown={(e) => hand.key(e, m)}
+              onkeydown={(e) => hand.keyOnStop(e, m)}
             >
               {#if !(m === open || (m.wye && !on))}<circle class="ring" r={phone ? 5.5 : 6.5} />{/if}
               <circle class="focus" r="20" />
@@ -492,15 +486,7 @@
     {/if}
   </div>
 
-  {#if picture.trouble}
-    <div class="sorry" role="status">
-      <p>{picture.trouble === "lost" ? "La vista 3D se detuvo." : "Este navegador no puede dibujar la vista 3D."}</p>
-      <div>
-        {#if picture.trouble === "lost"}<button type="button" class="st-pill" onclick={picture.retry}>Reintentar</button>{/if}
-        <button type="button" class="st-pill" onclick={onFlat}>Volver a Tendida</button>
-      </div>
-    </div>
-  {/if}
+  {#if picture.trouble}<Sorry trouble={picture.trouble} onRetry={picture.retry} back={{ text: "Volver a Tendida", go: onFlat }} />{/if}
   <StreetNotes {armed} {toast} onCancel={() => (armed = null)} />
 </div>
 
@@ -544,9 +530,6 @@
   .spot:hover:not(.blocked) .spot-ring, .spot:focus-visible .spot-ring { stroke: var(--ink); }
   .spot-leader { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 3; }
   @keyframes spot { 50% { transform: scale(1.15); } }
-  .sorry { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; text-align: center; font-size: 19px; font-weight: 600; background: var(--street-sky); }
-  .sorry p { margin: 0; }
-  .sorry div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   @media (prefers-reduced-motion: reduce) {
     .spot .spot-ring { animation: none; }
     .settling .plate { transition: none; }

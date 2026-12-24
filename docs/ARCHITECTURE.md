@@ -512,10 +512,13 @@ for the app's lifetime (client-only, `ssr = false`).
   selections and intents. Where things go in space is pure and tested:
   `lib/geometry/lay3d.ts` (the lay), `hose3d.ts` (a hose at its real length),
   `stream3d.ts` (a stream), `orbit.ts` (the camera's maths). `lib/street3d/`
-  draws them: `stage.ts` owns three.js and when a picture is drawn, `scene.ts`
-  what stands on it, `city.ts`, `equipment.ts`, `nozzle.ts` and `rope.ts` the
-  shapes. `picture`, `camera`, `labels` and `hand` (`.svelte.ts`) are its life,
-  its view, its words and its gestures. `Street3D.svelte` composes them.
+  draws them. For any 3D picture: `stage.ts` owns three.js and when a picture
+  is drawn, `parts.ts` keeps what stands on it and rebuilds only what differs,
+  `water.ts` and `gear.ts` add hoses, streams, truck and crews, and
+  `picture`, `camera` and `turn` (`.svelte.ts`) are its life, its view and its
+  gestures. For the street: `scene.ts`, `labels` (its words) and `hand` (a part
+  of the lay in the hand). `city.ts`, `equipment.ts`, `nozzle.ts` and `rope.ts`
+  are the shapes. `Street3D.svelte` composes them.
 - **Content** (presets, exercises, order, descriptions, lessons) is one
   catalog in `model/content`, validated once, iterated by the tests.
 

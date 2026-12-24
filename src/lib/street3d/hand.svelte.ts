@@ -1,4 +1,3 @@
-import { TAP_PX, TOUCH_TAP_PX } from "$lib/canvas/gestures.svelte.ts";
 import type { Vec3 } from "$lib/geometry/hose3d.ts";
 import { turnDeg, type Lay3d } from "$lib/geometry/lay3d.ts";
 import { focalPx, pointOn, type ScreenPoint, type Viewport } from "$lib/geometry/orbit.ts";
@@ -7,14 +6,14 @@ import type { Intent } from "../../model/commands/intents.ts";
 import type { StreetCamera } from "./camera.svelte.ts";
 import { partAt, type Hit, type Mark, type Project } from "./pick.ts";
 import type { LineIn } from "./state.ts";
+import { createTurning, localTo } from "./turn.svelte.ts";
 
 /**
- * What a pointer, fingers and the keyboard do on the 3D street (docs/UX.md
- * §11). One finger turns the view, two move and zoom it, a tap opens a part,
- * and a part in the hand goes over the ground or up. A mouse shows what it is
- * on, so it takes any stop at once; a finger moves only the part that is open,
- * by its grips, so that turning the view never edits. The hand asks for
- * selections and typed edits; it changes nothing itself.
+ * The hand on the 3D street (docs/UX.md §11). A tap opens a part, and a part
+ * in the hand goes over the ground or up. A mouse shows what it is on, so it
+ * takes any stop at once; a finger moves only the part that is open, by its
+ * grips, so that turning the view never edits. The hand asks for selections
+ * and typed edits; it changes nothing itself.
  */
 
 export type HandDeps = {
@@ -61,149 +60,59 @@ export type Grip = {
   was: readonly (readonly Vec3[])[];
 };
 
-const HOLD_MS = 500;
-const DOUBLE_MS = 350;
 /** A hose goes back to the drawing's own direction this close to it, and turns in steps of 5°. */
 const TURN_STEP_DEG = 5;
 const MOST_RUN_M = 400;
 const HEIGHTS_M = { least: -15, most: 150 } as const;
 
-type At = { clientX: number; clientY: number };
-/** One finger or the pointer: a tap until it moves, then a turn, a slide along the street, or a part that is dragged. */
-type One = { kind: "one"; from: PointerEvent; tapPx: number; slide: boolean; mark: Mark | null; moved: boolean; held: boolean; hold?: ReturnType<typeof setTimeout> };
-
 export function createHand(deps: HandDeps) {
   const { camera } = deps;
-  const fingers = new Map<number, { x: number; y: number }>();
-  let gesture: One | { kind: "two" } | null = null;
-  let grabbing = $state(false);
   let hovered = $state.raw<Hit | null>(null);
   let hoverFrame = 0;
-  let lastEmpty = 0;
   let grip = $state.raw<Grip | null>(null);
   let constrained = $state(false);
 
-  const local = (e: At) => {
-    const r = deps.box()!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const under = (e: At) => {
-    const { x, y } = local(e);
+  const under = (e: PointerEvent) => {
+    const { x, y } = localTo(deps.box()!, e);
     return partAt(x, y, deps.phone() ? 24 : 17, deps.marks().map((mark) => ({ mark, spot: deps.spots().get(mark.key)! })), deps.lines(), deps.lay(), deps.project());
   };
-  const two = () => {
-    const [a, b] = [...fingers.values()];
-    return { clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2, apart: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) };
-  };
-  const release = () => { if (gesture?.kind === "one") clearTimeout(gesture.hold); };
-  const menu = (e: At) => deps.onMenu(under(e), { x: e.clientX, y: e.clientY });
 
-  /* ------------------------------------------------------------ pointers */
-
-  function down(e: PointerEvent) {
-    // A grip or a lit spot has its own press, unless it is the second finger of two.
-    if (grip || (!fingers.size && (e.target as Element).closest("[data-own]"))) return;
-    hovered = null;
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    camera.stop();
-    release();
-    if (fingers.size > 1) return void (gesture = { kind: "two" });
-    const touch = e.pointerType === "touch";
-    const slide = e.button === 2 || e.shiftKey;
-    const mark = touch || slide || e.button !== 0 || deps.armed() ? null : under(e)?.mark ?? null;
-    const one: One = { kind: "one", from: e, tapPx: touch ? TOUCH_TAP_PX : TAP_PX, slide, mark: mark?.index ? mark : null, moved: false, held: false };
-    gesture = one;
-    if (e.pointerType !== "mouse")
-      one.hold = setTimeout(() => {
-        one.held = true;
-        menu(e);
-      }, HOLD_MS);
-  }
-
-  function move(e: PointerEvent) {
-    if (grip) return drag(e);
-    const last = fingers.get(e.pointerId);
-    if (!last || !gesture) return hover(e);
-    if (gesture.kind === "two") {
-      if (fingers.size !== 2) return;
-      const before = two();
-      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      const after = two();
-      const { x, y } = local(after);
-      camera.move(after.clientX - before.clientX, after.clientY - before.clientY);
-      camera.zoom(before.apart / after.apart, x, y);
-      return;
-    }
-    if (gesture.held) return;
-    if (!gesture.moved) {
-      const { from, mark } = gesture;
-      if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < gesture.tapPx) return;
-      release();
-      if (mark) {
-        gesture = null;
-        fingers.clear();
-        if (!deps.chosen(mark)) deps.onChoose(mark);
-        take(from, mark, "ground");
-        return drag(e);
+  const turning = createTurning({
+    box: deps.box,
+    camera,
+    grasp(e) {
+      const mark = deps.armed() ? null : under(e)?.mark;
+      return mark?.index
+        ? (from, now) => {
+            if (!deps.chosen(mark)) deps.onChoose(mark);
+            take(from, mark, "ground");
+            drag(now);
+          }
+        : null;
+    },
+    onTap(e) {
+      if (deps.armed()) deps.onDisarm();
+      else {
+        const hit = under(e);
+        if (!hit) {
+          deps.onEmpty();
+          return false;
+        }
+        deps.onChoose(hit);
       }
-      gesture.moved = true;
-      grabbing = true;
-    }
-    const [dx, dy] = [e.clientX - last.x, e.clientY - last.y];
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (gesture.slide) camera.move(dx, dy);
-    else camera.turn(dx, dy);
-  }
-
-  function up(e: PointerEvent) {
-    if (grip) return void (e.pointerId === grip.pointerId && letGo());
-    if (!fingers.delete(e.pointerId)) return;
-    const ended = gesture;
-    release();
-    if (fingers.size) {
-      // One finger of two is lifted: the other goes on turning, and is no tap.
-      gesture = { kind: "one", from: e, tapPx: 0, slide: false, mark: null, moved: true, held: false };
-      return;
-    }
-    gesture = null;
-    grabbing = false;
-    if (e.type === "pointercancel" || ended?.kind !== "one" || ended.moved || ended.held) return;
-    if (ended.from.button === 2) return menu(e);
-    if (ended.from.button !== 0) return;
-    if (deps.armed()) return deps.onDisarm();
-    const hit = under(e);
-    if (hit) return deps.onChoose(hit);
-    deps.onEmpty();
-    if (e.timeStamp - lastEmpty < DOUBLE_MS) camera.showWhole(camera.orbit);
-    lastEmpty = e.timeStamp;
-  }
-
-  function hover(e: PointerEvent) {
-    cancelAnimationFrame(hoverFrame);
-    if (e.pointerType !== "mouse" || deps.armed() || !deps.box()?.contains(e.target as Node)) return void (hovered &&= null);
-    hoverFrame = requestAnimationFrame(() => {
-      const hit = under(e);
-      if (JSON.stringify(hit?.selection) !== JSON.stringify(hovered?.selection)) hovered = hit;
-    });
-  }
-
-  $effect(() => {
-    const box = deps.box();
-    if (!box) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const px = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
-      const { x, y } = local(e);
-      if (e.shiftKey) camera.move(-(px || e.deltaX), 0);
-      else camera.zoom(Math.exp(Math.max(-240, Math.min(240, px)) * (e.ctrlKey ? 0.01 : 0.0016)), x, y);
-    };
-    box.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      box.removeEventListener("wheel", wheel);
+      return true;
+    },
+    onMenu: (e) => deps.onMenu(under(e), { x: e.clientX, y: e.clientY }),
+    onHover(e) {
       cancelAnimationFrame(hoverFrame);
-      release();
-    };
+      if (!e || deps.armed()) return void (hovered &&= null);
+      hoverFrame = requestAnimationFrame(() => {
+        const hit = under(e);
+        if (JSON.stringify(hit?.selection) !== JSON.stringify(hovered?.selection)) hovered = hit;
+      });
+    },
   });
+  $effect(() => () => cancelAnimationFrame(hoverFrame));
 
   /* ---------------------------------------------------- a part in the hand */
 
@@ -215,7 +124,7 @@ export function createHand(deps: HandDeps) {
     const hose = hoses.find((h) => h.id === mark.key);
     if (!hose || grip) return;
     camera.stop();
-    const { x, y } = local(e);
+    const { x, y } = localTo(deps.box()!, e);
     const { at } = mark;
     const ground = pointOn(camera.orbit, deps.view(), x, y, at.y) ?? at;
     grip = {
@@ -231,7 +140,7 @@ export function createHand(deps: HandDeps) {
   function drag(e: PointerEvent) {
     const g = grip!;
     if (e.pointerId !== g.pointerId) return;
-    const { x, y } = local(e);
+    const { x, y } = localTo(deps.box()!, e);
     let [runM, elevationM, headingDeg]: [number, number, number | null | undefined] = [g.runM, g.mark.at.y, undefined];
     if (g.kind === "height") elevationM = snapHeightM(Math.max(HEIGHTS_M.least, Math.min(HEIGHTS_M.most, elevationM + (g.y - y) * g.perPx)), deps.floorM());
     else {
@@ -263,19 +172,23 @@ export function createHand(deps: HandDeps) {
   }
 
   return {
-    down,
-    move,
-    up,
+    down: (e: PointerEvent) => { if (!grip) turning.down(e); },
+    move: (e: PointerEvent) => (grip ? drag(e) : turning.move(e)),
+    up(e: PointerEvent) {
+      if (!grip) return turning.up(e);
+      if (e.pointerId === grip.pointerId) letGo();
+    },
     leave: () => (hovered = null),
     /** A press on one of the open part's own grips. */
     grab(e: PointerEvent, mark: Mark, kind: Grip["kind"]) {
-      if (e.button !== 0 || fingers.size) return;
+      if (e.button !== 0 || turning.pressed) return;
       e.preventDefault();
       take(e, mark, kind);
     },
     letGo,
+    keyOnPicture: turning.key,
     /** Keys on a stop: Enter opens it, the arrows move it, and with Shift turn its hose. */
-    key(e: KeyboardEvent, mark: Mark) {
+    keyOnStop(e: KeyboardEvent, mark: Mark) {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         return deps.onChoose(mark);
@@ -293,7 +206,7 @@ export function createHand(deps: HandDeps) {
     /** What the pointer is on; null for a finger. */
     get hovered() { return hovered; },
     /** The view is being turned or moved. */
-    get grabbing() { return grabbing; },
+    get grabbing() { return turning.grabbing; },
     get grip() { return grip; },
     /** The part in the hand is at the end of its hose. */
     get constrained() { return constrained; },

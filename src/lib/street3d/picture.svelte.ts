@@ -1,18 +1,22 @@
-import { createStreet, type Street } from "./scene.ts";
 import { createStage, type Stage } from "./stage.ts";
 
 /** What a lost graphics card gets to come back by itself. */
 const PATIENCE_MS = 5000;
 
+/** Why there is no picture: this browser never drew one, or its graphics card went away and stayed away. */
+export type Trouble = "never" | "lost";
+
 /**
- * The picture's life on its canvas (docs/UX.md §11, "States"): made when the
- * canvas is there and gone with it. `trouble` says why there is none: this
- * browser never drew one, or its graphics card went away and stayed away.
+ * A 3D picture's life on its canvas (docs/UX.md §11, "States"): made when the
+ * canvas is there and gone with it. `build` puts the scene on its stage.
  */
-export function createPicture(canvas: () => HTMLCanvasElement | undefined) {
+export function createPicture<Scene extends { flow(seconds: number): boolean; dispose(): void }>(
+  canvas: () => HTMLCanvasElement | undefined,
+  build: (stage: Stage) => Scene,
+) {
   let stage = $state.raw<Stage | null>(null);
-  let street = $state.raw<Street | null>(null);
-  let trouble = $state<"never" | "lost" | null>(null);
+  let scene = $state.raw<Scene | null>(null);
+  let trouble = $state<Trouble | null>(null);
   let away = $state(false);
   let attempt = $state(0);
 
@@ -36,21 +40,21 @@ export function createPicture(canvas: () => HTMLCanvasElement | undefined) {
       trouble = "never";
       return;
     }
-    const built = createStreet(made, () => made.draw());
-    made.onFrame = built.flow;
+    const built = build(made);
+    made.onFrame = (seconds) => built.flow(seconds);
     stage = made;
-    street = built;
+    scene = built;
     return () => {
       clearTimeout(patience);
       built.dispose();
       made.dispose();
-      stage = street = null;
+      stage = scene = null;
     };
   });
 
   return {
     get stage() { return stage; },
-    get street() { return street; },
+    get scene() { return scene; },
     get trouble() { return trouble; },
     /** Lost, and perhaps coming back. */
     get away() { return away; },

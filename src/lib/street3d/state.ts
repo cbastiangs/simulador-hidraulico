@@ -9,7 +9,9 @@ import { levelAt, streamIn } from "$lib/geometry/stream3d.ts";
 import { PX_PER_M } from "$lib/geometry/world.ts";
 import { pathKey } from "../../model/document.ts";
 import type { LineView } from "../../model/line.ts";
-import type { Flow, Jet, JointGear, Spill } from "./scene.ts";
+import type { Flow } from "./parts.ts";
+import type { JointGear } from "./scene.ts";
+import type { Jet, Spill } from "./water.ts";
 
 /**
  * The solved lay as the 3D scene takes it (docs/UX.md §11). Nothing is worked
