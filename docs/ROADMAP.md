@@ -662,6 +662,9 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
     list shows the same losses as numbers. The owner misses the proportion at a
     glance: bring it back as an option in `Vista`, off by default. The old one is
     `BudgetBar.svelte` in commit `a912ea9`. Not before `Panel de bomba` is finished.
+11. **What to take from `feat/greenfield-upgrade`** (reviewed 2026-12-23, not approved):
+    fixes first, then browser tests, then its redrawn screens one at a time
+    (`GREENFIELD-REVIEW.md`).
 
 Then M3 as decided in §10d (truck, envelope, tank with its clock, several
 discharges with a flowmeter readout each, the pump × system chart; the

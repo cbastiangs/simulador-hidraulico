@@ -36,7 +36,8 @@ first screen, one table of lines and one fold with the calculation. They live in
 terms in the water's order.
 
 **`feat/greenfield-upgrade` is a test the owner has not audited** (2026-12-23). It lives in
-its own worktree and has its own picker and strip. Take nothing from it before the audit.
+its own worktree and has its own picker and strip. What is worth taking, what is not and
+why is in `GREENFIELD-REVIEW.md`. Take nothing from it before the owner says yes.
 
 Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open part),
 `ReadingCards`, `MainMenu`, `HeaderTools`, `src/lib/styles/street-ui.css`, and
@@ -106,11 +107,9 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 ## Repo
 
-- Branch `feature/readable-lay`, seven commits ahead of `master`, **not
-  pushed**: `303cb79` (fixes), `ad97d76` (branched lays open on their hoses,
-  hose labels), `99c51c0` and `4e5eb2f` (docs), then the
-  street, the drawer and the pump panel.
-- Checked 2026-12-23: 203 tests pass, typecheck is clean, the build works.
+- `feature/readable-lay` was merged into local `master` on 2026-12-23, at `da12a99`.
+  `master` is ahead of `origin/master` and **not pushed**.
+- Checked 2026-12-23: 204 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
 ## Decided by the owner
@@ -129,7 +128,7 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 ## Open: ask, do not assume
 
-1. **Push or merge the branch.**
+1. **Pushing `master`.**
 2. **Hiding features while polishing:** the drills, `Escena y Fuego` and the
    four special scenarios (relay, siamese, standpipe, PLT-11). Proposed; the
    owner answered "okay…", which is not a clear yes. The combined drawing hides
@@ -241,6 +240,6 @@ All seven were walked to the end on 2026-12-22. `fault-auto-trap` and
 
 ## Do not start without a yes
 
-Fixing the drills, merging or pushing the branch, a plan or 3D view of the real
+Fixing the drills, taking anything from greenfield, pushing `master`, a plan or 3D view of the real
 lay (it changes the document schema), and the cue for a lay that continues off
 screen (`UX.md` backlog, group C).
