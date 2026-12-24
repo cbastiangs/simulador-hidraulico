@@ -3,7 +3,7 @@ import test from "node:test";
 import { openEndFlowGpm, reactionOf, smoothBoreFlowGpm } from "../src/hydraulics/nozzle.ts";
 import { NOZZLE_SPECS } from "../src/hydraulics/catalog.ts";
 import { readFileSync } from "node:fs";
-import { genericReachM, NOZZLE_REACH, nozzleReachM, streamReach } from "../src/hydraulics/reach.ts";
+import { genericReachM, NOZZLE_REACH, nozzleReachM, pressureShare, streamReach } from "../src/hydraulics/reach.ts";
 import { METHODS } from "../src/hydraulics/references.ts";
 import { parseScenario } from "../src/hydraulics/scenario.ts";
 import { solveScenario } from "../src/hydraulics/solve.ts";
@@ -144,10 +144,36 @@ test("stream.reach generic: R = 14.3·Q^0.25 m, illustrative, against published 
     [125, 43], [250, 56], // Elkhart Chief XD mid, high tip
     [95, 45], [125, 48], [150, 51], [200, 54], // Protek 368
   ];
-  for (const [gpm, metres] of published) near(genericReachM(gpm), metres, 0.12 * metres);
+  for (const [gpm, metres] of published) near(genericReachM(gpm, 100), metres, 0.12 * metres);
   const generic = catalogNozzle("fog-150");
   near(streamReach(generic, 125, 100).reachM, 47.81, 0.01);
   assert.equal(streamReach({ ...generic, aimDeg: 60 }, 125, 100).angleProjectionM, null);
+});
+
+test("stream.reach: low pressure shortens the stream as Elkhart and Freeman measured", () => {
+  const at = (rows, psi) => rows.find((r) => r.psi === psi).metres;
+  const share = (a, b) => pressureShare(a) / pressureShare(b);
+  // Elkhart, 17 ring settings of four selectable handline nozzles, 40 to 125 psi.
+  const elkhart = Object.values(Object.groupBy(
+    reachRows.filter((r) => ["ELK-4000-10", "ELK-SFL-O", "ELK-SFM-HP", "ELK-CHIEF-XD-MID"].includes(r.id)), (r) => `${r.id} ${r.setting}`));
+  assert.equal(elkhart.length, 17);
+  for (const [psi, base] of [[40, 75], [50, 75], [125, 75]]) {
+    const measured = elkhart.map((rows) => at(rows, psi) / at(rows, base));
+    near(share(psi, base), measured.reduce((a, b) => a + b) / measured.length, 0.01);
+  }
+  // Freeman's solid tips, 20 to 40 psi.
+  for (const id of ["FREEMAN-1", "FREEMAN-1-1-8", "FREEMAN-1-1-4"]) {
+    const rows = reachRows.filter((r) => r.id === id);
+    near(share(20, 40), at(rows, 20) / at(rows, 40), 0.03);
+    near(share(30, 40), at(rows, 30) / at(rows, 40), 0.03);
+  }
+  // By hand, Turbojet 1720 on ring 125 at 36 psi (75 gpm). At 75 psi: 108.25 gpm,
+  // 9.83 × 108.25^0.328 × 0.75^0.076 = 44.7 m; × (40/75)^0.42 × (36/40)^0.63 = 32.1 m.
+  const ring125 = streamReach(catalogNozzle("AKR-17204001", { ratedFlowGpm: 125 }), 75, 36);
+  near(ring125.reachM, 32.1, 0.1);
+  assert.equal(ring125.fitted, false);
+  // No jump where the table starts.
+  near(nozzleReachM("AKR-17204001", 108.25, 74.999), nozzleReachM("AKR-17204001", 108.25, 75), 0.01);
 });
 
 test("stream.reach: solved operating points qualify by setting or exposed tip and pressure", () => {

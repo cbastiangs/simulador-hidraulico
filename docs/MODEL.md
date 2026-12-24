@@ -1148,21 +1148,50 @@ curve within 6 % of every row of its own table.
   of effective and overall reach, with its actual test pressure and flow.
   At an equal distance between rows show the lower pressure. Beyond the
   tested pressure interval, continue the curve with the physical ceiling
-  below and label its drawn span “Dibujo ilustrativo”.
+  below and label its drawn span “Dibujo ilustrativo”. Below it, the pressure law
+  under “Pressure, on its own” replaces the curve.
 - **Every other nozzle** (TFT G-Force, Akron Assault 48634028, MAFCO SS402,
   generic fog, the other smooth-bore tips, open end) draws an illustrative
-  stream from the cross-maker curve **R = 14.3 · Q^0.25** m (`published`
+  stream from the cross-maker curve **R = 14.3 · Q^0.25** m at 100 psi (`published`
   fit to the 11 "overall" handline rows at 100 psi: Akron 1720/1723P,
   Elkhart Chief XD, Protek 368; 95–250 gpm, max error 11 %, rms 4 %),
   with the ruler labelled as illustrative. No matching reach curve exists for those nozzles (SOURCES.md records
   where we looked); the generic 1″ and 1⅛″ tips also use the illustrative curve. Protek publishes
   1″ measurements for its own multi-purpose handline.
-- **Pressure enters through the flow.** Once Q is the actual flow, the
-  tables leave a pressure exponent of 0.08–0.18 (above), far from the ½
-  built on 2026-11-02, which read the 1720's points −11 % to +17 % and was
-  dropped. More pressure carries further mostly because it pushes more
-  water; the cross-maker curve has no separate pressure factor. The single
-  tip is the exception: its flow is fixed by NP, so its curve is in NP.
+- **Pressure, on its own** (owner, 2026-12-24: a wider ring must not lengthen the
+  stream when it costs the nozzle its pressure). Opening the ring does two opposite
+  things: a thicker stream carries further, and the lower nozzle pressure that comes
+  with more friction carries less. The hose decides which wins. For one opening,
+  reach follows a `published` share of the pressure, S(NP), whose exponent grows as
+  the pressure falls:
+
+  | NP | S(NP) | Basis |
+  |---|---|---|
+  | 75 psi and up | (NP/100)^0.30 | Elkhart, 17 ring settings, 75–125 psi (0.15 to 0.48) |
+  | 40–75 psi | S(75) · (NP/75)^0.42 | the same settings at 40, 50 and 75 psi (0.19 to 0.48) |
+  | under 40 psi | S(40) · (NP/40)^0.63 | Freeman, solid tips 1″ to 1¼″ at 20 and 40 psi (0.57 to 0.67) |
+
+  - **Inside a nozzle's own table** nothing changes: its curve rules.
+  - **Below its table:** R(NP) = R(P₀) · S(NP) / S(P₀), P₀ the lowest tested
+    pressure and R(P₀) the nozzle's own curve there, at the flow the same opening
+    gives. No jump at P₀.
+  - **Without a table:** R = 14.3 · Q₁₀₀^0.25 · S(NP), Q₁₀₀ = Q · √(100/NP).
+  - *Fit:* the curve is within 4 % of 16 of the 17 Elkhart settings at 40 and
+    50 psi; Chief XD at 95 gpm loses less and is up to 13 % off. Within 3 points of
+    Freeman at 20 and 30 psi.
+  - *Limits:* one maker's drop is applied to another's nozzle, and solid tips stand
+    in for fog nozzles under 40 psi. Freeman's distances are effective work in a
+    moderate wind, not the last drops, so only their ratios are used. The result
+    is always labelled “Dibujo ilustrativo”.
+  - *Worked:* Turbojet 1720, 1½″, pump at 125 psi, ring 95 → 125. With 30 m the
+    nozzle goes 103 → 91 psi and the reach 44 → 47 m. With 200 m, 52 → 36 psi and
+    34.9 → 32.2 m; before this it read 37.4 → 37.5 m.
+  - *Makers differ in the normal range.* On that 30 m line, Elkhart's own curves for
+    the same two rings give 34.1 → 33.4, 33.8 → 33.1, 33.8 → 33.6 and 36.7 → 42.1 m.
+    “More gpm reaches further” holds for the 1720, not for every nozzle.
+  - *History:* until 2026-11-06 the drawing's length was Q / rated Q, which is √(NP /
+    rated NP): right about pressure, blind to the ring, and in pixels. From then to
+    2026-12-24 the curves carried pressure almost only through the flow.
 - **Pattern** × (1 − 0.7 · pattern), fog only: `convention`, illustrative;
   a wide fog carries a fraction of a straight stream.
 - Effective reach runs ~3 m shorter (cross-maker fit 13.7 · Q^0.25, 10

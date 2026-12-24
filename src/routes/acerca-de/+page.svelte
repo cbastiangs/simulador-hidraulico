@@ -79,12 +79,14 @@
             <li><strong>{reachLabel(model.id)}</strong><span>{range.psi[0]}–{range.psi[1]} psi · caudales medidos: {range.gpm[0]}–{range.gpm[1]} US gpm · {range.testAngleDeg != null ? `ensayo a ${range.testAngleDeg}°` : "ángulo sin indicar"}</span></li>
           {/each}
         </ul>
-        <p>El arco es ilustrativo. El ajuste de la tabla corresponde al chorro directo, al ángulo de ensayo y al intervalo de presión publicado. En neblina, con pitones sin tabla o fuera del rango publicado, la medida «Dibujo ilustrativo» indica la distancia horizontal dibujada desde la boca del pitón. Si solo cambia la inclinación respecto del ensayo documentado, la proyección usa la geometría del dibujo. En esa geometría, 30° y 60° dan la misma distancia horizontal. La tabla de un solo ángulo no permite validar ese resultado. A baja presión, el dibujo se limita a la distancia que podría recorrer el agua en el vacío al volver a la altura del pitón.</p>
+        <p>El arco es ilustrativo. El ajuste de la tabla corresponde al chorro directo, al ángulo de ensayo y al intervalo de presión publicado. En neblina, con pitones sin tabla o fuera del rango publicado, la medida «Dibujo ilustrativo» indica la distancia horizontal dibujada desde la boca del pitón. Si solo cambia la inclinación respecto del ensayo documentado, la proyección usa la geometría del dibujo. En esa geometría, 30° y 60° dan la misma distancia horizontal. La tabla de un solo ángulo no permite validar ese resultado. A baja presión, el dibujo se acorta en la proporción que midieron Elkhart (de 40 a 125 psi) y Freeman (de 20 a 40 psi) con otros pitones, y se limita a la distancia que podría recorrer el agua en el vacío al volver a la altura del pitón.</p>
         <p>El porcentaje del panel indica la mayor diferencia entre la fórmula y los puntos de su tabla. El margen de error en campo es desconocido. El simulador omite el viento de frente, de cola y lateral.</p>
         <ul>
           <li><a href="https://www.fireresponse.com.au/wp-content/uploads/2022/04/flow-reach-turbojet-100-psi.pdf">Akron Brass · tabla de caudal y alcance del Turbojet</a><span class="citation">Chorro a 32° en aire quieto.</span></li>
           <li><a href="https://chubbfs.com/au-en/wp-content/uploads/sites/5/2022/09/Protek-Catalogue.pdf">Protek 368 · tabla de caudal y alcance</a><span class="citation">Catálogo Protek, p. 86. Ensayo a 32° en aire quieto.</span></li>
           <li><a href="https://media.idexcorp.com/m/219b47fe497c7f8c/original/2018-Akron-Brass-Catalog.pdf#page=175">Catálogo Akron Brass 2018 · datos de chorro sólido</a><span class="citation">Boquillas de 7/8″ y 15/16″.</span></li>
+          <li><a href="https://elkhartbrass.com/wp-content/uploads/catalog-f9-T-G.pdf">Elkhart Brass · datos técnicos</a><span class="citation">Alcance de 40 a 125 psi, pp. T-2 a T-5. Solo se usa cuánto baja con la presión.</span></li>
+          <li>Freeman, <cite>Hydraulics for Fire Protection</cite>, tabla 6-10<span class="citation">Alcance efectivo de chorro sólido de 20 a 90 psi. Solo se usa cuánto baja con la presión.</span></li>
         </ul>
       </section>
 

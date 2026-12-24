@@ -723,6 +723,12 @@ street on a phone. The drawer always has every control, so nobody has to drag.
   an unsupported pressure or nozzle `Dibujo ilustrativo`, both without metres. This
   replaces `Proyección ≈ X m · sin validar` and `Dibujo ilustrativo · X m`. The stream
   falls to the ground (MODEL.md §3.14).
+- **Turning the ring says what it cost** (owner, 2026-12-24). The pump never moves by
+  itself, so a wider ring gives more flow and less nozzle pressure. One line under the
+  ring says both and which one the reach followed:
+  `De 95 a 125: +7 gpm y −16 psi en el pitón. El chorro llega menos.` (`llega más lejos`,
+  `El alcance casi no cambia` within 3 %). It leaves when anything else changes. Under
+  75 % of the rated pressure the warning adds `Presión baja: el chorro pierde alcance`.
 - **Where today's other controls go** (owner, 2026-12-22):
 
 | Control | New place |

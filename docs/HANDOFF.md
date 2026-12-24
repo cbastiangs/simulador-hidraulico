@@ -109,7 +109,7 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 - `feature/readable-lay` was merged into local `master` on 2026-12-23, at `da12a99`.
   `master` is ahead of `origin/master` and **not pushed**.
-- Checked 2026-12-23: 204 tests pass, typecheck is clean, the build works.
+- Checked 2026-12-24: 205 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
 ## Decided by the owner

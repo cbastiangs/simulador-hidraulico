@@ -31,6 +31,7 @@
     {:else if reach.angleProjectionM !== null}<p>La tabla solo documenta el ensayo a {table?.testAngleDeg}°. A otro ángulo la curva es un dibujo, sin distancia.</p>
     {:else if reach.referenceM !== null}<p>En directo{table?.testAngleDeg != null ? ` a ${table.testAngleDeg}°` : " (ángulo sin indicar)"} se estiman {u.l(reach.referenceM, 0)} {u.length} al caudal y presión actuales.</p>
     {:else}<p>{table ? "La presión del pitón está fuera del intervalo de ensayo." : "Este pitón no tiene tabla de alcance."}</p>{/if}
+    {#if !reach.testPoint}<p>A baja presión el dibujo se acorta como en los ensayos de otros pitones: Elkhart de {u.p(40, 0)} a {u.p(75, 0)} {u.pressure}, y Freeman desde {u.p(20, 0)}.</p>{/if}
     {#if reach.testPoint && table}
       <p>Ensayo más cercano: directo a {table.testAngleDeg}°, {u.p(reach.testPoint.pressurePsi, 0)} {u.pressure}, {u.q(reach.testPoint.flowGpm, 0)} {u.flow}. Alcance total {u.l(reach.testPoint.overallM, 0)} {u.length}, efectivo {u.l(reach.testPoint.effectiveM, 0)} {u.length}.</p>
     {/if}

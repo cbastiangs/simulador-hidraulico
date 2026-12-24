@@ -15,12 +15,11 @@ import { nozzleExitVelocityMps } from "./velocity.ts";
  *   at the documented test angle where available.
  *
  * At a tested setting or tip and within its pressure interval, straight stream, the reach is
- * stated; outside it the same curve draws an illustrative stream. Every other
- * nozzle draws an illustrative stream from one cross-maker curve, R = 14.3 · Q^0.25 m (11
- * handline points at 100 psi, within 11 %), labelled as illustrative. That
- * curve carries pressure only through the flow: the per-nozzle tables leave a
- * pressure exponent of 0.08–0.18 once Q is the actual flow, too small to
- * add a separate factor for.
+ * stated. Below the interval the drawing starts at the table's lowest pressure and shortens
+ * with `pressureShare`, the drop measured at 40–75 psi (Elkhart) and 20–40 psi (Freeman);
+ * above it the same curve goes on. Every other nozzle draws an illustrative stream from one
+ * cross-maker curve, R = 14.3 · Q₁₀₀^0.25 m at 100 psi (11 handline points, within 11 %),
+ * times `pressureShare`, with Q₁₀₀ the flow the same opening gives at 100 psi.
  *
  * A fog pattern shortens either by up to 70 % at the widest setting
  * (illustrative; no data).
@@ -119,15 +118,35 @@ export type StreamReach = {
   fitted: boolean;
 };
 
-/** The illustrative cross-maker curve: overall reach of a straight stream from its flow alone. */
-export function genericReachM(flowGpm: number) {
-  return FALLBACK.c * Math.max(0, flowGpm) ** FALLBACK.a;
+/**
+ * Reach of a fixed opening at `psi` as a share of its reach at 100 psi (MODEL.md §3.14):
+ * the exponent grows as the pressure falls. Elkhart, 17 ring settings: 0.30 at 75–125 psi and
+ * 0.42 at 40–75; Freeman, solid tips: 0.63 at 20–40.
+ */
+export function pressureShare(psi: number): number {
+  if (psi >= 75) return (psi / 100) ** 0.3;
+  if (psi >= 40) return pressureShare(75) * (psi / 75) ** 0.42;
+  return pressureShare(40) * (Math.max(0, psi) / 40) ** 0.63;
+}
+
+/** The illustrative cross-maker curve: overall reach of a straight stream from its flow and pressure. */
+export function genericReachM(flowGpm: number, nozzlePressurePsi: number) {
+  if (!(flowGpm > 0) || !(nozzlePressurePsi > 0)) return 0;
+  const flowAt100 = flowGpm * Math.sqrt(100 / nozzlePressurePsi);
+  return FALLBACK.c * flowAt100 ** FALLBACK.a * pressureShare(nozzlePressurePsi);
 }
 
 /** Overall reach of a straight stream from the nozzle's own curve, or null when it has none. */
-export function nozzleReachM(specId: string | null, flowGpm: number, nozzlePressurePsi: number) {
+export function nozzleReachM(specId: string | null, flowGpm: number, nozzlePressurePsi: number): number | null {
   const fit = specId === null ? undefined : NOZZLE_REACH[specId];
-  return fit ? fit.c * flowGpm ** fit.a * (nozzlePressurePsi / 100) ** fit.b : null;
+  if (!fit) return null;
+  const lowest = fit.psi[0];
+  // Below the table: the same opening at the lowest tested pressure, shortened by the measured drop.
+  if (nozzlePressurePsi < lowest) {
+    const flowAtLowest = flowGpm * Math.sqrt(lowest / nozzlePressurePsi);
+    return nozzleReachM(specId, flowAtLowest, lowest)! * pressureShare(nozzlePressurePsi) / pressureShare(lowest);
+  }
+  return fit.c * flowGpm ** fit.a * (nozzlePressurePsi / 100) ** fit.b;
 }
 
 /** A saved nozzle carries its equipment values as well as its catalog id. */
@@ -148,7 +167,7 @@ export function streamReach(nozzle: ScenarioNozzle, flowGpm: number, nozzlePress
     return { reachM: 0, riseScaleM: 0, levelSpanM: 0, referenceM: null, testPoint: null, angleProjectionM: null, fitted: false };
 
   const fit = reachTableFor(nozzle);
-  const straight = fit ? nozzleReachM(nozzle.specId, flowGpm, nozzlePressurePsi)! : genericReachM(flowGpm);
+  const straight = fit ? nozzleReachM(nozzle.specId, flowGpm, nozzlePressurePsi)! : genericReachM(flowGpm, nozzlePressurePsi);
   const points = fit && ("tipIn" in fit.tests ? fit.tests.points : fit.tests.settings[nozzle.ratedFlowGpm]);
   const inRange = points && nozzlePressurePsi >= points[0][0] && nozzlePressurePsi <= points[points.length - 1][0];
   const nearest = inRange ? points.reduce((best, row) =>
