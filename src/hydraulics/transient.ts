@@ -143,12 +143,12 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
   const samples: TransientSample[] = [];
   const midIdx = Math.floor(N / 2);
 
-  const record = (tSec: number, tau: number) => {
+  const sampleAt = (tSec: number, tau: number): TransientSample => {
     const profilePsi = new Array<number>(N + 1);
     for (let i = 0; i <= N; i++) {
       profilePsi[i] = H[i] * PSI_PER_METER_HEAD;
     }
-    samples.push({
+    return {
       tSec: Math.round(tSec * 1000) / 1000,
       nozzlePsi: profilePsi[N],
       midPsi: profilePsi[midIdx],
@@ -156,10 +156,12 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
       nozzleFlowGpm: Q[N] / M3S_PER_GPM,
       valveOpening: tau,
       profilePsi,
-    });
+    };
   };
 
-  record(0, 1);
+  samples.push(sampleAt(0, 1));
+  /** The highest instant since the last kept sample, so the drawn curve reaches the peak it reports. */
+  let crest: TransientSample | null = null;
 
   for (let step = 1; step <= totalSteps; step++) {
     const t = step * dt;
@@ -180,7 +182,7 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
       const cp = H[i - 1] + B * Q[i - 1] - rReach * Q[i - 1] * Math.abs(Q[i - 1]);
       const cm = H[i + 1] - B * Q[i + 1] + rReach * Q[i + 1] * Math.abs(Q[i + 1]);
       let hi = 0.5 * (cp + cm);
-      let qi = (cp - cm) / (2 * B);
+      const qi = (cp - cm) / (2 * B);
       if (hi < VAPOR_HEAD_M) {
         hi = VAPOR_HEAD_M;
         cavitationDetected = true;
@@ -221,11 +223,16 @@ export function simulateWaterHammer(input: TransientInput): TransientResult {
     Qnext = tmpQ;
 
     const nozPsi = H[N] * PSI_PER_METER_HEAD;
-    if (nozPsi > peakNozzlePsi) peakNozzlePsi = nozPsi;
+    if (nozPsi > peakNozzlePsi) {
+      peakNozzlePsi = nozPsi;
+      crest = sampleAt(t, tau);
+    }
     if (nozPsi < minNozzlePsi) minNozzlePsi = nozPsi;
 
     if (step % sampleStride === 0 || step === totalSteps) {
-      record(t, tau);
+      if (crest && crest.nozzlePsi > H[N] * PSI_PER_METER_HEAD) samples.push(crest);
+      crest = null;
+      samples.push(sampleAt(t, tau));
     }
   }
 

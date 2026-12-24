@@ -60,6 +60,16 @@ export function unavailablePumpResult(result: SeriesResult): SeriesResult {
     issues: [] };
 }
 
+/** A wye with its lines solved at one junction pressure. */
+type AtJunction = { x: number; q: number; derivative: number; children: Evaluation[] };
+/**
+ * Where the flow or the losses past a wye jump (a line that collapses, a loss
+ * that steps up): the junction pressures just before and just after. It depends
+ * on what is past the wye, never on the head above it, so one solve finds it
+ * once; found again for every head, nested wyes would multiply the search.
+ */
+type Jumps = Map<Prepared, [below: AtJunction, above: AtJunction]>;
+
 /**
  * The one solver (ARCHITECTURE.md §5.3): a compiled network, its supply
  * included. An empty tank delivers nothing; a pump finds its operating point
@@ -75,10 +85,11 @@ export function solveNetwork(network: Network, tankRemainingGal: number | null =
     return { root: empty(r.root), totalFlowGpm: 0, balanced: true, issues: [] };
   }
   if (source.pump) {
+    const jumps: Jumps = new Map();
     const pump = solvePump(source.pump, source.pressurePsi, p => {
-      const r = solveFixed(network, p); return { flowGpm: r.totalFlowGpm, balanced: r.balanced, issue: r.issues[0] };
+      const r = solveFixed(network, p, jumps); return { flowGpm: r.totalFlowGpm, balanced: r.balanced, issue: r.issues[0] };
     }, source.hydrant ?? source.pool);
-    const r = solveFixed(network, pump.pressurePsi ?? 0);
+    const r = solveFixed(network, pump.pressurePsi ?? 0, jumps);
     function annotate(node: TreeSegmentResult): TreeSegmentResult {
       return { ...node, result: { ...(pump.pressurePsi === null ? unavailablePumpResult(node.result) : node.result), pump },
         ...(pump.pressurePsi === null ? { flowGpm: 0, inletPressurePsi: null, outletPressurePsi: null } : {}),
@@ -96,7 +107,7 @@ export function solveNetwork(network: Network, tankRemainingGal: number | null =
  * accelerate the bounded search; the final energy residual is checked,
  * including discontinuous training allowances and dry-hose boundaries.
  */
-function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
+function solveFixed(network: Network, pressurePsi: number, jumps: Jumps = new Map()): ScenarioTreeResult {
   const { method, root } = network;
   const k = method.psiPerMeterOfHeight;
   const threshold = method.fittingStep?.aboveGpm ?? Infinity;
@@ -202,26 +213,44 @@ function solveFixed(network: Network, pressurePsi: number): ScenarioTreeResult {
       };
     }
     const rUp = node.resistance + node.valveResistance;
-    let low = k * node.end;
-    let high = head;
-    let lowQ = 0, highQ = 0;
-    let x = (low + high) / 2;
-    let best: { x: number; q: number; derivative: number; residual: number; children: Evaluation[] } | undefined;
-    // A finite bracket; exact zero-flow is evaluated at the static endpoint.
-    for (let iteration = 0; iteration < 64; iteration++) {
-      if (iteration === 0) x = high;
-      const children = node.children.map((child) => evaluate(child, x));
-      const q = children.reduce((sum, c) => sum + c.q, 0);
-      const derivative = children.reduce((sum, c) => sum + c.derivative, 0);
-      const residual = x + rUp * q * q + allowance(node, q) - head;
-      if (!best || Math.abs(residual) < Math.abs(best.residual)) best = { x, q, derivative, residual, children };
-      if (pressureBalanced(residual)) break;
-      if (residual > 0) { high = x; highQ = q; }
-      else { low = x; lowQ = q; }
-      if (high - low <= 1e-10) break;
-      const candidate = x - residual / (1 + 2 * rUp * q * derivative);
-      x = candidate > low && candidate < high ? candidate : (low + high) / 2;
+    // Flowing, the wye gets at most the head less the fixed losses. Where that opens no line, the water stands, as on a line alone.
+    if (node.fixed > 0 && node.children.every((child) => evaluate(child, head - node.fixed).q === 0)) {
+      const children = node.children.map((child) => evaluate(child, head));
+      const still = stopped(node, head, false, false);
+      if (children.every((child) => child.q === 0)) return { ...still, children };
+      return { ...still, issue: { code: "allowance-gap", segmentId: node.id, residualPsi: head - k * node.end } };
     }
+    const at = (x: number): AtJunction => {
+      const children = node.children.map((child) => evaluate(child, x));
+      return { x, q: children.reduce((sum, c) => sum + c.q, 0), derivative: children.reduce((sum, c) => sum + c.derivative, 0), children };
+    };
+    const residualOf = ({ x, q }: AtJunction) => x + rUp * q * q + allowance(node, q) - head;
+    let low: AtJunction | undefined, high: AtJunction | undefined;
+    let best: AtJunction & { residual: number } | undefined;
+    const keep = (point: AtJunction) => {
+      const residual = residualOf(point);
+      if (!best || Math.abs(residual) < Math.abs(best.residual)) best = { ...point, residual };
+      if (residual > 0) high = point; else low = point;
+      return residual;
+    };
+    const known = jumps.get(node);
+    if (known && residualOf(known[0]) < 0 && residualOf(known[1]) > 0) known.forEach(keep);
+    else {
+      let x = head;
+      // A finite bracket; exact zero-flow is evaluated at the static endpoint.
+      for (let iteration = 0; iteration < 64; iteration++) {
+        const point = at(x);
+        const residual = keep(point);
+        if (pressureBalanced(residual)) break;
+        const [from, to] = [low?.x ?? k * node.end, high?.x ?? head];
+        if (to - from <= 1e-10) break;
+        const candidate = x - residual / (1 + 2 * rUp * point.q * point.derivative);
+        x = candidate > from && candidate < to ? candidate : (from + to) / 2;
+      }
+      // Only a bracket closed onto the jump is kept; an unfinished search would hide a balance inside it.
+      if (low && high && high.x - low.x <= 1e-10 && !pressureBalanced(best!.residual)) jumps.set(node, [low, high]);
+    }
+    const [lowQ, highQ] = [low?.q ?? 0, high?.q ?? 0];
     const solved = best!;
     const minimum = minimumPressure(node, head, solved.q);
     if (solved.q > 0 && minimum < -PRESSURE_TOLERANCE_PSI) {

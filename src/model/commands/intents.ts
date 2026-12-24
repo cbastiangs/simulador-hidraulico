@@ -1,4 +1,4 @@
-import type { FittingKind, MethodId } from "../../hydraulics/references.ts";
+import { HOSE_SIZES, type FittingKind, type MethodId } from "../../hydraulics/references.ts";
 import type { LineData, Scenario } from "../../hydraulics/scenario.ts";
 import type { WyeDevice } from "../../hydraulics/catalog.ts";
 import { WATEROUS_CX } from "../../hydraulics/pump.ts";
@@ -127,6 +127,14 @@ function lineEdit(
   return tree === scenario ? failed("edit-refused") : changed(tree);
 }
 
+/** An edit of the line's nozzle. An outlet without a hose has none, and an open end has no bale. */
+function nozzleEdit(scenario: Scenario, path: BranchPath, change: (view: LineView) => LineData, bale = false): IntentOutcome {
+  const view = viewOf(scenario, path);
+  if (view && !view.line.sections.length) return failed("line-needs-section");
+  if (view && bale && view.line.nozzle.design === "open-end") return failed("open-end-has-no-bale");
+  return lineEdit(scenario, path, change);
+}
+
 function sectionOf(view: LineView, id: string): number | null {
   const index = sectionIndex(view.line, id);
   return index < 0 ? null : index;
@@ -250,10 +258,10 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       });
 
     case "set-nozzle-open":
-      return lineEdit(scenario, intent.line, (view) => edit.setNozzleOpen(view.line, intent.open));
+      return nozzleEdit(scenario, intent.line, (view) => edit.setNozzleOpen(view.line, intent.open), true);
 
     case "toggle-nozzle":
-      return lineEdit(scenario, intent.line, (view) => edit.setNozzleOpen(view.line, !view.line.nozzle.open));
+      return nozzleEdit(scenario, intent.line, (view) => edit.setNozzleOpen(view.line, !view.line.nozzle.open), true);
 
     case "set-nozzle-setting":
       return lineEdit(scenario, intent.line, (view) => edit.setNozzleSetting(view.line, intent.flowGpm));
@@ -265,10 +273,10 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
       return lineEdit(scenario, intent.line, (view) => edit.setNozzleAim(view.line, intent.aimDeg));
 
     case "set-nozzle-spec":
-      return lineEdit(scenario, intent.line, (view) => edit.setNozzleSpec(view.line, intent.specId));
+      return nozzleEdit(scenario, intent.line, (view) => edit.setNozzleSpec(view.line, intent.specId));
 
     case "set-nozzle-rating":
-      return lineEdit(scenario, intent.line, (view) => edit.setNozzleRating(view.line, {
+      return nozzleEdit(scenario, intent.line, (view) => edit.setNozzleRating(view.line, {
         ...(intent.ratedFlowGpm === undefined ? {} : { ratedFlowGpm: intent.ratedFlowGpm }),
         ...(intent.ratedPressurePsi === undefined ? {} : { ratedPressurePsi: intent.ratedPressurePsi }),
       }));
@@ -410,6 +418,7 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
     case "connect-outlet": {
       const segment = branch.segmentAt(scenario, intent.path);
       if (!segment || !branch.isEmptyOutlet(segment)) return failed("unknown-outlet");
+      if (intent.hoseSizeId !== undefined && !HOSE_SIZES.some((size) => size.id === intent.hoseSizeId)) return failed("unknown-target");
       const next = branch.connectOutlet(scenario, intent.path, intent.hoseSizeId);
       return next === scenario ? failed("unknown-outlet") : changed(next, { path: intent.path, select: null, refit: true });
     }

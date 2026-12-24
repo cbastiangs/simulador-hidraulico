@@ -183,7 +183,7 @@ export function disconnectLimit(scenario: Scenario, path: readonly string[]): Br
 export function disconnectOutlet(scenario: Scenario, path: readonly string[]): Scenario {
   if (!path.length || disconnectLimit(scenario, path)) return scenario;
   return editSegment(scenario, path, (segment) => {
-    const { wye: _, ...rest } = segment as ScenarioBranch;
+    const { wye: _, opening: __, ...rest } = segment as ScenarioBranch;
     return { ...rest, open: false, sections: [], nozzle: { ...segment.nozzle, design: "open-end", open: true } };
   });
 }

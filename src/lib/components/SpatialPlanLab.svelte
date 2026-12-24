@@ -192,7 +192,7 @@
     });
   }
 
-  function swapLineHoseSize(hoseSizeId: "1.5" | "2.5") {
+  function swapLineHoseSize(hoseSizeId: "1-1/2" | "2-1/2") {
     for (const s of line.sections) {
       if (s.id) onIntent({ kind: "set-section-hose", line: path, sectionId: s.id, hoseSizeId });
     }
@@ -716,10 +716,10 @@
         <button type="button" class="btn" onclick={() => addHoseLength(30)}>+ 30 m manguera</button>
       </div>
       <div class="btn-row">
-        <button type="button" class="btn" class:on={mainDiameterIn < 2} onclick={() => swapLineHoseSize("1.5")}>
+        <button type="button" class="btn" class:on={mainDiameterIn < 2} onclick={() => swapLineHoseSize("1-1/2")}>
           Usar 1½″
         </button>
-        <button type="button" class="btn" class:on={mainDiameterIn >= 2.5} onclick={() => swapLineHoseSize("2.5")}>
+        <button type="button" class="btn" class:on={mainDiameterIn >= 2.5} onclick={() => swapLineHoseSize("2-1/2")}>
           Usar 2½″
         </button>
       </div>

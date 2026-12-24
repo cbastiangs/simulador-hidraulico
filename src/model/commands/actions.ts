@@ -312,6 +312,7 @@ export const ACTIONS: Action[] = [
     label: (c) => (c.scenario.nozzle.design === "open-end" ? "attach-nozzle" : "detach-nozzle"),
     on: ["nozzle"],
     menu: true,
+    blocked: (c) => (c.view.line.sections.length ? null : "line-needs-a-section"),
     run: (c) => ({ line: c.scenario.nozzle.design === "open-end" ? edit.attachNozzle(c.scenario) : edit.removeNozzle(c.scenario) }),
   },
 
@@ -322,6 +323,7 @@ export const ACTIONS: Action[] = [
     label: "insert-section-at-outlet",
     on: ["pump"],
     menu: true,
+    blocked: (c) => (c.view.line.sections.length ? null : "line-needs-a-section"),
     run: (c) => insertAt(c, 0),
   },
   {

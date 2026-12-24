@@ -359,11 +359,14 @@ export function setNozzleRating<T extends LineData>(
   const typedFlow = rating.ratedFlowGpm !== undefined;
   // Retain a stored physical inlet when editing the rating. Legacy custom
   // nozzles without one keep their unspecified fit. A typed rating is fog.
-  const { design: _d, tipIn: _t, ...fog } = nozzle;
+  const { design: _d, tipIn: _t, minFlowGpm, maxFlowGpm, ...fog } = nozzle;
+  // The band of flows belongs to an automatic nozzle, which a typed flow ends.
+  const band = typedFlow || minFlowGpm === undefined || maxFlowGpm === undefined ? {} : { minFlowGpm, maxFlowGpm };
   return pruneAdapters({
     ...scenario,
     nozzle: {
       ...fog,
+      ...band,
       specId: null,
       design: "fog",
       kind: typedFlow ? "fixed-orifice" : nozzle.kind,

@@ -1,5 +1,4 @@
 import type { WyeDevice } from "../../hydraulics/catalog.ts";
-import { HOSE_SIZES } from "../../hydraulics/references.ts";
 import { joints, type LineData, type Scenario } from "../../hydraulics/scenario.ts";
 import * as branch from "./branch.ts";
 import * as edit from "./edit.ts";
@@ -132,7 +131,7 @@ export function spotsFor(piece: PieceId, view: LineView, tree: Scenario): SpotOp
   } else if (piece === "fog" || piece === "smooth-bore") {
     const id = edit.defaultNozzleId(line.sections, piece);
     const same = line.nozzle.design !== "open-end" && line.nozzle.specId === id;
-    out.push({ spot: { kind: "joint", index: n }, label: { kind: "add-nozzle", design: piece, replacing: line.nozzle.design !== "open-end" }, blocked: same ? "nozzle-already" : null });
+    out.push({ spot: { kind: "joint", index: n }, label: { kind: "add-nozzle", design: piece, replacing: line.nozzle.design !== "open-end" }, blocked: n === 0 ? "line-needs-section" : same ? "nozzle-already" : null });
   } else {
     // The eraser: hoses, wyes, hand-placed fittings, the nozzle.
     line.sections.forEach((_, i) => {
@@ -205,6 +204,13 @@ export function removalFor(selection: Selection, view: LineView, tree: Scenario)
 /** The hose's published size on section `i`, by the piece's catalog id. */
 const sized = (line: LineData, i: number, hoseSizeId: string) => edit.setSectionHose(line, i, hoseSizeId);
 
+/** A hose, with the nozzle it kept, on an outlet that has none. */
+function connectAt(tree: Scenario, path: string[], hoseSizeId: string): Placed {
+  const next = branch.connectOutlet(tree, path, hoseSizeId);
+  const id = branch.segmentAt(next, path)?.nozzle.id;
+  return { tree: { tree: next, path }, select: id === undefined ? undefined : { kind: "nozzle", id } };
+}
+
 /** Drops the piece on the spot. A spot `spotsFor` didn't offer, or offered blocked, changes nothing. */
 export function place(piece: PieceId, spot: Spot, view: LineView, tree: Scenario): Placed {
   const line = view.line;
@@ -214,6 +220,7 @@ export function place(piece: PieceId, spot: Spot, view: LineView, tree: Scenario
   const n = line.sections.length;
   const hose = HOSE_OF[piece];
   const device = DEVICE_OF[piece];
+  if (hose && (spot.kind === "outlet" || n === 0)) return connectAt(tree, spot.kind === "outlet" ? spot.path : view.path, hose);
   if (hose && spot.kind === "joint") {
     const j = spot.index;
     // At a wye the hose goes before it, into the run that ends there.
@@ -222,15 +229,6 @@ export function place(piece: PieceId, spot: Spot, view: LineView, tree: Scenario
     const next = sized(edit.insertSection(line, j), j, hose);
     const neighbor = line.sections[Math.min(j, line.sections.length - 1)] ?? line.sections.at(-1);
     return { line: next, anchor: anchorAt(view, at), select: neighbor?.id === undefined ? undefined : { kind: "section", id: neighbor.id } };
-  }
-  if (hose && spot.kind === "outlet") {
-    const connected = branch.connectOutlet(tree, spot.path);
-    const next = branch.editSegment(connected, spot.path, (s) => {
-      const size = HOSE_SIZES.find((h) => h.id === hose)!;
-      return { ...s, sections: s.sections.map((x) => ({ ...x, hoseSizeId: size.id, diameterIn: size.nominalDiameterIn, frictionCoefficient: size.frictionCoefficient })) };
-    });
-    const segment = branch.segmentAt(next, spot.path);
-    return { tree: { tree: next, path: spot.path }, select: segment?.nozzle.id === undefined ? undefined : { kind: "nozzle", id: segment.nozzle.id } };
   }
   if (device && spot.kind === "joint") {
     const upstream = line.sections[spot.index - 1];

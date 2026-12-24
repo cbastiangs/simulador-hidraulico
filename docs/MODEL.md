@@ -77,8 +77,19 @@ endpoints with opposite residual signs, and rechecks the returned pressure
 residual (absolute tolerance 10⁻⁷ psi, shared with the tree solver). A fixed
 allowance that consumes all available head has no positive-flow root: report
 zero delivery and `allowance-gap`, not an infinitesimal flow with negative
-nozzle pressure. An unbracketed or non-finite solve reports `pressure-balance`.
+nozzle pressure. The same holds at a wye: when the head less its fixed losses
+opens none of its lines, the water stands there and the rest of the lay is
+solved with that line at zero (2026-12-23; before, such a line was reported as
+collapsed, and a lay that balances without it could be missed). An unbracketed
+or non-finite solve reports `pressure-balance`.
 The code has no closed-source object.
+
+**Jumps past a wye are found once (2026-12-23).** The junction pressure at which a
+line collapses or a loss steps up depends only on what is past the wye, so
+`tree.ts` keeps it for the whole solve. It is kept only
+when the search closed fully onto the jump. Searched again for every head, four
+nested wyes with a falling last line took 2.3 s; they take 0.1 s (2026-12-24).
+Lays that balanced before give the same flow (7,500 random lays).
 
 **Built for the 350 gpm step (2026-10-16).** `solveSeriesLine` checks the
 step before searching: at the step's flow Qs it takes the pressure left
