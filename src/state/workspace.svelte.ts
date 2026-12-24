@@ -238,10 +238,11 @@ export class Workspace {
     }
   }
 
-  replace(next: AppDocument, key = "", nowMs = performance.now()): void {
+  /** `held`: a part still in someone's hand, whose edits are one step however long they take. */
+  replace(next: AppDocument, key = "", nowMs = performance.now(), held = false): void {
     if (next === this.active) return;
     const previous = this.active;
-    this.record(key, nowMs);
+    this.record(key, nowMs, held);
     if (!sameTank(previous.scenario.source.tank, next.scenario.source.tank)) {
       this.runState = startRun(next.scenario.source.tank);
     }
@@ -263,7 +264,7 @@ export class Workspace {
     const next = withScenario(this.active, withElementIds(outcome.scenario));
     const before = this.active.exercise?.assignments.length ?? 0;
     const after = next.exercise?.assignments.length ?? 0;
-    this.replace(next, intentKey(intent));
+    this.replace(next, intentKey(intent), performance.now(), intent.kind === "move-coupling" && intent.drag !== undefined);
     if (this.liveTimeline.active) {
       const sol = this.solveCurrent();
       const frame = frameFromSolve(
@@ -317,6 +318,14 @@ export class Workspace {
     this.past = this.past.slice(0, -1);
     this.restoreEntry(entry);
     return hasContext ? "context" : "edit";
+  }
+
+  /** Puts back what this drag has moved so far, as if its part had not been touched. */
+  takeBack(drag: string): void {
+    const entry = this.past.at(-1);
+    if (!entry || !this.burstKey.endsWith(`:${drag}`)) return;
+    this.past = this.past.slice(0, -1);
+    this.restoreEntry(entry);
   }
 
   redo(): "context" | "edit" | null {
@@ -619,9 +628,9 @@ export class Workspace {
     this.saveTimer = undefined;
   }
 
-  private record(key: string, nowMs: number): void {
+  private record(key: string, nowMs: number, held: boolean): void {
     const sameBurst =
-      key !== "" && key === this.burstKey && nowMs - this.burstAt < BURST_MS;
+      key !== "" && key === this.burstKey && (held || nowMs - this.burstAt < BURST_MS);
     if (!sameBurst) this.remember(false);
     this.burstKey = key;
     this.burstAt = nowMs;

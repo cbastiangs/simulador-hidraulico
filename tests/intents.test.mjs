@@ -104,6 +104,10 @@ test("intent keys group one field but not separate actions", () => {
     intentKey({ kind: "set-name", name: "a" }),
     intentKey({ kind: "set-name", name: "b" }),
   );
+  // One press of the pointer is one step, and the next press on the same part is another.
+  const drag = (id, runM) => intentKey({ kind: "move-coupling", line: [], sectionId, runM, elevationM: 0, drag: id });
+  assert.equal(drag("1", 4), drag("1", 9));
+  assert.notEqual(drag("1", 4), drag("2", 4));
   assert.equal(intentKey({ kind: "action", id: "hose.split", target: { kind: "section", id: sectionId }, line: [], requiredPsi: null }), "");
   // A tap is its own undo step: two quick gate taps must not merge into a no-op step.
   assert.equal(intentKey({ kind: "toggle-gate", path: ["a"] }), "");
