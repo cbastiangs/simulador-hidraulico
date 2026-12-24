@@ -4,7 +4,7 @@
  * Drawing only: the landing point is never shown as a distance or called reach.
  */
 
-import { DEFAULT_AIM_DEG } from "$hydraulics/scenario.ts";
+import { DEFAULT_AIM_DEG, type ScenarioNozzle } from "$hydraulics/scenario.ts";
 import { arcPoint } from "./labels.ts";
 
 export type StreamPoint = { x: number; y: number };
@@ -40,6 +40,34 @@ export function drawnStream(levelSpanM: number, aimDeg: number, heightM: number)
     points.push({ x: spanM + d, y: slope * d + bend * d * d });
   }
   return { points, spanM, riseM, landM: spanM + fallM };
+}
+
+/**
+ * How poor the stream looks, 0 to 1 (MODEL.md §3.14, illustrative): sound down
+ * to 95 % of the nozzle's rated pressure, where the warning starts, and fully
+ * broken at 40 %. An open end has no rating.
+ */
+export function streamWeakness(nozzle: Pick<ScenarioNozzle, "design" | "ratedPressurePsi">, psi: number) {
+  if (nozzle.design === "open-end" || !(psi > 0)) return 0;
+  return Math.min(1, Math.max(0, (0.95 - psi / nozzle.ratedPressurePsi) / 0.55));
+}
+
+/** Dashes for a weak stream's core: whole near the tip, then shorter pieces further apart. Null when it is sound. */
+export function brokenCore(points: readonly StreamPoint[], weakness: number, unit: number) {
+  if (weakness < 0.01) return null;
+  let length = 0;
+  for (let i = 1; i < points.length; i++) length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  const whole = length * (1 - 0.8 * weakness);
+  const dashes = [whole];
+  for (let gone = whole; gone < length && dashes.length < 200; ) {
+    const along = (gone - whole) / (length - whole);
+    const gap = unit * (0.7 + 1.5 * along * weakness);
+    const piece = unit * (0.15 + 1.9 * (1 - along));
+    dashes.push(gap, piece);
+    gone += gap + piece;
+  }
+  // The last gap runs past the end, so the pattern never starts again.
+  return [...dashes, length].map((n) => n.toFixed(2)).join(" ");
 }
 
 const at = (n: number) => n.toFixed(2);

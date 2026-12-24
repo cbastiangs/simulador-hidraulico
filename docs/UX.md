@@ -723,12 +723,10 @@ street on a phone. The drawer always has every control, so nobody has to drag.
   an unsupported pressure or nozzle `Dibujo ilustrativo`, both without metres. This
   replaces `Proyección ≈ X m · sin validar` and `Dibujo ilustrativo · X m`. The stream
   falls to the ground (MODEL.md §3.14).
-- **Turning the ring says what it cost** (owner, 2026-12-24). The pump never moves by
-  itself, so a wider ring gives more flow and less nozzle pressure. One line under the
-  ring says both and which one the reach followed:
-  `De 95 a 125: +7 gpm y −16 psi en el pitón. El chorro llega menos.` (`llega más lejos`,
-  `El alcance casi no cambia` within 3 %). It leaves when anything else changes. Under
-  75 % of the rated pressure the warning adds `Presión baja: el chorro pierde alcance`.
+- **One warning for a nozzle short of pressure** (owner, 2026-12-24):
+  `72 psi, necesita 100. Da 106 gpm, no 125`. It replaces a line that said what turning the
+  ring did to the reach: beside this warning it could say the stream reached further and
+  lost reach at once. The panel praises no setting for its reach.
 - **Where today's other controls go** (owner, 2026-12-22):
 
 | Control | New place |
@@ -1676,6 +1674,8 @@ An unsupported span is labelled “Dibujo ilustrativo” to identify what the
 ruler measures. The details also give the closest published test on the chosen ring setting or tip, with its pressure, flow, overall and effective reach.
 A label rides the visible part of its arc, whole or not at all (§2, "Labels
 stay with what they name").
+A nozzle short of its rated pressure draws a broken stream, more so the lower it is
+(owner, 2026-12-24), so a long reach does not look like a good setting.
 A wider fog thickens the arc's halo and shortens it. Text, strokes and drops
 keep their screen size where the nozzle icon shrinks (from zoom 1.2 down).
 The world reserves room past each line for its stream at the nozzle's

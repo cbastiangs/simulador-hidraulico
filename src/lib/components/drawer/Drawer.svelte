@@ -6,7 +6,7 @@
   import { removalFor } from "$lib/format/pieces.ts";
   import { branchReasonText } from "$lib/format/reasons.ts";
   import { jointName, sizeLabel } from "$lib/names.ts";
-  import { enduranceLabel, idealPumpPsi, isUnderRated, isWeakStream } from "$lib/readings.ts";
+  import { enduranceLabel, idealPumpPsi, isUnderRated } from "$lib/readings.ts";
   import { elevationPressurePsi } from "$hydraulics/line.ts";
   import { METHODS } from "$hydraulics/references.ts";
   import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
@@ -271,7 +271,7 @@
               </button>
               {#if nozzleOpen && !openEnd}<button type="button" class="st-small" title={removal(nozzleTarget).label} onclick={() => remove(nozzleTarget)}><span>Quitar</span></button>{/if}
             </Row>
-            {#if low}<Row water={nozzleOpen}><span class="st-warn why"><Icon name="warn" size={20} />Da {u.q(nozzleFlow, 0)} {u.flow}, no {u.q(resolvedNozzle(scenario.sections, scenario.nozzle).ratedFlowGpm, 0)}{#if nozzleOpen && isWeakStream(scenario.nozzle, result.state, nozzlePsi)}. Presión baja: el chorro pierde alcance{/if}</span></Row>
+            {#if low}{@const rated = resolvedNozzle(scenario.sections, scenario.nozzle)}<Row water={nozzleOpen}><span class="st-warn why"><Icon name="warn" size={20} />{u.p(nozzlePsi, 0)} {u.pressure}, necesita {u.p(rated.ratedPressurePsi, 0)}. Da {u.q(nozzleFlow, 0)} {u.flow}, no {u.q(rated.ratedFlowGpm, 0)}</span></Row>
             {:else if result.state === "no-pressure"}<Row><span class="st-warn why"><Icon name="warn" size={20} />La bomba no llega hasta el punto más alto</span></Row>{/if}
             {#if nozzleOpen}<NozzlePart {scenario} {view} {tree} {floorM} {result} flowGpm={nozzleFlow} {nozzlePsi} inletLossPsi={known ? applianceLoss(count) : null} {onIntent} />{/if}
           </div>

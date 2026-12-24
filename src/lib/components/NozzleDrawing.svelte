@@ -5,7 +5,7 @@
   import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
   import type { NozzleArt } from "$lib/nozzle-art/types.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
-  import { drawnStream, polyline, sprayOutline } from "$lib/canvas/stream.ts";
+  import { brokenCore, drawnStream, polyline, sprayOutline } from "$lib/canvas/stream.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
   // (nozzle-art/, owner 2026-10-19) when one is drawn — its shell, its shutoff
@@ -38,7 +38,7 @@
     small?: boolean;
     measureSpan?: boolean;
     /** The stream (Canvas.svelte jetOf): the engine's span, how far below the inlet the ground is and icon units per metre. The canvas places its label (canvas/labels.ts). */
-    jet?: { levelSpanM: number; groundUnits: number | null; vScale: number; tiltDeg: number; fitted: boolean; unitsPerM: number; screen: number; drops: WaterMotion } | null;
+    jet?: { levelSpanM: number; weakness: number; groundUnits: number | null; vScale: number; tiltDeg: number; fitted: boolean; unitsPerM: number; screen: number; drops: WaterMotion } | null;
     /** The canvas's shared water clock (water-motion.ts). */
     waterPhase?: (node: SVGPathElement, value: WaterMotion) => { update(v: WaterMotion): void; destroy(): void };
   } = $props();
@@ -59,6 +59,7 @@
   // Ease the size as flow changes. Read aim directly so the water always
   // leaves along the barrel while the operator moves the angle control.
   const levelSpan = Tween.of(() => jet?.levelSpanM ?? 0, { duration: 300 });
+  const weakness = Tween.of(() => jet?.weakness ?? 0, { duration: 300 });
   const pattern = Tween.of(() => (fog && anatomy.pattern ? nozzle.pattern : 0), { duration: 200 });
 
   // Stations along the axis, hose at 0: valve body to 22, the gallonage ring
@@ -92,7 +93,9 @@
     const points = drawn.points.map((p) => ({ x: p.x * unitsPerM, y: p.y * unitsPerM * vScale }));
     if (points.length < 2) return null;
     // A fog pattern opens the spray and thins its core.
-    const spray = sprayOutline(points, 0.09 * unitsPerM, 0.027 + 0.2 * pattern.current);
+    const weak = weakness.current;
+    const spray = sprayOutline(points, 0.09 * unitsPerM, 0.027 + 0.2 * pattern.current + 0.02 * weak);
+    const core = Math.max(0.36 * unitsPerM, 3.4 * jet.screen) * (1 - 0.4 * weak);
     // Drops: a streak a third of their spacing, centred on their place.
     const gap = jet.drops.gapPx;
     const w = Math.min(1.8 * jet.screen, 0.4 * gap);
@@ -100,6 +103,9 @@
     return {
       d: polyline(points),
       spray,
+      core,
+      // Lengths in the core's own widths, so pieces stay apart at any zoom.
+      broken: brokenCore(points, weak, 2 * core),
       ground: drawn.landM === null ? null : ground,
       land: drawn.landM === null ? null : drawn.landM * unitsPerM,
       span: drawn.spanM * unitsPerM,
@@ -129,7 +135,7 @@
       {/if}
       <g clip-path={stream.ground !== null ? `url(#${groundId})` : undefined}>
         <path class="spray" d={stream.spray} />
-        <path class="stream" d={stream.d} stroke-width={Math.max(0.36 * jet.unitsPerM, 3.4 * stream.px)} opacity={1 - 0.45 * pattern.current} />
+        <path class="stream" d={stream.d} stroke-width={stream.core} stroke-dasharray={stream.broken} opacity={1 - 0.45 * pattern.current} />
         {#if waterPhase && stream.drops.gapPx > 0}
           <path class="drops" d={stream.d} stroke-width={stream.w} stroke-dasharray={stream.dasharray} use:waterPhase={stream.drops} />
         {/if}

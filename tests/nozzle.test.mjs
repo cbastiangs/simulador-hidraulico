@@ -137,16 +137,14 @@ for (const specId of Object.keys(NOZZLE_REACH)) {
   });
 }
 
-test("stream.reach generic: R = 14.3·Q^0.25 m, illustrative, against published overall reach at 100 psi", () => {
-  // Akron Turbojet table (32°), Elkhart Chief XD chart (32°), Fire Armour's Protek 368 table.
-  const published = [
-    [125, 46], [95, 46], [125, 50], [150, 52], [200, 55], // Akron 1720, 1723P
-    [125, 43], [250, 56], // Elkhart Chief XD mid, high tip
-    [95, 45], [125, 48], [150, 51], [200, 54], // Protek 368
-  ];
-  for (const [gpm, metres] of published) near(genericReachM(gpm, 100), metres, 0.12 * metres);
-  const generic = catalogNozzle("fog-150");
-  near(streamReach(generic, 125, 100).reachM, 47.81, 0.01);
+test("stream.reach generic: R = 7.1·Q^0.37 m, illustrative, between the makers' overall reach at 100 psi", () => {
+  // ELK-CHIEF-XD-MID-TIP repeats the MID row at 125 gpm.
+  const rows = reachRows.filter((r) => r.kind === "overall" && r.psi === 100 && r.gpm <= 250 && r.id !== "ELK-CHIEF-XD-MID-TIP");
+  assert.equal(rows.length, 31);
+  const off = rows.map((r) => genericReachM(r.gpm, 100) / r.metres - 1);
+  assert.ok(Math.max(...off) < 0.28 && Math.min(...off) > -0.18, `${Math.min(...off)} to ${Math.max(...off)}`);
+  const generic = catalogNozzle("combination-selectable", { ratedFlowGpm: 125 });
+  near(streamReach(generic, 125, 100).reachM, 42.38, 0.01);
   assert.equal(streamReach({ ...generic, aimDeg: 60 }, 125, 100).angleProjectionM, null);
 });
 

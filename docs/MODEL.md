@@ -1163,9 +1163,12 @@ curve within 6 % of every row of its own table.
   under “Pressure, on its own” replaces the curve.
 - **Every other nozzle** (TFT G-Force, Akron Assault 48634028, MAFCO SS402,
   generic fog, the other smooth-bore tips, open end) draws an illustrative
-  stream from the cross-maker curve **R = 14.3 · Q^0.25** m at 100 psi (`published`
-  fit to the 11 "overall" handline rows at 100 psi: Akron 1720/1723P,
-  Elkhart Chief XD, Protek 368; 95–250 gpm, max error 11 %, rms 4 %),
+  stream from the cross-maker curve **R = 7.1 · Q^0.37** m at 100 psi (`published`
+  fit to the 31 "overall" fog rows at 100 psi, 30–250 gpm, each of 8 nozzles counting the
+  same: Akron 1720/1723P, Protek 368, Elkhart 4000-10, SFL, SFM and two Chief XD; 17 %
+  short to 27 % long, rms 14 %: makers differ that much. Until 2026-12-24 it was
+  14.3 · Q^0.25, from 11 rows of the longest-reaching nozzles at 95 gpm and up, 15 % long
+  for the 1720's 30 gpm ring and 40 % for the SFL's 125),
   with the ruler labelled as illustrative. No matching reach curve exists for those nozzles (SOURCES.md records
   where we looked); the generic 1″ and 1⅛″ tips also use the illustrative curve. Protek publishes
   1″ measurements for its own multi-purpose handline.
@@ -1186,7 +1189,7 @@ curve within 6 % of every row of its own table.
   - **Below its table:** R(NP) = R(P₀) · S(NP) / S(P₀), P₀ the lowest tested
     pressure and R(P₀) the nozzle's own curve there, at the flow the same opening
     gives. No jump at P₀.
-  - **Without a table:** R = 14.3 · Q₁₀₀^0.25 · S(NP), Q₁₀₀ = Q · √(100/NP).
+  - **Without a table:** R = 7.1 · Q₁₀₀^0.37 · S(NP), Q₁₀₀ = Q · √(100/NP).
   - *Fit:* the curve is within 4 % of 16 of the 17 Elkhart settings at 40 and
     50 psi; Chief XD at 95 gpm loses less and is up to 13 % off. Within 3 points of
     Freeman at 20 and 30 psi.
@@ -1203,15 +1206,19 @@ curve within 6 % of every row of its own table.
   - *History:* until 2026-11-06 the drawing's length was Q / rated Q, which is √(NP /
     rated NP): right about pressure, blind to the ring, and in pixels. From then to
     2026-12-24 the curves carried pressure almost only through the flow.
+- **A nozzle short of pressure looks weak** (owner, 2026-12-24): the drawn core breaks
+  into pieces, thinner and further apart, from 95 % of its rated pressure down to 40 %,
+  where only the first fifth is whole. `convention`, illustrative: reach says how far
+  water lands, not how good the stream is, and no source here measures that. It changes
+  no figure. An open end has no rating and never looks weak.
 - **Pattern** × (1 − 0.7 · pattern), fog only: `convention`, illustrative;
   a wide fog carries a fraction of a straight stream.
 - Effective reach runs ~3 m shorter (cross-maker fit 13.7 · Q^0.25, 10
   rows; 1720 alone 8.27 · Q^0.349 · (NP/100)^0.112, 4.5 %). The TFT rows
-  (no reach kind stated) read 7–12 % under the cross-maker curve; the EN
-  15182 G-Force rows at 87 psi read 7–39 % under it.
+  (no reach kind stated) and the EN 15182 G-Force rows at 87 psi are not in the fit.
 - Data not used: the Akromatic 5160 (automatic, not a catalog option until `nozzle.automatic`,
   ⏳ M2), and the TFT handline charts beyond their headline points (images).
-- Q^0.25 to Q^0.33: doubling the flow adds 19–26 % reach. Drag-limited, so
+- Q^0.26 to Q^0.37: doubling the flow adds 20–29 % reach. Drag-limited, so
   not the ballistic R = v²·sin 2θ / g (37 m/s at 100 psi would give 125 m
   at 32°; manual pp. 76–77).
 - Each nozzle stores an optional aim above horizontal (0–90°, default 32°).

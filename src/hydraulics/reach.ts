@@ -18,7 +18,7 @@ import { nozzleExitVelocityMps } from "./velocity.ts";
  * stated. Below the interval the drawing starts at the table's lowest pressure and shortens
  * with `pressureShare`, the drop measured at 40–75 psi (Elkhart) and 20–40 psi (Freeman);
  * above it the same curve goes on. Every other nozzle draws an illustrative stream from one
- * cross-maker curve, R = 14.3 · Q₁₀₀^0.25 m at 100 psi (11 handline points, within 11 %),
+ * cross-maker curve, R = 7.1 · Q₁₀₀^0.37 m at 100 psi (8 nozzles, 30–250 gpm, up to 27 % off one),
  * times `pressureShare`, with Q₁₀₀ the flow the same opening gives at 100 psi.
  *
  * A fog pattern shortens either by up to 70 % at the widest setting
@@ -99,7 +99,7 @@ export const NOZZLE_REACH: Readonly<Record<string, NozzleReach>> = {
 };
 
 const defaultAngle = DEFAULT_AIM_DEG * Math.PI / 180;
-const FALLBACK = { c: 14.3, a: 0.25 };
+const FALLBACK = { c: 7.1, a: 0.37 };
 
 export type StreamReach = {
   /** Horizontal span of the drawing, anchored to overall reach for a fitted stream. */

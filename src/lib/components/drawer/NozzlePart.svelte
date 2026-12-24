@@ -2,8 +2,7 @@
   import { u } from "$lib/display-units.svelte.ts";
   import { labelOfSpec } from "$lib/format/nozzles.ts";
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
-  import { ringChangeText, type NozzlePoint } from "$lib/readings.ts";
-  import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
+  import { reachTableFor } from "$hydraulics/reach.ts";
   import { couplingOf, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { Intent } from "../../../model/commands/intents.ts";
@@ -66,21 +65,6 @@
     return `Regula solo, de ${u.q(automatic.min, 0)} a ${u.q(automatic.max, 0)} ${u.flow}`;
   });
 
-  // The ring's last turn, explained until anything else changes: the pump stays where it was,
-  // so more flow costs pressure at the nozzle, and the hose decides which one the reach follows.
-  const point = $derived<NozzlePoint | null>(water && nozzlePsi !== null && nozzlePsi > 0
-    ? { ring: n.ratedFlowGpm, flowGpm, psi: nozzlePsi, reachM: streamReach(n, flowGpm, nozzlePsi).levelSpanM } : null);
-  /** The lay without this ring's setting and the tank's level, which drains by itself. */
-  const others = $derived(JSON.stringify(tree, (key, value) => key === "remainingGal" ? undefined
-    : key === "nozzle" && value.id === n.id ? { ...value, ratedFlowGpm: 0 } : value));
-  let turned = $state.raw<{ from: NozzlePoint; others: string } | null>(null);
-  const turnText = $derived(turned && point && turned.others === others && turned.from.ring !== point.ring ? ringChangeText(turned.from, point, u) : "");
-  function setRing(flow: number) {
-    if (flow === n.ratedFlowGpm) return;
-    turned = point && { from: point, others };
-    onIntent({ kind: "set-nozzle-setting", line, flowGpm: flow });
-  }
-
   const setRating = (r: { ratedFlowGpm?: number; ratedPressurePsi?: number }) => onIntent({ kind: "set-nozzle-rating", line, ...r });
   const setAim = (aimDeg: number) => onIntent({ kind: "set-nozzle-aim", line, aimDeg });
 </script>
@@ -107,9 +91,8 @@
     {#if many}<Row {water} height={30}><span class="label">Caudal, {u.flow}</span></Row>{/if}
     <Row {water} height={58}>
       {#if !many}<span class="label">Caudal<small>{u.flow}</small></span>{/if}
-      <Stops label={`Caudal del anillo, ${u.flow}`} width={many ? 262 : n.settingsGpm.length * 48} options={n.settingsGpm.map((q) => ({ value: q, text: u.q(q, 0), on: q === n.ratedFlowGpm }))} onpick={setRing} />
+      <Stops label={`Caudal del anillo, ${u.flow}`} width={many ? 262 : n.settingsGpm.length * 48} options={n.settingsGpm.map((q) => ({ value: q, text: u.q(q, 0), on: q === n.ratedFlowGpm }))} onpick={(flowGpm) => onIntent({ kind: "set-nozzle-setting", line, flowGpm })} />
     </Row>
-    {#if turnText}<Row {water} height={40}><small class="note" role="status">{turnText}</small></Row>{/if}
   {:else if automatic}
     <Row {water} height={44}><span class="label" class:st-warn={starved}>{#if starved}<Icon name="warn" size={20} />{/if}<span>{regulating}</span></span></Row>
   {:else}

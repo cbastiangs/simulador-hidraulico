@@ -27,24 +27,6 @@ export function reachLabel(reach: StreamReach, aimDeg: number, units: UnitFormat
   return reach.angleProjectionM !== null ? `Dibujo ilustrativo a ${aimDeg}°` : "Dibujo ilustrativo";
 }
 
-/** What the nozzle was doing, to compare one ring setting with the next. */
-export type NozzlePoint = { ring: number; flowGpm: number; psi: number; reachM: number };
-
-/** What turning the gallonage ring did, with the pump untouched: flow against pressure, and which of the two the reach followed. */
-export function ringChangeText(from: NozzlePoint, to: NozzlePoint, units: UnitFormatter) {
-  const signed = (value: number, text: string) => `${Number(text) === 0 ? "" : value > 0 ? "+" : "−"}${text}`;
-  const flow = to.flowGpm - from.flowGpm;
-  const psi = to.psi - from.psi;
-  const share = to.reachM / from.reachM;
-  // Under 3 % is less than the fit's own error (MODEL.md §3.14).
-  const reach = share > 1.03 ? "El chorro llega más lejos." : share < 0.97 ? "El chorro llega menos." : "El alcance casi no cambia.";
-  return `De ${units.q(from.ring, 0)} a ${units.q(to.ring, 0)}: ${signed(flow, units.q(Math.abs(flow), 0))} ${units.flow} y ${signed(psi, units.p(Math.abs(psi), 0))} ${units.pressure} en el pitón. ${reach}`;
-}
-
-/** Under three quarters of its rating the stream shortens visibly (MODEL.md §3.14). */
-export const isWeakStream = (nozzle: Pick<ScenarioNozzle, "design" | "kind" | "ratedPressurePsi">, state: SeriesResult["state"], nozzlePsi: number | null) =>
-  isUnderRated(nozzle, state, nozzlePsi) && nozzlePsi! < nozzle.ratedPressurePsi * 0.75;
-
 /** Keep a short, positive endurance visible instead of rounding it to 0.0 min. */
 export const enduranceLabel = (minutes: number) => minutes < 1
   ? `${Math.ceil(minutes * SECONDS_PER_MINUTE)} s`

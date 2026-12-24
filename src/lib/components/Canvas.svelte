@@ -29,6 +29,7 @@
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
   import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
   import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
+  import { streamWeakness } from "$lib/canvas/stream.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
   import { isUnderRated, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
   import { viewPrefs } from "../../state/prefs.svelte.ts";
@@ -849,6 +850,7 @@
     const heightM = line.line.sections.at(-1)?.endElevationM ?? 0;
     return {
       ...reach,
+      weakness: streamWeakness(line.line.nozzle, psi),
       unitsPerM,
       screen: k / nozzleK,
       drops,
