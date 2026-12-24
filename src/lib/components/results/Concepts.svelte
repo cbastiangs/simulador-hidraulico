@@ -42,7 +42,7 @@
 
     <dt>Velocidad del chorro <b>{flowing && result.nozzlePressurePsi !== null ? `${f(nozzleExitVelocityMps(result.nozzlePressurePsi))} m/s` : "—"}</b></dt>
     <dd>
-      Depende solo de la presión en el pitón (12.18·√NP ft/s, con NP en psi), no del caudal. Un ajuste menor da un chorro más rápido
+      Depende solo de la presión en el pitón (12.18·√PP ft/s, con PP, esa presión, en psi), no del caudal. Un ajuste menor da un chorro más rápido
       pero más fino: velocidad no es caudal.
     </dd>
 

@@ -211,7 +211,7 @@ Measured on the built app, 2026-12-22:
 2. ~~Hide the unpolished features.~~ Done 2026-12-24 (`src/lib/availability.ts`; `UX.md` §6,
    "Two screens for now"). The ways in were, in `+page.svelte`, the header tabs, the `menu` entries and
    `openLink` (drill links); `AcademyDialog.svelte:214`;
-   `FieldManualDialog.svelte:135`; and the `special` tab of `ScenarioPicker.svelte`. Drills
+   `FieldManual.svelte`; and the `special` tab of `ScenarioPicker.svelte`. Drills
    shipped in 2026.12.18, so an old link or QR code should open the normal
    simulator with a short message. Update `ROADMAP.md` §1 and the availability principle in `UX.md`.
 3. ~~Build `Tendida`, with before and after pictures at 390, 1024 and 1440 px.~~

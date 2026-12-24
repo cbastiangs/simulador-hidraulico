@@ -43,11 +43,11 @@
   <h4>Reacción</h4>
   <p><b>{fmt(reaction.lbf, 0)} lbf, {fmt(reaction.kgf, 0)} kgf</b></p>
   <p>
-    {#if reaction.law === "smooth-bore"}1.57 × d² × NP = 1.57 × {fmt(reaction.inputs.tipIn, 4)}² × {fmt(reaction.inputs.nozzlePressurePsi, 1)}. Task Force Tips.
-    {:else if reaction.law === "fog"}0.0505 × Q × √NP = 0.0505 × {fmt(reaction.inputs.flowGpm, 1)} × √{fmt(reaction.inputs.nozzlePressurePsi, 1)}. Task Force Tips.
+    {#if reaction.law === "smooth-bore"}1.57 × d² × PP = 1.57 × {fmt(reaction.inputs.tipIn, 4)}² × {fmt(reaction.inputs.nozzlePressurePsi, 1)}. Task Force Tips.
+    {:else if reaction.law === "fog"}0.0505 × Q × √PP = 0.0505 × {fmt(reaction.inputs.flowGpm, 1)} × √{fmt(reaction.inputs.nozzlePressurePsi, 1)}. Task Force Tips.
     {:else if reaction.law === "fog-kg-per-gpm"}{fmt(reaction.inputs.kgfPerGpm)} kg × Q = {fmt(reaction.inputs.kgfPerGpm)} × {fmt(reaction.inputs.flowGpm, 1)}. Manual de Hidráulica CGBVP 2019, p. 46, válida a {u.p(reaction.inputs.atPsi)} {u.pressure}.
     {:else}1.57 × c × d² × p = 1.57 × {fmt(reaction.inputs.coefficient)} × {fmt(reaction.inputs.boreIn, 3)}² × {fmt(reaction.inputs.pressurePsi, 1)}. Cantidad de movimiento del chorro.{/if}
-    Diámetros en pulgadas, Q en gpm y presión en psi.
+    Diámetros en pulgadas, Q en gpm y presión en psi.{#if reaction.law === "smooth-bore" || reaction.law === "fog"} PP es la presión en el pitón.{/if}
   </p>
 
   {#if maker && spec && nozzle.design !== "open-end"}
@@ -59,7 +59,7 @@
     <p>La manguera misma limita el caudal: 29.84 × c × d² × √p, con c = 0.90 supuesto (boca de hidrante, NFPA 291; no hay coeficiente publicado para una manguera abierta).</p>
   {:else if nozzle.design === "smooth-bore"}
     <h4>Caudal</h4>
-    <p>Sale de la boquilla: 29.7 × d² × √NP.</p>
+    <p>Sale de la boquilla: 29.7 × d² × √PP.</p>
   {/if}
 </div>
 

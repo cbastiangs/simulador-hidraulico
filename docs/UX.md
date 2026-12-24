@@ -814,6 +814,20 @@ controls and no scrolling at 390 and 1024 px. What only changes the drawing is i
 `Letreros de presión` (was `Manómetros`) and `Equipo grande` (was also `Escala real 1:1`
 here). The rights and the version are in `Métodos y fuentes`.
 
+**`Manual`** is a page of `Ayuda`, in the same place (owner, 2026-12-24, from a drawing;
+`FieldManual.svelte`): a search box and one list of topics in three groups, each opening
+where it is, two or three plain sentences long. Searching ignores accents and shows only the
+topics that match, opened. It explains the amber triangle and `Ideal`. The topics of hidden
+features stay in the code and come back with them; a screen's own help opens the manual at
+its section.
+
+**Abbreviations are the CGBVP manual's** (owner, 2026-12-24): `PB` pump, `PP` nozzle, `PF`
+friction, `PE` height, `PS` fittings (manual p. 31, `PB = PP + PF ± PE + PS`), in every formula
+on screen. The ones from courses in English (PDP, NP, FL, EP, AL) appear only in the
+manual's `Siglas`, in parentheses. Where there is room the screen says the word instead:
+`Fricción: 12.0 psi`, and `Bomba · 100 psi` on `Rayos X` (was `HGL`). Units keep their usual
+names. Code, tests and `MODEL.md` keep the English ones.
+
 **One name for each thing** (owner, 2026-12-24). `Tendida` is the whole lay: truck, hoses and
 nozzles. `Línea` is one run to one nozzle. `Escenario` is not used on screen; the code and
 the file format keep `scenario`. Older sections of this document keep the old names.
@@ -2727,7 +2741,8 @@ the constant-size truck towered over them.
   `?` buttons open inline contextual cards (one open at a time) for
   `Bomba ideal vs. Waterous CX`, `Admisión compuesta`, `Gobernador vs. RPM`,
   `Cebado y piscina`, and `Siamesa / Red`.
-- **In-app Field Manual & Glossary** (`FieldManualDialog.svelte`). Opened from
+- **In-app Field Manual & Glossary** (`FieldManualDialog.svelte`; replaced
+  2026-12-24 by the `Manual` page in §6). Opened from
   `? Ayuda → Manual de uso y glosario` or via contextual `? Manual` buttons in
   `Panel de bomba`, `Planta 2D / Corte 3D`, `Redes`, and `Fuego`. Provides
   tabbed module guides, instant accent-insensitive search with empty state, and

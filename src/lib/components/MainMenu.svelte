@@ -8,7 +8,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. An entry with › opens a page here; the others close it and run.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -28,16 +28,18 @@
     settings: Snippet;
     /** The lay as text: to paste one, or to copy this one by hand. */
     layText: Snippet<["copy" | "paste"]>;
+    /** `Manual`, a page of `Ayuda`. */
+    manual: Snippet;
     /** The page it opens at. */
-    start?: "main" | "copy";
+    start?: "main" | "copy" | "manual";
     name: string;
     onName: (name: string) => void;
     saveStatus: string;
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "name">("main");
-  const parent = $derived(page === "paste" || page === "copy" ? "share" : "main");
+  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "manual" | "name">("main");
+  const parent = $derived(page === "paste" || page === "copy" ? "share" : page === "manual" ? "help" : "main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -59,7 +61,8 @@
     // The dialog closes first, so what opens next takes the focus.
     requestAnimationFrame(entry.run);
   }
-  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
+  const BACK = { main: "Volver al menú", share: "Volver a Compartir", help: "Volver a Ayuda" };
+  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", manual: "Manual", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -74,7 +77,7 @@
 <dialog class="st" class:full bind:this={dialog} aria-labelledby="menu-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
   <div class="inside" bind:this={inside}>
     <header>
-      {#if page !== "main"}<button type="button" class="st-icon back" aria-label={parent === "main" ? "Volver al menú" : "Volver a Compartir"} onclick={() => (page = parent)}><Icon name="left" size={24} /></button>{/if}
+      {#if page !== "main"}<button type="button" class="st-icon back" aria-label={BACK[parent]} onclick={() => (page = parent)}><Icon name="left" size={24} /></button>{/if}
       <h2 id="menu-title">{TITLES[page]}</h2>
       <button type="button" class="st-icon" aria-label="Cerrar el menú" onclick={onClose}><Icon name="close" size={24} /></button>
     </header>
@@ -108,7 +111,10 @@
       {@render pumpTable()}
     {:else if page === "settings"}
       {@render settings()}
+    {:else if page === "manual"}
+      {@render manual()}
     {:else if page === "help"}
+      {@render deeper("Manual y glosario", "manual")}
       {#each help as e (e.label)}{@render item(e)}{/each}
       <a class="st-menu" href={resolve("/acerca-de")}>Métodos y fuentes</a>
       <div class="older"><Offline /><NinuSignature /></div>

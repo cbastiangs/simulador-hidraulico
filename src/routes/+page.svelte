@@ -13,6 +13,7 @@
   import Drawer from "$lib/components/drawer/Drawer.svelte";
   import Icon from "$lib/components/drawer/Icon.svelte";
   import HeaderTools from "$lib/components/HeaderTools.svelte";
+  import FieldManual, { type ManualSection } from "$lib/components/FieldManual.svelte";
   import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import Settings from "$lib/components/Settings.svelte";
@@ -53,8 +54,6 @@
   const waterHammerDialog = lazyComponent(() => import("$lib/components/WaterHammerDialog.svelte"));
   const drillsDialog = lazyComponent(() => import("$lib/components/DrillsDialog.svelte"));
   const academyDialog = lazyComponent(() => import("$lib/components/AcademyDialog.svelte"));
-  const fieldManualDialog = lazyComponent(() => import("$lib/components/FieldManualDialog.svelte"));
-  import type { ManualSection } from "$lib/components/FieldManualDialog.svelte";
   import type { WaterHammerSeed } from "$lib/components/WaterHammerLab.svelte";
   import { quickEventsFor, type QuickEvent } from "../model/timeline.ts";
   import { drillById, type DrillDefinition } from "../model/drills.ts";
@@ -94,9 +93,6 @@
   });
   $effect(() => {
     if (academyOpen) academyDialog.load();
-  });
-  $effect(() => {
-    if (manualOpen) fieldManualDialog.load();
   });
 
   // Built to docs/design/main-screen.html (UX.md §6).
@@ -143,11 +139,12 @@
   const timeline = $derived(workspace.timeline);
   let drillsOpen = $state(false);
   let academyOpen = $state(false);
-  let manualOpen = $state(false);
+  /** The section a screen's own help opened the manual at. */
   let manualSection = $state<ManualSection>("lay");
-  function openManual(section: ManualSection = "lay") {
+  function openManual(section: ManualSection) {
     manualSection = section;
-    manualOpen = true;
+    menuStart = "manual";
+    menuOpen = true;
   }
   // The NFA practice (area → reference flow dialog and its summary strip) is
   // hidden until its redesign (owner, 2026-12-03; UX.md "NFA practice
@@ -467,7 +464,7 @@
 
   let menuOpen = $state(false);
   /** The menu opens at its first page, or at the text the browser would not copy. */
-  let menuStart = $state<"main" | "copy">("main");
+  let menuStart = $state<"main" | "copy" | "manual">("main");
   function openPicker(group?: PickerGroup) {
     picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
   }
@@ -851,7 +848,6 @@
 
 
   // ── The menu (UX.md §6) ───────────────────────────────────────────────────
-  const manualHere = $derived<ManualSection>(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay");
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
   type MenuEntries = { redo: Entry; scene: Entry | null; practice: Entry[]; lay: Entry[]; send: Entry[]; bring: Entry[]; reset: Entry; help: Entry[] };
   const menu: MenuEntries = $derived({
@@ -878,7 +874,6 @@
     reset: { label: "Reiniciar esta tendida", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
     help: [
       { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
-      { label: "Manual y glosario", run: () => openManual(manualHere) },
       { label: "Novedades", run: openNovedades },
     ],
   });
@@ -1205,7 +1200,8 @@
 {/snippet}
 {#snippet layText(mode: "copy" | "paste")}<ScenarioText {mode} text={textCopy} onOpen={openPasted} />{/snippet}
 {#snippet pumpTable()}<PumpTable line={lineScenario} {idealPsi} />{/snippet}
-<MainMenu {settings} {pumpTable} {layText} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+{#snippet manual()}<FieldManual at={menuStart === "manual" ? manualSection : null} />{/snippet}
+<MainMenu {settings} {pumpTable} {layText} {manual} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1253,14 +1249,6 @@
     open={academyOpen}
     {activeDocument}
     onClose={() => (academyOpen = false)}
-  />
-{/if}
-
-{#if fieldManualDialog.Component}
-  <fieldManualDialog.Component
-    open={manualOpen}
-    initialSection={manualSection}
-    onClose={() => (manualOpen = false)}
   />
 {/if}
 

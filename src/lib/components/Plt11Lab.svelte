@@ -185,7 +185,7 @@
     </div>
 
     <div class="kpi">
-      <span>Carga estática (EP)</span>
+      <span>Carga estática (PE)</span>
       <strong>{u.p(ev.hydrostaticElevationPsi, 1)} <small>{u.pressure}</small></strong>
       <em>0,4335 psi/ft · Fricción ducto: sin dato OEM</em>
     </div>
@@ -326,7 +326,7 @@
           {state.boomAngleDeg}° · EXT {Math.round(state.extensionFraction * 100)}% · {state.mode === "WATER_TOWER" ? "TORRE" : "SECA"}
         </text>
         <text x="10" y="38" class="svg-val">
-          z = {u.l(ev.platformElevationM, 1)} {u.length} · EP {u.p(ev.hydrostaticElevationPsi, 1)} {u.pressure}
+          z = {u.l(ev.platformElevationM, 1)} {u.length} · PE {u.p(ev.hydrostaticElevationPsi, 1)} {u.pressure}
         </text>
         <text x="10" y="54" class="svg-sub">
           Alcance {u.l(ev.horizontalReachM, 1)} {u.length} · Carga {state.platformLoadLb} lb
@@ -467,7 +467,7 @@
         <h4>Datos OEM pendientes (no fabricados)</h4>
         <ul>
           <li><strong>Estabilizadores y vuelco:</strong> número, luz lateral, geometría y momento de vuelco aún sin dato OEM.</li>
-          <li><strong>Ducto aéreo (waterway):</strong> diámetro interno, recorrido y curva de fricción ΔP–Q no verificados (solo se calcula EP exacta).</li>
+          <li><strong>Ducto aéreo (waterway):</strong> diámetro interno, recorrido y curva de fricción ΔP–Q no verificados (solo se calcula la PE exacta).</li>
           <li><strong>Tramos y monitor:</strong> longitudes individuales Base/Media/Vuelo, modelo OEM de bomba y boquilla de monitor sin ficha.</li>
         </ul>
       </div>

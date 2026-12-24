@@ -132,7 +132,7 @@
     />
     <!-- Compact single-line HGL legend pill pinned cleanly inside the visible sky -->
     {#if pin}
-      {@const base = `HGL · ${u.p(profile.pumpPsi, 0)} ${u.pressure}`}
+      {@const base = `Bomba · ${u.p(profile.pumpPsi, 0)} ${u.pressure}`}
       {@const lastPt = livePts[livePts.length - 1]}
       {@const loss = profile.flowing && lastPt.lossPsi >= 0.5 ? `−${u.p(lastPt.lossPsi, 1)} ${u.pressure}` : ""}
       {@const totalText = loss ? `${base} · ${loss}` : base}

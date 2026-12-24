@@ -128,7 +128,7 @@
           <strong>{calibration.measuredC}</strong>
         </div>
         <div class="cal-sub">
-          FL = {u.p(calibration.frictionLossPsi, 1)} {u.pressure}
+          Fricción: {u.p(calibration.frictionLossPsi, 1)} {u.pressure}
           {#if calibration.deltaPct !== null}
             · {calibration.deltaPct >= 0 ? `+${calibration.deltaPct.toFixed(0)} %` : `${calibration.deltaPct.toFixed(0)} %`} vs tabla ({referenceC})
           {/if}
