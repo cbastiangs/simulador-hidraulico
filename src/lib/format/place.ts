@@ -19,3 +19,15 @@ export const heightText = (m: number, floorM: number, u: typeof Units) => floorT
 /** The next storey up or down from a height. */
 export const stepFloor = (m: number, floorM: number, direction: 1 | -1) =>
   (direction > 0 ? Math.floor(m / floorM + 1e-6) + 1 : Math.ceil(m / floorM - 1e-6) - 1) * floorM;
+
+/** For what is written on the street: "Piso 4", the floor below it when it stands between two, or null under the street. */
+export function floorTag(m: number, floorM: number): string | null {
+  const n = Math.round((m / floorM) * 1000) / 1000;
+  return n < 0 ? null : Number.isInteger(n) ? `Piso ${n + 1}` : `Sobre piso ${Math.floor(n) + 1}`;
+}
+
+/** Where a held part stands: "Piso 4, a 9 m". */
+export function standsAt(m: number, floorM: number, u: typeof Units): string {
+  const tag = floorTag(m, floorM);
+  return tag === null ? `A ${lengthText(m, u)}` : m === 0 ? tag : `${tag}, a ${lengthText(m, u)}`;
+}

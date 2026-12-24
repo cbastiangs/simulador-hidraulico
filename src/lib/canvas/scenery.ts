@@ -2,36 +2,13 @@
  * The Lima street behind the lay (docs/UX.md §5, "The street style"): hills,
  * houses, lamps and the buildings the raised hoses climb, as SVG markup in
  * metres, y up negative, x = 0 at the pump's outlet. It is background, never
- * information: nothing here takes a pointer or carries a reading. The city is
- * mixed towards the sky so the hose, the truck, the crew and the water win.
+ * information: nothing here takes a pointer or carries a reading. What stands
+ * where, and its colours, are lima.ts's, shared with the street in 3D.
  */
 
-type Rgb = [number, number, number];
-const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
-const mix = (a: string, b: string, t: number) => {
-  const to = rgb(b);
-  return `#${rgb(a).map((v, i) => Math.round(v + (to[i] - v) * t).toString(16).padStart(2, "0")).join("")}`;
-};
+import { alongStreet, BLOCK_M, BLOCK_START, chance, FAR, HOUSE_FLOORS, LAMPLIGHT, mix, paint, SLATE, type House, type Paint } from "./lima.ts";
+
 const n = (v: number) => String(Math.round(v * 100) / 100);
-/** A fixed "random" per window: the same ones are lit every night. */
-const chance = (a: number, b: number) => Math.abs(Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
-
-const SLATE = "#33434E";
-const LAMPLIGHT = "#F4CB7C";
-
-/** Must match the --street-* tokens in app.css. */
-const SKY = { day: "#DCE3E6", night: "#26334C" };
-
-type Paint = { night: boolean; sky: string; pale: (hex: string, t?: number) => string; own: (hex: string, t: number) => string };
-function paint(night: boolean): Paint {
-  const sky = night ? SKY.night : SKY.day;
-  return {
-    night,
-    sky,
-    pale: (hex, t = 0.5) => mix(hex, sky, night ? 1 - (1 - t) * 0.55 : t),
-    own: (hex, t) => mix(hex, sky, night ? 0.52 : t),
-  };
-}
 
 /** Shapes gathered by colour, so a whole façade is a handful of elements. */
 function layers() {
@@ -46,29 +23,6 @@ function layers() {
       [...strokes].map(([stroke, d]) => `<path fill="none" stroke="${stroke}" d="${d}"/>`).join(""),
   };
 }
-
-type House = { x: number; w: number; floors: number; colour: string; kind: "plain" | "shutter" | "balcony" | "awning" | "bands"; roof: string };
-const h = (x: number, w: number, floors: number, colour: string, kind: House["kind"], roof = ""): House => ({ x, w, floors, colour, kind, roof });
-/** One block of low houses; it repeats along the street. Roof: t tank, r bare rods, l a clothes line. */
-const BLOCK_START = -15;
-const BLOCK_M = 161.8;
-const HOUSES: House[] = [
-  h(-15, 7.2, 2, "#E0A93F", "shutter", "t"), h(-7.8, 7.6, 3, "#D67A55", "plain", "r"), h(-0.2, 6.2, 2, "#5F9C98", "awning", "t"),
-  h(6, 8.4, 3, "#EAD8B4", "balcony"), h(14.4, 6.4, 2, "#C25C46", "plain", "tr"), h(20.8, 7.8, 3, "#7E9FBD", "shutter", "l"),
-  h(28.6, 6.6, 1, "#E8BF78", "awning", "r"), h(35.2, 6, 2, "#A9B66A", "plain", "t"), h(41.2, 6.2, 3, "#D9A08C", "bands", "l"),
-  h(47.4, 5.2, 2, "#8AA5BC", "plain", "r"), h(52.6, 4.8, 1, "#E6D9BF", "shutter", "t"),
-  h(57.4, 7, 2, "#D5888A", "shutter", "t"), h(64.4, 8, 3, "#E3B04F", "balcony"), h(72.4, 6, 2, "#6BA39C", "plain", "r"),
-  h(78.4, 7.6, 3, "#CB6F4D", "awning", "l"), h(86, 6.2, 1, "#E6D9BF", "shutter", "r"), h(92.2, 8.6, 2, "#8AA5BC", "plain", "tr"),
-  h(100.8, 7.4, 3, "#DDB25C", "bands"), h(108.2, 8.2, 2, "#C9705A", "shutter", "t"), h(116.4, 6.6, 1, "#E8BF78", "awning", "r"),
-  h(123, 7.6, 2, "#7E9FBD", "plain", "t"), h(130.6, 7.2, 3, "#D67A55", "balcony"), h(137.8, 9, 2, "#A9B66A", "shutter", "t"),
-];
-const FAR: [x: number, w: number, floors: number, colour: string][] = [
-  [-16, 8, 4, "#C9B08A"], [-6, 7, 5, "#B7C0C4"], [3, 9, 4, "#C6A79A"], [13, 7, 6, "#BDB7A6"], [21, 9, 5, "#CDB795"], [31, 8, 4, "#AFBBC2"],
-  [40, 9, 5, "#C9AE98"], [58, 9, 5, "#B9B6A4"], [68, 8, 4, "#B4BFC6"], [77, 9, 5, "#CBB08F"], [88, 8, 4, "#BEB5A6"], [97, 9, 5, "#B3BEC2"],
-  [107, 9, 4, "#CDB898"], [117, 8, 5, "#B7C0C4"], [126, 9, 4, "#C6A79A"], [136, 9, 5, "#BDB7A6"],
-];
-const TREES: [x: number, height: number][] = [[12.9, 4.6], [70.8, 5], [99.4, 4.4], [129.6, 4.8]];
-const LAMPS = [17, 52, 87, 122];
 
 function house({ x, w, floors, colour, kind, roof }: House, p: Paint) {
   const { pale, night, sky } = p;
@@ -186,8 +140,6 @@ export function backdrop(night: boolean, fromM: number, toM: number) {
 
 /** A building a hose climbs: its walls in metres along the street and the floor it is worked from (street level = 1). */
 export type Site = { fromM: number; toM: number; floor: number };
-/** Up to this floor it is a brick house with its top floor still open; above it, a block of flats. */
-const HOUSE_FLOORS = 4;
 
 function building({ fromM: x, toM, floor }: Site, p: Paint, floorM: number) {
   const w = toM - x;
@@ -249,23 +201,11 @@ function lamp(x: number, p: Paint, glowId: string) {
 /** The houses, trees and lamps in front, making way for the buildings the lay uses. */
 export function streetFront(night: boolean, fromM: number, toM: number, sites: readonly Site[], floorM: number, glowId: string) {
   const p = paint(night);
-  const inTheWay = (x: number, w: number) => sites.find((s) => x + w > s.fromM + 0.4 && x < s.toM - 0.4);
-  let out = "";
-  for (let i = Math.floor((fromM - BLOCK_START) / BLOCK_M); BLOCK_START + i * BLOCK_M < toM; i++) {
-    const shift = i * BLOCK_M;
-    for (const one of HOUSES) {
-      const x = one.x + shift;
-      if (x > toM || x + one.w < fromM) continue;
-      // A building takes its own plot: what is left of a house beside it keeps its colour.
-      let plots: [number, number][] = [[x, x + one.w]];
-      for (const s of sites) plots = plots.flatMap(([a, b]): [number, number][] => (b <= s.fromM + 0.4 || a >= s.toM - 0.4 ? [[a, b]] : [[a, s.fromM], [s.toM, b]]));
-      for (const [a, b] of plots) {
-        if (b - a > one.w - 0.01) out += house({ ...one, x }, p);
-        else if (b - a > 2.4) out += house({ ...one, x: a, w: b - a, kind: "plain", roof: "" }, p);
-      }
-    }
-    for (const [x, height] of TREES) if (x + shift < toM && !inTheWay(x + shift - 2, 4)) out += tree(x + shift, height, p);
-    for (const x of LAMPS) if (x + shift < toM && !inTheWay(x + shift - 2, 2)) out += lamp(x + shift, p, glowId);
-  }
-  return out + sites.map((s) => building(s, p, floorM)).join("");
+  const { houses, trees, lamps } = alongStreet(fromM, toM, sites);
+  return [
+    ...houses.map((one) => house(one, p)),
+    ...trees.map((t) => tree(t.x, t.height, p)),
+    ...lamps.map((x) => lamp(x, p, glowId)),
+    ...sites.map((s) => building(s, p, floorM)),
+  ].join("");
 }

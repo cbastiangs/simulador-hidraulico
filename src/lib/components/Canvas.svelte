@@ -1,7 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { tick, untrack } from "svelte";
-  import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { joints, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
   import type { LineView } from "../../model/line.ts";
@@ -27,11 +27,12 @@
   import XRayOverlay from "./XRayOverlay.svelte";
   import { hglProfile, type PinnedSnapshot } from "../../model/selectors/xray.ts";
   import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
-  import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
-  import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
-  import { streamWeakness } from "$lib/canvas/stream.ts";
+  import { reachTableFor } from "$hydraulics/reach.ts";
+  import { jetFrom } from "$lib/canvas/jet.ts";
+  import { signText } from "$lib/format/signs.ts";
+  import { floorTag, lengthText, standsAt } from "$lib/format/place.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
-  import { isUnderRated, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { reachLabel } from "$lib/readings.ts";
   import { viewPrefs } from "../../state/prefs.svelte.ts";
   import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
   import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
@@ -46,7 +47,6 @@
   import { HANDS, TRUCK_BACK_M, TRUCK_HEIGHT_M, TRUCK_LENGTH_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
   import { placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
-    GALLONS_PER_PARTICLE,
     branchHoseLayout,
     buildDrawing,
     layBounds,
@@ -468,7 +468,7 @@
   /** Beside the nozzle's building, how many floors up it is (a computer only: a phone has the panel). */
   const floorBar = $derived.by(() => {
     const n = layout.nodes[last];
-    const text = floorTag(n?.elevationM ?? 0);
+    const text = floorTag(n?.elevationM ?? 0, floorM);
     if (phone || dragging !== null || !text || n.elevationM < 0.5) return null;
     const site = sites.find((one) => n.distanceM >= one.fromM && n.distanceM <= one.toM);
     const x = layout.xAt(Math.max(n.distanceM + 2.4, (site?.toM ?? 0) + 1.8));
@@ -783,17 +783,6 @@
     }
   }
 
-  /** A number without a pointless ",0": 9 m, 4.5 m. */
-  const plain = (m: number) => u.l(m).replace(/\.0+$/, "");
-  /** "Piso 4", or the floor below it when it stands between two; null under the street. */
-  const floorTag = (m: number) => {
-    const n = Math.round((m / floorM) * 1000) / 1000;
-    return n < 0 ? null : Number.isInteger(n) ? `Piso ${n + 1}` : `Sobre piso ${Math.floor(n) + 1}`;
-  };
-  const heightText = (m: number) => {
-    const tag = floorTag(m);
-    return tag === null ? `A ${plain(m)} ${u.length}` : m === 0 ? tag : `${tag}, a ${plain(m)} ${u.length}`;
-  };
   const sizeLabel = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
   /**
    * How a particle is drawn (UX.md §10.10): a streak 45 % of its spacing long,
@@ -817,11 +806,7 @@
   }
   const waterPhase = createWaterMotion();
 
-  // The stream out of the nozzle (MODEL.md §3.14, UX.md §10.10): an arc in
-  // world metres at the selected aim, returning to nozzle height, and
-  // drops along it at the jet's exit speed (§3.7). A drop is 1/10 of a hose
-  // particle, so a handline shows a dozen or more along its arc.
-  const GALLONS_PER_DROP = GALLONS_PER_PARTICLE / 10;
+  // The stream out of the nozzle (canvas/jet.ts), in this drawing's own units.
   const nozzleTestAngle = (n: Scenario["nozzle"]) =>
     reachTableFor(n)?.testAngleDeg;
   const selectedTestAngle = $derived(nozzleTestAngle(scenario.nozzle));
@@ -835,13 +820,12 @@
     const nozzle = nozzleReading(line);
     const flowGpm = nozzle ? nozzle.flowGpm : r.flowGpm;
     const psi = (nozzle ? nozzle.pressurePsi : r.nozzlePressurePsi) ?? 0;
-    const reach = streamReach(line.line.nozzle, flowGpm, psi);
+    const { seconds, gapM, ...jet } = jetFrom(line.line.nozzle, flowGpm, psi);
     const unitsPerM = PX_PER_M / nozzleK;
-    const seconds = flowGpm > 0 ? (60 * GALLONS_PER_DROP) / flowGpm : 0;
     const drops: WaterMotion = {
       scope: resetKey,
       stream: `${streamKey(line, line.line.sections.length)}|jet`,
-      gapPx: nozzleExitVelocityMps(psi) * seconds * unitsPerM,
+      gapPx: gapM * unitsPerM,
       seconds,
       offsetPx: 0,
       reduced: reducedMotion,
@@ -849,8 +833,7 @@
     const { aimDeg } = line.line.nozzle;
     const heightM = line.line.sections.at(-1)?.endElevationM ?? 0;
     return {
-      ...reach,
-      weakness: streamWeakness(line.line.nozzle, psi),
+      ...jet,
       unitsPerM,
       screen: k / nozzleK,
       drops,
@@ -934,39 +917,20 @@
   const SIGN_SIZE = $derived(phone ? 21 : 26);
   /** Post between a sign and its hose. */
   const SIGN_RISE = $derived(phone ? 25 : 46);
-  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
   function signsOf(line: LineView, r: SeriesResult, lay: WorldLayout, at: { x: number; y: number }[], key: string, name: string, from: number): Sign[] {
     const edited = key === editedKey;
     const end = lay.nodes.length - 1;
     return lay.nodes.flatMap((n, i) => {
       if (i < from) return [];
-      const psi = n.pressurePsi !== null && Number.isFinite(n.pressurePsi) ? n.pressurePsi : null;
-      const rows: SignRow[] = [];
-      let warn = false;
-      const wrong = (text: string) => {
-        rows.push({ text });
-        warn = true;
-      };
-      if (i === end) {
-        const nozzle = line.line.nozzle;
-        const flowGpm = nozzleFlowGpm(line, r);
-        const flows = flowGpm > 0 && psi !== null;
-        if (!flows) {
-          const text = capital(flowLabel(r, nozzle));
-          if (r.state === "isolated" || r.state === "nozzle-closed" || r.pump?.status === "stopped") rows.push({ text });
-          else wrong(text);
-        } else if (isUnderRated(nozzle, r.state, psi)) {
-          // Two worded signs leave no room for the rest on a phone: with several lines the card and the list give the flow.
-          if (phone && otherLines.length) warn = true;
-          else wrong(`Da ${u.q(flowGpm, 0)} ${u.flow}, no ${u.q(resolvedNozzle(line.line.sections, nozzle).ratedFlowGpm, 0)}`);
-        }
-      }
-      if (i === 0 && r.pump?.pressurePsi === null) wrong(pumpLimitMessage(r.pump, u, true));
-      if (psi !== null && psi < 0) wrong("Presión negativa");
-      if (edited && missing.some((j) => j.index === i)) wrong(missing[0].downIn! > missing[0].upIn! ? "Falta ampliación" : "Falta reducción");
+      const text = signText({
+        at: i === end ? "nozzle" : i === 0 ? "pump" : "joint",
+        line: line.line, result: r, psi: n.pressurePsi, flowGpm: nozzleFlowGpm(line, r),
+        missing: edited ? missing.find((j) => j.index === i) : undefined,
+        brief: phone && otherLines.length > 0,
+      }, u);
       const on = edited && (i === 0 ? selection?.kind === "pump" : i === end ? selection?.kind === "nozzle" : selection?.kind === "joint" && selectedJointIndex === i);
-      return [{ line: key, index: i, mark: at[i], value: psi === null ? "—" : u.p(psi, 0), rows, warn, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
+      return [{ line: key, index: i, mark: at[i], ...text, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
     });
   }
   const signs = $derived([
@@ -1115,17 +1079,6 @@
   /** Continuous spacing along each visible branch, just as on the edited path. */
   function branchHoses(o: (typeof otherLines)[number]) {
     return branchHoseLayout({ layout: o.layout, view: o.view, result: o.result, from: o.from, k, hoses: readings.hoses });
-  }
-
-  function flowLabel(r: SeriesResult, nozzle: Scenario["nozzle"]) {
-    if (r.pump?.status === "empty") return `tanque vacío · 0 ${u.flow}`;
-    if (r.pump?.pressurePsi === null) return `— ${u.flow}`;
-    if (r.state === "unbalanced") return "sin caudal exacto";
-    if (r.flowGpm > 0) return `${u.q(r.flowGpm, r.flowGpm < 1 ? 1 : 0)} ${u.flow}`;
-    if (r.state === "isolated") return "línea aislada";
-    if (!nozzle.open && nozzle.design !== "open-end") return "pitón cerrado";
-    if (r.state === "no-pressure") return "presión insuficiente";
-    return "sin caudal";
   }
 
   // Floating overlays are clamped to the visible canvas in screen space, then
@@ -1697,14 +1650,14 @@
         {#if dragging !== null && dragging > 0}
           {@const at = marks[dragging]}
           {@const n = layout.nodes[dragging]}
-          {@const text = heightText(n.elevationM)}
+          {@const text = standsAt(n.elevationM, floorM, u)}
           {@const half = text.length * 4.45 + 9}
           <!-- On a phone the finger covers what is under the grip: it goes over the sign. -->
           {@const y = phone && signSpots[dragging] ? signSpots[dragging].y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
           {@const x = (camX + Math.max(half + 6, Math.min(viewWidth - half - 6, at.x * zoom - camX + 26 + half))) / zoom}
           {@render tag(x, y, text, "held")}
           {#if constrained}{@render tag(x, y + (phone ? -30 : 30) * k, "Límite de manguera", "warn")}
-          {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${plain(scenario.sections[dragging - 1].lengthM)} ${u.length}`, "light")}{/if}
+          {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${lengthText(scenario.sections[dragging - 1].lengthM, u)}`, "light")}{/if}
         {/if}
 
         <!-- Where the picked piece can go (model/commands/pieces.ts), over everything. -->
