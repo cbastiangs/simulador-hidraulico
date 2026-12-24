@@ -34,7 +34,7 @@
 {#if typing}
   <input bind:this={field} class:big type="number" inputmode="decimal" step="any" {value} aria-label={label}
     onblur={() => close(true)}
-    onkeydown={(e) => { if (e.key === "Enter") close(true); else if (e.key === "Escape") { e.stopPropagation(); close(false); } }} />
+    onkeydown={(e) => { if (e.key === "Enter") close(true); else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); } }} />
 {:else}
   <button type="button" class:big aria-label={`${label}: ${text}${unit ? ` ${unit}` : ""}. Escribir`} title="Tocar para escribir" onclick={open}><Digits {text} />{#if unit}<small>{unit}</small>{/if}</button>
 {/if}

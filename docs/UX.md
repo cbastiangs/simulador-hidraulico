@@ -797,6 +797,13 @@ also holds `Rehacer`. It has seven entries in two groups (owner, 2026-12-24):
 - `Compartir` opens a page: `Enviar` (link, text, file), `Abrir` (pasted text, file) and
   `Reiniciar esta tendida`. `Ayuda` has the tour, the manual, `Novedades` and the sources.
 
+**`Ajustes`** is a page of the menu, in the same place, so the street stays in view on a
+computer (owner, 2026-12-24, from a drawing). It has the calculation (method, `Comparar
+métodos`, automatic fittings, floor height), the units and the theme, with the drawer's own
+controls and no scrolling at 390 and 1024 px. What only changes the drawing is in `Vista`:
+`Letreros de presión` (was `Manómetros`) and `Equipo grande` (was also `Escala real 1:1`
+here). The rights and the version are in `Métodos y fuentes`.
+
 **One name for each thing** (owner, 2026-12-24). `Tendida` is the whole lay: truck, hoses and
 nozzles. `Línea` is one run to one nozzle. `Escenario` is not used on screen; the code and
 the file format keep `scenario`. Older sections of this document keep the old names.

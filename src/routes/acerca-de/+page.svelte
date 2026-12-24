@@ -116,6 +116,7 @@
       <section id="novedades">
         <h2>Versión y novedades</h2>
         <p>Versión {currentVersion ?? version} · <NinuSignature /></p>
+        <p>© 2026 Sebastián Gonzales. Todos los derechos reservados sobre el código y la documentación originales. El modelo hidráulico se compila de fuentes citadas en cada valor, que pertenecen a sus autores. Consultas sobre licencias: <a href="mailto:sebasgonsot@gmail.com">sebasgonsot@gmail.com</a>.</p>
         <p>El simulador incluye software libre de terceros. <a href={asset("/third-party-licenses.txt")} target="_blank" rel="noopener">Ver sus licencias</a></p>
         {#each releases as release (release.id)}
           <details>

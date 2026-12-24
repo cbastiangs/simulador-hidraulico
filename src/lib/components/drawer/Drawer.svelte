@@ -40,7 +40,7 @@
     scenario, view, tree, result, pumpResult, network, readings, outlets, selection, floorM,
     tank = null, totalFlow, enduranceMin, clockRunning,
     diameterReferenceGpm, diameterSmall = null,
-    portrait = false, landscape = false, tools, xray, onXRay, large, onLarge, comparing, onCompare,
+    portrait = false, landscape = false, tools, xray, onXRay, large, onLarge, signs, onSigns, comparing, onCompare,
     top, notices, rest,
     onIntent, onSelect, onLine, onPumpPanel, onPauseClock,
   }: {
@@ -70,6 +70,8 @@
     onXRay: () => void;
     large: boolean;
     onLarge: () => void;
+    signs: boolean;
+    onSigns: () => void;
     comparing: boolean;
     onCompare: () => void;
     /** Undo, redo and ☰, where the drawer reaches the top of the window. */
@@ -283,7 +285,7 @@
       {@render rest?.()}
   {#snippet after()}
     {#if !portrait && !landscape}<div class="foot">{@render actions()}</div>{/if}
-    {#if popup === "view" && tools}<ViewMenu {tools} hasSelection={selection !== null} {xray} {onXRay} {large} {onLarge} {comparing} {onCompare} onClose={closePopup} />
+    {#if popup === "view" && tools}<ViewMenu {tools} hasSelection={selection !== null} {xray} {onXRay} {large} {onLarge} {signs} {onSigns} {comparing} {onCompare} onClose={closePopup} />
     {:else if popup === "pieces" && tools}<PieceMenu onPick={(piece) => { popup = null; tools.pick(piece); }} onClose={closePopup} />{/if}
   {/snippet}
 </Shell>

@@ -429,10 +429,9 @@
   // "Comparar con" (MODEL.md §4): a second method solved beside the first, or
   // none; a view choice, remembered per browser, off when it equals "Método".
   const compareId = $derived(viewPrefs.compareId);
-  // Ajustes › Vista (UX.md §10.1): changes no number; remembered per browser.
+  // `Vista` (UX.md §6): changes no number; remembered per browser.
   const showGauges = $derived(viewPrefs.showGauges);
   const trueScale = $derived(viewPrefs.trueScale);
-  let settingsOpen = $state(false);
   // Novedades (UX.md §8.6): once after an update, or from the menu.
   let novedadesOpen = $state(false);
   let unread = $state<Release[]>([]);
@@ -868,7 +867,6 @@
     ],
     app: [
       { label: "Tabla de bomba", run: () => (academyOpen = true) },
-      { label: "Ajustes", run: () => (settingsOpen = true) },
     ],
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
@@ -1023,6 +1021,8 @@
     onXRay={() => (showXRay = !showXRay)}
     large={!trueScale}
     onLarge={() => setViewPreference("scale", !trueScale)}
+    signs={showGauges}
+    onSigns={() => setViewPreference("gauges", !showGauges)}
     comparing={!!pinnedA}
     onCompare={togglePinA}
     top={phone && !landscape ? undefined : headerTools}
@@ -1187,7 +1187,10 @@
   {/if}
 </div>
 
-<MainMenu open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+{#snippet settings()}
+  <Settings {scenario} onIntent={runIntent} comparing={comparing !== null} onCompare={setCompare} theme={viewPrefs.theme} onTheme={setTheme} />
+{/snippet}
+<MainMenu {settings} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1263,20 +1266,6 @@
 {/if}
 
 <UpdateBanner />
-
-<Settings
-  open={settingsOpen}
-  onClose={() => (settingsOpen = false)}
-  {scenario}
-  onIntent={runIntent}
-  compareId={comparing}
-  onCompare={setCompare}
-  {showGauges}
-  {trueScale}
-  onView={setViewPreference}
-  theme={viewPrefs.theme}
-  onTheme={setTheme}
-/>
 
 <style>
   /* Layout by width: docs/UX.md §6. */

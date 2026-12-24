@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { resolve } from "$app/paths";
   import Icon from "./drawer/Icon.svelte";
   import NinuSignature from "./NinuSignature.svelte";
@@ -7,7 +8,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. Each entry closes it and runs; two open a second page here.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, app, name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, app, settings, name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -22,13 +23,15 @@
     reset: Entry;
     help: Entry[];
     app: Entry[];
+    /** `Ajustes`, a page of its own here. */
+    settings: Snippet;
     name: string;
     onName: (name: string) => void;
     saveStatus: string;
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "help" | "name">("main");
+  let page = $state<"main" | "share" | "settings" | "help" | "name">("main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -39,12 +42,18 @@
     } else if (!open && dialog.open) dialog.close();
   });
   $effect(() => field?.select());
+  let inside: HTMLDivElement | undefined = $state();
+  // Each page starts at its top, wherever the last one was scrolled to.
+  $effect(() => {
+    void page;
+    if (inside) inside.scrollTop = 0;
+  });
   function run(entry: Entry) {
     onClose();
     // The dialog closes first, so what opens next takes the focus.
     requestAnimationFrame(entry.run);
   }
-  const TITLES = { main: "Menú", share: "Compartir", help: "Ayuda", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -57,7 +66,7 @@
 {/snippet}
 
 <dialog class="st" class:full bind:this={dialog} aria-labelledby="menu-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
-  <div class="inside">
+  <div class="inside" bind:this={inside}>
     <header>
       {#if page !== "main"}<button type="button" class="st-icon back" aria-label="Volver al menú" onclick={() => (page = "main")}><Icon name="left" size={24} /></button>{/if}
       <h2 id="menu-title">{TITLES[page]}</h2>
@@ -76,6 +85,7 @@
       {@render deeper("Cambiar nombre", "name")}
       <h3>La app</h3>
       {#each app as e (e.label)}{@render item(e)}{/each}
+      {@render deeper("Ajustes", "settings")}
       {@render deeper("Ayuda", "help")}
     {:else if page === "share"}
       <h3>Enviar</h3>
@@ -85,6 +95,8 @@
       <h3>Volver al comienzo</h3>
       {@render item(reset)}
       <p>{saveStatus}</p>
+    {:else if page === "settings"}
+      {@render settings()}
     {:else if page === "help"}
       {#each help as e (e.label)}{@render item(e)}{/each}
       <a class="st-menu" href={resolve("/acerca-de")}>Métodos y fuentes</a>

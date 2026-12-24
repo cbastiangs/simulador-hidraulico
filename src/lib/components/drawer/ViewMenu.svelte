@@ -4,13 +4,15 @@
   import Round from "./Round.svelte";
 
   // `Vista` (UX.md §6): how the street is drawn. Nothing here changes a number.
-  let { tools, hasSelection, xray, onXRay, large, onLarge, comparing, onCompare, onClose }: {
+  let { tools, hasSelection, xray, onXRay, large, onLarge, signs, onSigns, comparing, onCompare, onClose }: {
     tools: CanvasTools;
     hasSelection: boolean;
     xray: boolean;
     onXRay: () => void;
     large: boolean;
     onLarge: () => void;
+    signs: boolean;
+    onSigns: () => void;
     comparing: boolean;
     onCompare: () => void;
     onClose: () => void;
@@ -37,6 +39,7 @@
     <button type="button" class="st-pill" disabled={!hasSelection} title={hasSelection ? undefined : "Primero toca una parte"} onclick={() => tools.showSelection()}>Ver lo elegido</button>
   </div>
   {@render toggle("Seguir lo elegido", "", tools.following, () => (tools.following = !tools.following))}
+  {@render toggle("Letreros de presión", signs ? "" : "quedan los de aviso", signs, onSigns)}
   {@render toggle("Rayos X", "presión en cada punto", xray, onXRay)}
   {@render toggle("Equipo grande", "dibujo fuera de escala", large, onLarge)}
   {@render toggle("Altura al doble", "estira el dibujo hacia arriba", tools.doubled, () => (tools.doubled = !tools.doubled))}

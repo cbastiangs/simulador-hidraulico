@@ -136,7 +136,7 @@
     linePaths?: string[][];
     /** Each wye outlet's flow, by path joined with "/": an open empty outlet's spill. */
     outletFlows?: Record<string, number | null>;
-    /** Ajustes › Vista (UX.md §10.1): changes no number; the page remembers them per browser. */
+    /** `Vista` (UX.md §6): changes no number; the page remembers them per browser. */
     showGauges?: boolean;
     trueScale?: boolean;
     showXRay?: boolean;
