@@ -39,6 +39,11 @@
           note: "El dibujo arranca a escala física 1:1 real. En «Vista», «Equipo grande» agranda camión y mangueras en tendidas largas, y «Altura al doble» estira el dibujo hacia arriba; ninguno cambia el cálculo.",
         },
         {
+          title: "La tendida en 3D",
+          body: "La pestaña «3D» muestra la misma tendida desde una esquina de la calle. Arrastra para girarla; con dos dedos o la rueda te acercas. Para llevar una manguera a un lado, abre su acople o su pitón y arrastra el punto, o cambia «Dirección» en la lista.",
+          note: "Hacia dónde va una manguera en el suelo no cambia el cálculo. Para comparar largos y alturas a escala, usa «Tendida».",
+        },
+        {
           title: "Golpe de ariete al cerrar el pitón",
           needs: "water-hammer",
           body: "Desde el menú ☰ puedes abrir el osciloscopio 1D (MOC) precargado con tu línea actual para comparar cierre brusco (< 2L/a) frente a cierre controlado (≥ 3 s).",
@@ -93,7 +98,7 @@
         },
         {
           title: "Puertas y ventanas acopladas en vivo",
-          body: "Toca cualquier puerta o ventana del plano para abrirla o cerrarla: afecta tanto el paso de manguera/chorro como la ventilación, la capa de humo y las curvas HRR en Curvas de fuego.",
+          body: "Toca cualquier puerta o ventana del plano, o su botón P o V en Corte 3D, para abrirla o cerrarla: afecta tanto el paso de manguera/chorro como la ventilación, la capa de humo y las curvas HRR en Curvas de fuego.",
         },
       ],
     },
