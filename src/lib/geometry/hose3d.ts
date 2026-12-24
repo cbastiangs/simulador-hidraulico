@@ -46,7 +46,12 @@ export type HoseRoute = {
   hands?: { at: Vec3; pitchDeg: number; headingDeg: number };
   /** The side its first fold goes to, so that neighbours do not mirror each other. */
   side: 1 | -1;
+  /** What its folds keep away from on the plan: other hoses, and lines that nothing goes past. */
+  beside: readonly Edge[];
 };
+
+/** A line on the plan; `shared` when what lies along it wants half of the room between. */
+export type Edge = { ax: number; az: number; bx: number; bz: number; shared: boolean };
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -66,6 +71,9 @@ export function pathLength(points: readonly Vec3[]) {
 /** Whether a place on the plan is on a pad, at least `inM` from its edges. */
 export const onPad = (pad: Pad, p: { x: number; z: number }, inM = 0) =>
   p.x >= pad.x0 + inM && p.x <= pad.x1 - inM && p.z >= pad.z0 + inM && p.z <= pad.z1 - inM;
+
+const edgesOf = ({ x0, x1, z0, z1 }: Pad): Edge[] =>
+  [[x0, z0, x1, z0], [x0, z1, x1, z1], [x0, z0, x0, z1], [x1, z0, x1, z1]].map(([ax, az, bx, bz]) => ({ ax, az, bx, bz, shared: false }));
 
 type Crossing = { s: number; nx: number; nz: number };
 
@@ -147,38 +155,58 @@ export const PARAPET_M = 0.32;
 /** A step lower than this is a plinth: no parapet, no crew standing behind one. */
 export const PARAPET_FROM_M = 1.2;
 
-/** The furthest a fold goes to either side: half the way to the next lane. */
-const FOLD_REACH_M = 1.05;
-const FOLD_REACH_UP_M = 0.8;
+/** A fold is at most twice this wide, and leans at most `FOLD_LEAN_M` to one side of the hose's own line when the other has no room. */
+const FOLD_REACH_M = 2;
+const FOLD_LEAN_M = 3.3;
+/** It keeps this far from what is beside it, and has at least this much to either side however narrow it is. */
+const FOLD_CLEAR_M = 0.3;
+const FOLD_LEAST_M = 0.25;
 /** Two folds never lie closer than this along the hose. */
 const FOLD_GAP_M = 0.3;
 
-type Folds = { count: number; reachM: number; spreadM: number };
+/** The room beside a place on the hose's line: metres free to its left and to its right. */
+type Room = { left: number; right: number };
 
-/** The part of a level stretch with room for folds on both sides: not beside the wall it goes up or down at an angle. */
-function foldZone(stretch: { from: number; to: number; y: number }, walls: readonly ({ s: number; nx: number; nz: number } | undefined)[], d: Vec3) {
-  const lenM = Math.max(0, stretch.to - stretch.from);
-  let reachM = stretch.y > 1 ? FOLD_REACH_UP_M : FOLD_REACH_M;
-  let zone = { from: stretch.from, to: stretch.from + lenM, reachM };
-  for (let i = 0; i < 6; i++, reachM *= 0.7) {
-    const clear = walls.map((w) => (w ? (reachM + 0.15) / Math.max(1e-3, Math.abs(w.nx * d.x + w.nz * d.z)) : 0));
-    const from = walls[0] ? Math.max(stretch.from, walls[0].s + clear[0]) : stretch.from;
-    const to = walls[1] ? Math.min(stretch.to, walls[1].s - clear[1]) : stretch.from + lenM;
-    if (to - from >= zone.to - zone.from || i === 0) zone = { from, to, reachM };
-    if (to - from >= 0.5 * lenM) return { from, to, reachM };
+function roomBeside(p: { x: number; z: number }, d: Vec3, edges: readonly Edge[]): Room {
+  const room = { left: FOLD_LEAN_M, right: FOLD_LEAN_M };
+  for (const { ax, az, bx, bz, shared } of edges) {
+    // Where the line across the hose meets this one, metres to the right.
+    const [ex, ez] = [bx - ax, bz - az];
+    const across = -d.z * ez - d.x * ex;
+    if (Math.abs(across) < 1e-6) continue;
+    const t = ((p.x - ax) * d.x + (p.z - az) * d.z) / -across;
+    if (t < -0.02 || t > 1.02) continue;
+    const m = (ax + ex * t - p.x) * -d.z + (az + ez * t - p.z) * d.x;
+    const free = Math.max(0, (shared ? 0.5 : 1) * Math.abs(m) - FOLD_CLEAR_M);
+    if (m > -1e-3) room.right = Math.min(room.right, free);
+    if (m < 1e-3) room.left = Math.min(room.left, free);
   }
-  return zone.to > zone.from ? zone : { from: stretch.from, to: stretch.from + lenM, reachM };
+  return room;
 }
+
+/** `count` half waves, the first to `side`; `reach` is the part of the room they use; `round` widens their bends, 0 to 1. */
+type Folds = { count: number; side: 1 | -1; reach: number; round: number; spreadM: number; room: readonly Room[] };
 
 /** A folded stretch `lenM` long: how far along and how far aside it is at `t`, 0 to 1. */
 function foldAt(t: number, lenM: number, f: Folds) {
-  const edge = Math.min(0.5, 0.9 / Math.max(1.8, lenM + f.spreadM));
+  const edge = Math.min(0.5, 1.1 / Math.max(2.2, lenM + f.spreadM));
   const window = smooth(0, edge, t) * smooth(0, edge, 1 - t);
-  return { along: lenM * t + f.spreadM * (t - 0.5) * window, aside: f.reachM * window * Math.sin(Math.PI * f.count * t) };
+  const phase = Math.PI * f.count * t;
+  const along = lenM * t + window * (f.spreadM * (t - 0.5) - (f.round * lenM * Math.sin(2 * phase)) / (2 * Math.PI * f.count));
+  // The room where the bend lies, between two of the places where it was measured.
+  const place = (lenM > 0 ? clamp(along / lenM, 0, 1) : t) * (f.room.length - 1);
+  const [p, q] = [f.room[Math.floor(place)], f.room[Math.ceil(place)]];
+  const left = p.left + (q.left - p.left) * (place % 1);
+  const right = p.right + (q.right - p.right) * (place % 1);
+  const half = clamp((left + right) / 2, FOLD_LEAST_M, FOLD_REACH_M);
+  // Off the hose's own line only as far as it has to; in a gap narrower than itself, in the middle.
+  const middle = left + right < 2 * half ? (right - left) / 2 : clamp(0, half - left, right - half);
+  return { along, aside: window * f.reach * (middle + f.side * half * Math.sin(phase)) };
 }
 
+const FOLD_STEPS = 18;
 function foldedLength(lenM: number, f: Folds) {
-  const steps = f.count * 14;
+  const steps = f.count * FOLD_STEPS;
   let total = 0;
   let before = foldAt(0, lenM, f);
   for (let i = 1; i <= steps; i++) {
@@ -190,23 +218,24 @@ function foldedLength(lenM: number, f: Folds) {
 }
 
 /** The folds that make a stretch `lenM` long hold `lenM + spareM` of hose: long lazy bends first, closer ones as there is more of it. */
-function foldsFor(lenM: number, spareM: number, reachM: number): Folds {
+function foldsFor(lenM: number, spareM: number, side: 1 | -1, room: readonly Room[]): Folds {
   // With no length to lie along, the folds spread a little past both couplings.
   const spreadM = Math.max(0, 1.6 - lenM);
   const most = Math.max(2, Math.floor((lenM + spreadM) / FOLD_GAP_M));
-  let count = Math.max(1, Math.round(lenM / 4.5));
-  let reach = reachM + Math.max(0, 3 - lenM) * 0.35;
   const wanted = lenM + spareM;
-  while (count < most && foldedLength(lenM, { count, reachM: reach, spreadM }) < wanted) count = Math.min(most, Math.ceil(count * 1.2));
+  const folds: Folds = { count: Math.max(1, Math.round(lenM / 4.5)), side, reach: 1, round: clamp((0.8 * spareM) / Math.max(1, lenM), 0, 0.85), spreadM, room };
+  while (folds.count < most && foldedLength(lenM, folds) < wanted) folds.count = Math.min(most, Math.ceil(folds.count * 1.15));
   // Closest folds already, and still hose to lay: they reach further out.
-  while (reach < 6 && foldedLength(lenM, { count, reachM: reach, spreadM }) < wanted) reach *= 1.25;
-  let [low, high] = [0, reach];
-  for (let i = 0; i < 24; i++) {
-    const mid = (low + high) / 2;
-    if (foldedLength(lenM, { count, reachM: mid, spreadM }) < wanted) low = mid;
-    else high = mid;
+  while (folds.reach < 30 && foldedLength(lenM, folds) < wanted) folds.reach *= 1.25;
+  let [low, high] = [0, folds.reach];
+  for (let i = 0; i < 12; i++) {
+    folds.reach = (low + high) / 2;
+    const over = foldedLength(lenM, folds) - wanted;
+    if (Math.abs(over) < 0.02) break;
+    if (over < 0) low = folds.reach;
+    else high = folds.reach;
   }
-  return { count, reachM: high, spreadM };
+  return folds;
 }
 
 const quadratic = (p: number, q: number, r: number, t: number) => (1 - t) ** 2 * p + 2 * (1 - t) * t * q + t * t * r;
@@ -263,8 +292,17 @@ function trace(route: HoseRoute, spareM: number): HosePoint[] {
   // What it does not need lies on its longest level stretch, rather on the street than on a roof.
   const lying = stretches.map((s) => s.to - s.from + (s.y > 1 ? 0 : 1.5));
   const folded = spareM > 0 ? lying.indexOf(Math.max(...lying)) : -1;
-  const zone = folded < 0 ? null : foldZone(stretches[folded], [corners[folded - 1], corners[folded]], d);
-  const folds = zone && foldsFor(zone.to - zone.from, spareM, zone.reachM);
+  const folds = folded < 0 ? null : foldsOn(stretches[folded]);
+  function foldsOn({ from, to, y }: (typeof stretches)[number]) {
+    const lenM = Math.max(0, to - from);
+    const places = Math.max(2, Math.min(24, Math.ceil(lenM) + 1));
+    const edges = [...route.beside, ...route.pads.filter((pad) => pad.topM !== 0 || y !== 0).flatMap(edgesOf)];
+    const room = Array.from({ length: places }, (_, i) => {
+      const s = clamp(from + (lenM * i) / (places - 1), 0, runM);
+      return roomBeside({ x: a.x + d.x * s, z: a.z + d.z * s }, d, edges);
+    });
+    return foldsFor(lenM, spareM, route.side, room);
+  }
 
   const startTurn = Math.tan(rad(clamp(route.startTurnDeg, -MOST_TURN_DEG, MOST_TURN_DEG)));
   const endTurn = Math.tan(rad(clamp(route.endTurnDeg, -MOST_TURN_DEG, MOST_TURN_DEG)));
@@ -287,18 +325,16 @@ function trace(route: HoseRoute, spareM: number): HosePoint[] {
   /** A level stretch from `from` to `to`, straight or in folds. */
   const lay = (from: number, to: number, y: number, lie: Folds | null) => {
     const lenM = Math.max(0, to - from);
-    const steps = lie ? lie.count * 14 : Math.max(1, Math.min(240, Math.ceil(lenM / 0.4)));
+    const steps = lie ? lie.count * FOLD_STEPS : Math.max(1, Math.min(240, Math.ceil(lenM / 0.4)));
     return Array.from({ length: steps + 1 }, (_, step) => {
       const f = lie ? foldAt(step / steps, lenM, lie) : { along: (lenM * step) / steps, aside: 0 };
-      return at(from + f.along, y, route.side * f.aside + bend(clamp(from + f.along, 0, runM)));
+      return at(from + f.along, y, f.aside + bend(clamp(from + f.along, 0, runM)));
     });
   };
 
   stretches.forEach((stretch, i) => {
     const to = Math.max(stretch.from, stretch.to);
-    const level = i === folded && zone && folds
-      ? [...lay(stretch.from, zone.from, stretch.y, null), ...lay(zone.from, zone.to, stretch.y, folds), ...lay(zone.to, to, stretch.y, null)]
-      : lay(stretch.from, to, stretch.y, null);
+    const level = lay(stretch.from, to, stretch.y, i === folded ? folds : null);
 
     if (i === 0 && outlet) {
       // Out of the truck's rear and down to the street.

@@ -18,7 +18,7 @@ import type { WyeDevice } from "$hydraulics/catalog.ts";
 import { branchesOf, DEFAULT_AIM_DEG, type Scenario, type ScenarioNozzle, type ScenarioSection } from "$hydraulics/scenario.ts";
 import { HANDS, TRUCK_BACK_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
 import { isEmptyOutlet, tautRunM, type BranchPath, type ScenarioSegment } from "../../model/line.ts";
-import { direction, hosePath, onPad, type HosePoint, type Pad, type Vec3 } from "./hose3d.ts";
+import { direction, hosePath, onPad, type Edge, type HosePoint, type Pad, type Vec3 } from "./hose3d.ts";
 
 export type { HosePoint, Pad, Vec3 } from "./hose3d.ts";
 
@@ -30,6 +30,9 @@ const LANE_M = 2.4;
 const APPROACH_M = 1.6;
 /** A crew's place on a roof: from the front wall, from the next crew, and from the front of a higher house behind. */
 const ROOF = { insideM: 1.2, laneM: 1.4, stripM: 2.9 } as const;
+/** In a pit it stands further back, or the street's edge would hide it. */
+const PIT_INSIDE_M = 3.4;
+const insideM = (topM: number) => (topM < 0 ? PIT_INSIDE_M : ROOF.insideM);
 /** An automatic hose goes along the street more than across it: at most 60° aside. */
 const MOST_ASIDE = Math.sin(Math.PI / 3);
 /** A crew on a roof plays its stream out over the street, not along the house fronts. */
@@ -267,7 +270,7 @@ function sitesOf(placed: readonly Placed[]): Site[] {
     if (outerPad === null) continue;
     const site = drafts.get(outerPad)!;
     if (site.street && innerPad === null && p.street && inner.z > outer.z + 0.05) {
-      site.walls.push(outer.z + Math.min(ROOF.insideM, 0.8 * (inner.z - outer.z)));
+      site.walls.push(outer.z + Math.min(insideM(outer.y), 0.8 * (inner.z - outer.z)));
       fronts.push({ site, low: inner, high: outer });
       continue;
     }
@@ -281,7 +284,7 @@ function sitesOf(placed: readonly Placed[]): Site[] {
     other?.xs.push(wall.x);
     other?.zs.push(wall.z);
   }
-  const front = (site: Draft) => (site.street ? Math.max(...site.walls, ...site.zs.map((z) => z + (site.walls.length ? 0.2 : ROOF.insideM))) : null);
+  const front = (site: Draft) => (site.street ? Math.max(...site.walls, ...site.zs.map((z) => z + (site.walls.length ? 0.2 : insideM(site.topM)))) : null);
   for (const { site, low, high } of fronts) {
     const wallZ = front(site)!;
     if (low.z > wallZ) site.xs.push(low.x + ((high.x - low.x) * (low.z - wallZ)) / (low.z - high.z));
@@ -331,7 +334,7 @@ function roofPlaces(lines: readonly Line[], sites: readonly Site[]) {
   }
   for (const group of groups) {
     group.sort((a, b) => a.topM - b.topM || a.endM - b.endM);
-    let z = STREET.wallZ - ROOF.insideM;
+    let z = STREET.wallZ - insideM(group[0].topM);
     group.forEach((span, i) => {
       if (i) z -= Math.abs(span.topM - group[i - 1].topM) <= STEP_M ? ROOF.laneM : ROOF.stripM;
       wanted.set(span.line, z);
@@ -363,7 +366,7 @@ export function layOut(scenario: Scenario): Lay3d {
   const start = (stem: Stem): Vec3 => ({ x: 0, y: 0, z: discharges.length ? portZ(Math.max(0, discharges.indexOf(stem))) : 0 });
 
   giveLanes(lines);
-  giveRoofs(new Map(lines.map((l) => [l, STREET.wallZ - ROOF.insideM])), portOf);
+  giveRoofs(new Map(lines.map((l) => [l, STREET.wallZ - insideM(Math.min(...l.hops.map((h) => (climbs(h.toM) ? h.toM : 0))))])), portOf);
   let lay = placeHoses(root, start);
   let sites = sitesOf(lay.placed);
   if (lines.filter(lineClimbs).length > 1) {
@@ -425,6 +428,11 @@ export function layOut(scenario: Scenario): Lay3d {
     };
   });
 
+  // Spare hose folds in the room beside it: never through another hose at its level, nor into a house front.
+  const fronts = [STREET.wallZ, STREET.farKerbZ + STREET.pavementM].map((z): Edge => ({ ax: -1e4, az: z, bx: 1e4, bz: z, shared: false }));
+  const atLevel = (p: Placed, q: Placed) => [p.from.y, p.to.y].some((y) => Math.abs(y - q.from.y) < 1 || Math.abs(y - q.to.y) < 1);
+  const besideOf = (p: Placed) => [...fronts, ...placed.filter((q) => q !== p && atLevel(p, q)).map((q): Edge => ({ ax: q.from.x, az: q.from.z, bx: q.to.x, bz: q.to.z, shared: true }))];
+
   const hoses = placed.map((p, i): Hose3d => {
     const { section } = p.hop;
     const nozzle = ends.some((e) => e.last === i && !e.stem.stems.length) ? nozzles.find((n) => n.line === p.stem.path) : undefined;
@@ -433,7 +441,7 @@ export function layOut(scenario: Scenario): Lay3d {
       headingDeg: p.headingDeg, turned: p.turned, from: p.from, to: p.to,
       path: hosePath({
         a: p.from, b: p.to, headingDeg: p.headingDeg, lengthM: section.lengthM, pads,
-        startTurnDeg: p.first ? 0 : startTurn[i], endTurnDeg: endTurn[i], side: i % 2 ? -1 : 1,
+        startTurnDeg: p.first ? 0 : startTurn[i], endTurnDeg: endTurn[i], side: i % 2 ? -1 : 1, beside: besideOf(p),
         ...(p.first ? { outlet: ports[discharges.length ? Math.max(0, discharges.findIndex((s) => s.path[0] === p.stem.path[0])) : 0].at } : {}),
         ...(nozzle && nozzle.nozzle.design !== "open-end" ? { hands: { at: nozzle.hands, pitchDeg: nozzle.aimDeg, headingDeg: nozzle.headingDeg } } : {}),
       }),
