@@ -137,7 +137,7 @@
       entries: [
         {
           title: "Simulacros de diagnóstico y Caja negra",
-          body: "Resuelve fallas ciegas (trampa de pitón automático, válvula medio cerrada, tope de gobernador, piscina fuera de banda, punto alto y eventos en vivo). Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
+          body: "La radio te da el síntoma y tú buscas la causa: hay fallas quietas y misiones con eventos en vivo. Si te atascas, pide la pista. Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
         },
         {
           title: "Proyector QR, tabla de bomba y paquetes",

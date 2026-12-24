@@ -2487,6 +2487,9 @@ means reading instruments and correcting equipment—not picking a radio button.
      the run (with event markers on the track) to inspect exact gauges, X-Ray
      HGL, pump-curve trajectory, and tank level at any second, then tap
      **Volver a en vivo** to resume.
+   - A mission's clock stops only when the user pauses it or leaves the page.
+     Changing the water, refilling and undo stop the draining tank for a moment,
+     never the mission; undo takes back the user's edits, never a crew's event.
 - **States.** Scrubbing is strictly read-only (`Revisión · t = XX s` banner;
   edits automatically exit scrub mode or prompt return to live). Exiting a drill
   restores or keeps the lay cleanly without corrupting saved documents. All
@@ -2821,9 +2824,9 @@ readings, the `Línea` field and the stacked chrome are gone. Still open:*
 
 **E. The three phone jobs** *(rescoped 2026-12-22, `ROADMAP.md` §1 "Phone
 scope")*. Opening a shared lay and changing its pressure, a hose, a nozzle or a
-valve work at 390 px. Still to do: walk every drill to its end on a phone,
-including any step that needs `Panel de bomba`, which is about 1,850 px tall
-with the pressure control three screens down. Dropped from the phone list:
+valve work at 390 px. The drills' texts and mission clock were fixed on
+2026-12-24. Still to do: on a phone, bring a drill's result and the control that
+changes it onto the same screen. Dropped from the phone list:
 `Relevo de bombas` (four full-width KPI cards, clipped diagram) and the other
 network, tower, water hammer and fire views.
 

@@ -57,6 +57,13 @@ type SessionContext = {
 
 type HistoryEntry = { document: AppDocument; context?: SessionContext };
 
+/** The same moment of the history, with a crew's event in it. */
+function afterEvent(entry: HistoryEntry, event: FiregroundEvent): HistoryEntry {
+  const outcome = runIntent(entry.document.scenario, event.intent);
+  if (!outcome.ok || outcome.scenario === undefined) return entry;
+  return { ...entry, document: withScenario(entry.document, withElementIds(outcome.scenario)) };
+}
+
 const HISTORY_MAX = 100;
 const BURST_MS = 600;
 const MIN_SAVE_DELAY_MS = 100;
@@ -354,7 +361,7 @@ export class Workspace {
   toggleLive(nowMs = performance.now()): void {
     if (!this.liveTimeline.active) {
       const drill = this.activeDrill;
-      const scripted = drill ? drill.buildEvents(this.active.scenario) : [];
+      const scripted = drill ? drill.buildEvents() : [];
       this.startLive(scripted, true, nowMs);
       return;
     }
@@ -379,6 +386,13 @@ export class Workspace {
     }
     this.liveTimeline = { ...this.liveTimeline, running: false, lastTickMs: null };
     this.runState = pauseRun(this.runState);
+  }
+
+  /** Stops the draining tank only: a mission's clock goes on, and its next tick drains the tank again if it still feeds the lay. */
+  pauseTank(nowMs = performance.now()): FiregroundEvent[] {
+    const fired = this.tickLive(nowMs);
+    this.runState = pauseRun(this.runState);
+    return fired;
   }
 
   stopLive(): void {
@@ -454,6 +468,9 @@ export class Workspace {
         this.active = withScenario(this.active, withElementIds(outcome.scenario));
         sol = this.solveCurrent();
       }
+      // The crew did it, not the user: undo and redo must not take it back.
+      this.past = this.past.map((entry) => afterEvent(entry, ev));
+      this.future = this.future.map((entry) => afterEvent(entry, ev));
       nextFiredIds = [...nextFiredIds, ev.id];
       lastEvent = { tSec: nextElapsed, title: ev.title, detail: ev.detail };
       fired.push(ev);
@@ -513,7 +530,7 @@ export class Workspace {
     this.activeDrillId = drill.id;
     this.clearPractice(true);
     this.runState = startRun(scenario.source.tank);
-    const scripted = drill.buildEvents(scenario);
+    const scripted = drill.buildEvents();
     this.startLive(scripted, drill.kind === "live", nowMs);
     return drill;
   }

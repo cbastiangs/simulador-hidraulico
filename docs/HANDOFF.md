@@ -37,7 +37,8 @@ terms in the water's order.
 
 **`feat/greenfield-upgrade` is a test the owner has not audited** (2026-12-23). It lives in
 its own worktree and has its own picker and strip. What is worth taking, what is not and
-why is in `GREENFIELD-REVIEW.md`. Take nothing from it before the owner says yes.
+why is in `GREENFIELD-REVIEW.md`. Its fixes were taken on 2026-12-24; take nothing else
+before the owner says yes.
 
 Where step 2 lives: `src/lib/components/drawer/` (the list and one file per open part),
 `ReadingCards`, `MainMenu`, `HeaderTools`, `src/lib/styles/street-ui.css`, and
@@ -109,7 +110,7 @@ three.js on one nozzle close-up is proposed, not approved: it is a new dependenc
 
 - `feature/readable-lay` was merged into local `master` on 2026-12-23, at `da12a99`.
   `master` is ahead of `origin/master` and **not pushed**.
-- Checked 2026-12-24: 205 tests pass, typecheck is clean, the build works.
+- Checked 2026-12-24: 215 tests pass, typecheck is clean, the build works.
 - `prototypes/` is untracked and not from this session. Leave it.
 
 ## Decided by the owner
@@ -216,30 +217,19 @@ Measured on the built app, 2026-12-22:
    Done 2026-12-23.
 4. ~~Then `Panel de bomba`.~~ Built 2026-12-23.
 
-## Drills: what the walk found (parked)
+## Drills
 
-All seven were walked to the end on 2026-12-22. `fault-auto-trap` and
-`fault-gated-valve` work as written; five do not. Not approved to fix.
-`UX.md` backlog E and `TARGET-PLAN.md:296` still list this walk as to do.
+The faults of the 2026-12-22 walk were fixed on 2026-12-24: texts, hints and starting
+pressures in `src/model/drills.ts`, and the mission clock. `tests/drills-timeline.test.mjs`
+now follows each hint and checks every figure the texts give. Still open:
 
-| Drill (`src/model/drills.ts`) | Problem |
-| --- | --- |
-| `live-second-line` | The mission clock stops when the water source changes or the tank is refilled: `runIntent` (`+page.svelte:256`) calls `pauseClock()`, which pauses the mission too. It should stop only the tank clock. The pressure drop is also only 3 psi. |
-| `live-hydrant-drop` | Starts at 155 psi with no flow. Starting at 100 psi works. |
-| `fault-pool-envelope` | The hint is wrong: four lines ask for more than 1,000 gpm, the table's limit. Close one line and run 2,900 to 4,040 rpm. |
-| `fault-high-point` | The 2½″ alternative cannot work: it reaches 88 psi and needs 95. A pump pressure of 160 psi or more does solve it. |
-| `fault-governor-wall` | The radio says 120–130 psi, but the panel shows no reading. |
-
-- On a phone the result sits one to three screens above the control in the five
-  panel drills, and the card leaves little or no drawing in the two `Tendida`
-  drills.
-- The titles of `fault-auto-trap` and `fault-gated-valve` give away the answer.
-- The button says 7 `fallas`; there are five, plus two missions.
-- `tests/drills-timeline.test.mjs` passes because it does not follow the steps
-  in the hints.
+- On a phone the result sits one to three screens above the control in the panel drills.
+- In `fault-auto-trap` the notice under the reading cards says the automatic nozzle
+  deceives, which gives the answer away. Whether a drill should hide those notices until it
+  is solved is the owner's call.
 
 ## Do not start without a yes
 
-Fixing the drills, taking anything from greenfield, pushing `master`, a plan or 3D view of the real
+Taking anything more from greenfield, pushing `master`, a plan or 3D view of the real
 lay (it changes the document schema), and the cue for a lay that continues off
 screen (`UX.md` backlog, group C).

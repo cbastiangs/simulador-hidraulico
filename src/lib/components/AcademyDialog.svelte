@@ -211,7 +211,7 @@
 
         <div class="seg" role="group" aria-label="Qué compartir por QR">
           <button type="button" class:on={qrMode === "drill"} onclick={() => (qrMode = "drill")}>
-            Simulacro ciego ({DRILLS.length} fallas)
+            Simulacro ciego ({DRILLS.filter((d) => d.kind === "fault").length} fallas, {DRILLS.filter((d) => d.kind === "live").length} misiones)
           </button>
           <button type="button" class:on={qrMode === "current"} onclick={() => (qrMode = "current")}>
             Tendida actual

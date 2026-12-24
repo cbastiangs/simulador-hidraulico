@@ -1,7 +1,7 @@
 # What to take from `feat/greenfield-upgrade`
 
-Reviewed 2026-12-23: `685d5ac` against `master` at `da12a99`. **These are
-recommendations; the owner has not approved any of them yet.** Delete this file when
+Reviewed 2026-12-23: `685d5ac` against `master` at `da12a99`. **Group 1
+is taken; the rest are recommendations the owner has not approved.** Delete this file when
 every row is taken or refused.
 
 The branch started from `2695d14`, before our lay picker (`8c15bae`), strip (`b127095`)
@@ -16,26 +16,14 @@ approved here. Its health is not the reason: lint, types, 232 unit tests, the bu
 "Confirmed" below means seen in our code or measured in this review. "Reported" means the
 branch says so and nobody has checked.
 
-## 1. Fixes to take first
+## 1. Fixes: taken 2026-12-24
 
-| Problem in `master` | Evidence | Where the fix is |
-| --- | --- | --- |
-| Wyes one after another solve slowly | Confirmed. Four wyes with a falling last line, CGBVP method: 2.3 s, against 0.1 s. Total flow and balance matched on 3,000 random lays (up to a few wyes each). The 30 s worst case is reported | `6cd9d13`: `tree.ts`, `MODEL.md` |
-| Some edits save a lay that does not reopen as it was | Confirmed with random edits, mostly on an outlet with no hose. Not confirmed that a screen offers them | `6cd9d13`: `src/model/commands/`, `tests/edit-walk.test.mjs` |
-| Drills that do not do what their text says | Confirmed: a fix named in the hint fails in `fault-pool-envelope`, `fault-high-point` and `live-hydrant-drop`. `HANDOFF.md` lists two more faults, and titles that give the answer away | `e002677`: `src/model/drills.ts` and its test |
-| The mission clock stops when the water source changes | Found in our walk (`HANDOFF.md`). The branch keeps two clocks; not tried here | `src/state/live-run.svelte.ts`, to be redone in our `Workspace` |
-| The water hammer drawing can miss the peak it reports | Confirmed: up to 321 psi short, at 15 m, 1,100 m/s and a 0.03 s closure. No gap in the three closures tried on a 30 m hose at 300 m/s | `67eff3e`: `transient.ts` |
-| The hose buttons in `Planta 2D` do nothing | Confirmed in the code: they send `"1.5"` and `"2.5"`; the catalog has `"1-1/2"` and `"2-1/2"` | Two ids in `SpatialPlanLab.svelte:719`; no port needed |
+The owner said yes to this group. Taken from the branch: the solver, edit, water hammer and
+drill changes, with their tests. Done here instead: the mission clock, and the two hose ids
+in `Planta 2D`.
 
-**Tried on a scratch copy of `master`:** the solver, edit, drill text and hammer changes
-together. `6cd9d13` applies without conflicts and our existing tests pass. Two adjustments:
-
-- `edit-walk.test.mjs` imports `readLay`, which we don't have. Call `solveScenarioTree`.
-- `buildEvents()` no longer takes the scenario: drop the argument at
-  `workspace.svelte.ts:357` and `:516`.
-
-Take `tree.ts` with its `MODEL.md` text, in the same commit. Its new rule: at a wye whose
-fixed losses open none of its lines, the water stands.
+One change to the solver as it came: a wye's jump is remembered only when the search closed
+fully onto it. On 7,500 random lays every one that balanced before gives the same flow.
 
 ## 2. Safety net, next
 
@@ -84,4 +72,4 @@ assumption in the sentence.
 ## Order
 
 The owner tests `Tendida` and `Panel de bomba` first; what they find comes before
-anything here. Then group 1, group 2, and group 3 one screen at a time.
+anything here. Then group 2, and group 3 one screen at a time.

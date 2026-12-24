@@ -226,10 +226,10 @@
   // Every edit is a typed intent; the workspace applies it and owns history.
   let fitSignal = $state(0);
   function runIntent(intent: Intent) {
-    const pausesClock = intent.kind === "set-tank" || intent.kind === "set-tank-level" ||
+    const changesWater = intent.kind === "set-tank" || intent.kind === "set-tank-level" ||
       intent.kind === "refill-tank" || intent.kind === "set-water-source" ||
       intent.kind === "set-hydrant" || intent.kind === "set-pool" || intent.kind === "apply-apparatus";
-    if (pausesClock) pauseClock();
+    if (changesWater) pauseTank();
     else advanceClock();
     // A spot on another line edits that line: it becomes the drawn one, as a tap on it would.
     if (intent.kind === "place") selectedPath = intent.line;
@@ -279,7 +279,7 @@
 
   /** Undo and redo pause the draining tank, then restore through the workspace. */
   function undo() {
-    pauseClock();
+    pauseTank();
     const outcome = workspace.undo();
     if (!outcome) return;
     if (outcome === "context") {
@@ -291,7 +291,7 @@
   }
 
   function redo() {
-    pauseClock();
+    pauseTank();
     const outcome = workspace.redo();
     if (!outcome) return;
     if (outcome === "context") {
@@ -789,12 +789,10 @@
     }
   }
 
-  function advanceClock() {
-    const fired = workspace.tickLive(performance.now());
-    for (const ev of fired) {
-      say(`Radio · ${ev.title}`);
-    }
-  }
+  const announce = (fired: ReturnType<typeof workspace.tickLive>) => { for (const ev of fired) say(`Radio · ${ev.title}`); };
+  function advanceClock() { announce(workspace.tickLive(performance.now())); }
+  /** Changing the water stops the draining tank, never a mission. */
+  function pauseTank() { announce(workspace.pauseTank(performance.now())); }
   function pauseClock() { workspace.pauseLive(performance.now()); }
   function toggleClock() {
     if (clockRunning) pauseClock();

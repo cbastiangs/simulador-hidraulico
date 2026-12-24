@@ -22,91 +22,118 @@ function applyAll(scenario, intents) {
   return cur;
 }
 
-test("every built-in drill parses, solves, starts unsolved, and solves cleanly via real operator intents", () => {
-  for (const drill of DRILLS) {
-    const start = drill.buildScenario();
-    const sol = solveScenarioTree(start);
-    const eval0 = drill.evaluate(start, sol, start.source.tank);
-    assert.equal(eval0.solved, false, `${drill.id} must start unsolved`);
-    assert.ok(eval0.checks.length >= 2, `${drill.id} should report concrete checks`);
-  }
+/** What a person sees after each step of a drill: pump, intake, flow and each line. */
+function look(id, ...intents) {
+  const drill = drillById(id);
+  const scenario = applyAll(drill.buildScenario(), intents);
+  const solution = solveScenarioTree(scenario);
+  const { pump, nozzlePressurePsi } = solution.root.result;
+  const line = (name) => solution.root.branches.find((b) => b.id === name);
+  return { solved: drill.evaluate(scenario, solution).solved, scenario, pump, line, flow: solution.totalFlowGpm, nozzlePsi: nozzlePressurePsi, terms: solution.root.result.terms };
+}
+const near = (value, said, within = 0.6) => assert.ok(Math.abs(value - said) <= within, `the text says ${said}, the engine ${value}`);
+const pressure = (pressurePsi) => ({ kind: "set-source-pressure", pressurePsi });
+const gate = (id, opening) => ({ kind: "set-gate-opening", path: [id], opening });
+const wider = (id) => drillById(id).buildScenario().sections.map(({ id: sectionId }) => ({ kind: "set-section-hose", line: [], sectionId, hoseSizeId: "2-1/2" }));
+const events = (id) => drillById(id).buildEvents().map((e) => e.intent);
 
-  // 1. fault-auto-trap: bump pump pressure to 165 psi -> automatic opens baffle and delivers >115 gpm @ 100 psi
-  {
-    const d = drillById("fault-auto-trap");
-    const fixed = applyAll(d.buildScenario(), [{ kind: "set-source-pressure", pressurePsi: 165 }]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("every drill starts unsolved", () => {
+  for (const { id } of DRILLS) assert.equal(look(id).solved, false, id);
+});
 
-  // 2. fault-gated-valve: open Crosslay 1 gate from 20% to 100%
-  {
-    const d = drillById("fault-gated-valve");
-    const fixed = applyAll(d.buildScenario(), [{ kind: "set-gate-opening", path: ["crosslay-1"], opening: 1 }]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
+test("a drill's title does not give its cause away", () => {
+  for (const { title, buildScenario } of DRILLS) {
+    assert.doesNotMatch(title, /autom|v[áa]lvula|compuerta|abierta|fricci/i);
+    assert.equal(buildScenario().name, title);
   }
+});
 
-  // 3. fault-governor-wall: shut open empty discharge Copiloto
-  {
-    const d = drillById("fault-governor-wall");
-    const fixed = applyAll(d.buildScenario(), [{ kind: "set-gate-opening", path: ["descarga-libre"], opening: 0 }]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("Chorro firme que no enfría: either fix of its hint works, and its figures are the engine's", () => {
+  const id = "fault-auto-trap";
+  near(look(id).flow, 62);
+  near(look(id).nozzlePsi, 100);
+  assert.equal(look(id, pressure(165)).solved, true);
+  assert.equal(look(id, ...wider(id)).solved, true);
+});
 
-  // 4. fault-pool-envelope: switch to 6" suction & lower RPM to 3600 + close one excess line -> inside pool band
-  {
-    const d = drillById("fault-pool-envelope");
-    const fixed = applyAll(d.buildScenario(), [
-      { kind: "set-pool", changes: { diameterIn: 6, liftM: 1.5 } },
-      { kind: "set-gate-opening", path: ["ldh"], opening: 0 },
-      { kind: "set-gate-opening", path: ["copiloto"], opening: 0 },
-      { kind: "set-pump-speed", speedRpm: 3600 },
-    ]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("Una línea floja y la otra bien: the valve holds back what the text says", () => {
+  const id = "fault-gated-valve";
+  const crosslay = look(id).line("crosslay-1");
+  near(crosslay.result.terms.find((t) => t.lawId === "valve.partial").valuePsi, 157);
+  near(crosslay.outletPressurePsi, 13);
+  const fixed = look(id, gate("crosslay-1", 1));
+  assert.equal(fixed.solved, true);
+  near(fixed.line("piloto-1").flowGpm, look(id).line("piloto-1").flowGpm);
+});
 
-  // 5. fault-high-point: raise pump pressure to 170 psi -> 4th floor nozzle recovers >= 95 psi & >= 90 gpm
-  {
-    const d = drillById("fault-high-point");
-    const fixed = applyAll(d.buildScenario(), [{ kind: "set-source-pressure", pressurePsi: 170 }]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("La bomba no llega a lo que le pido: the open outlet takes what the text says", () => {
+  const id = "fault-governor-wall";
+  assert.equal(look(id).pump.pressurePsi, null);
+  near(look(id, pressure(100)).line("descarga-libre").flowGpm, 1679);
+  near(look(id, pressure(100)).flow, 1985);
+  const fixed = look(id, gate("descarga-libre", 0));
+  assert.equal(fixed.solved, true);
+  near(fixed.flow, 455);
+  near(fixed.pump.pressurePsi, 220);
+});
 
-  // 6. live-second-line: open Piloto 1 (scripted), switch to governor 150 psi + hydrant
-  {
-    const d = drillById("live-second-line");
-    const fixed = applyAll(d.buildScenario(), [
-      { kind: "set-gate-opening", path: ["piloto-1"], opening: 1 },
-      { kind: "set-pump-mode", mode: "pressure" },
-      { kind: "set-source-pressure", pressurePsi: 150 },
-      { kind: "set-water-source", source: "hydrant" },
-    ]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("Aspirando de piscina, sin lectura: a line less and fewer turns bring the reading back; a wider suction alone does not", () => {
+  const id = "fault-pool-envelope";
+  assert.equal(look(id).pump.pressurePsi, null);
+  const fixed = look(id, gate("ldh", 0), { kind: "set-pump-speed", speedRpm: 3600 });
+  assert.equal(fixed.solved, true);
+  near(fixed.flow, 887);
+  near(fixed.pump.pressurePsi, 157);
+  assert.equal(look(id, { kind: "set-pool", changes: { diameterIn: 6, liftM: 1.5 } }).pump.pressurePsi, null);
+});
 
-  // 7. live-hydrant-drop: apply scripted hydrant drop + switch to separate dual supply lines
-  {
-    const d = drillById("live-hydrant-drop");
-    const start = d.buildScenario();
-    const events = d.buildEvents(start);
-    const fixed = applyAll(start, [
-      events[0].intent,
-      { kind: "set-hydrant", changes: { layout: "separate" } },
-      { kind: "set-source-pressure", pressurePsi: 120 },
-    ]);
-    assert.equal(d.evaluate(fixed, solveScenarioTree(fixed)).solved, true);
-  }
+test("Quinto piso sin presión: both fixes of its hint work, and the losses are the engine's", () => {
+  const id = "fault-high-point";
+  const { terms, nozzlePsi } = look(id);
+  const lost = (law) => terms.filter((t) => t.lawId === law).reduce((sum, t) => sum + t.valuePsi, 0);
+  near(lost("elevation"), 17);
+  near(lost("hose.friction"), 26);
+  near(nozzlePsi, 62);
+  assert.equal(look(id, pressure(160)).solved, true);
+  assert.equal(look(id, ...wider(id), pressure(120)).solved, true);
+});
+
+test("Entra la segunda línea: the tank's time, the jump at fixed rpm and the governor's hold", () => {
+  const id = "live-second-line";
+  const [open, shut] = events(id);
+  const hydrant = { kind: "set-water-source", source: "hydrant" };
+  const governor = [{ kind: "set-pump-mode", mode: "pressure" }, pressure(145)];
+  near(look(id).flow, 109);
+  near(look(id, open).flow, 400, 5);
+  near(look(id, open, hydrant, shut).pump.pressurePsi - look(id, open, hydrant).pump.pressurePsi, 24);
+  assert.equal(look(id, open, hydrant).solved, false);
+  assert.equal(look(id, open, hydrant, ...governor).solved, true);
+  const resting = look(id, open, hydrant, ...governor, shut);
+  assert.equal(resting.solved, true);
+  near(resting.pump.pressurePsi, 145);
+});
+
+test("El hidrante se queda corto: the intake falls and comes back as the text says", () => {
+  const id = "live-hydrant-drop";
+  const [drop] = events(id);
+  near(look(id).pump.intakePsi, 13);
+  near(look(id, drop).pump.intakePsi, 2);
+  assert.equal(look(id, drop).solved, false);
+  const fixed = look(id, drop, { kind: "set-hydrant", changes: { layout: "separate" } });
+  assert.equal(fixed.solved, true);
+  near(fixed.pump.intakePsi, 36);
 });
 
 test("timeline records capped black-box frames, fires due scripted events in order, and builds runnable quick events", () => {
   const drill = drillById("live-second-line");
   const start = drill.buildScenario();
-  const events = drill.buildEvents(start);
+  const events = drill.buildEvents();
   const frame0 = frameFromSolve(0, start, solveScenarioTree(start), 500);
   let tl = startTimeline(frame0, events, 1000);
 
   assert.equal(dueEvents(tl, 5.9).length, 0);
   assert.deepEqual(dueEvents(tl, 6.0).map((e) => e.id), ["ev-open-piloto-1"]);
-  assert.deepEqual(dueEvents(tl, 25.0).map((e) => e.id), [
+  assert.deepEqual(dueEvents(tl, 60.0).map((e) => e.id), [
     "ev-open-piloto-1",
     "ev-shut-crosslay-1",
     "ev-reopen-crosslay-1",
