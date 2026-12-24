@@ -61,9 +61,6 @@ export function createStreet(stage: Stage): Street {
   let state: SceneState | null = null;
   let look: Look = lookOf(false);
   let shaded = "";
-  /** How far the camera was when the shadows were worked out: equipment is drawn larger from further away. */
-  let shadedFrom = 0;
-  let reshading: ReturnType<typeof setTimeout> | undefined;
 
   /* ---------------------------------------------------------------- city */
 
@@ -312,7 +309,6 @@ export function createStreet(stage: Stage): Street {
     const casts = JSON.stringify([lay.pads, lay.couplings.map((c) => c.at), lay.hoses.map((h) => h.path[h.path.length >> 1]), lay.nozzles.map((n) => [n.at, n.headingDeg]), lay.wyes.map((w) => w.at), night]);
     if (casts === shaded) return;
     shaded = casts;
-    shadedFrom = parts.seen.orbit?.distanceM ?? 0;
     const at = [{ x: -TRUCK_BACK_M - 10, y: 3.2, z: 2 }, ...lay.couplings.map((c) => ({ ...c.at, y: c.at.y + 2 })), ...lay.pads.flatMap((p) => [{ x: p.x0, y: p.topM, z: p.z0 }, { x: p.x1, y: p.topM, z: p.z1 }])];
     const least = (k: keyof Vec3) => Math.min(...at.map((p) => p[k]));
     const most = (k: keyof Vec3) => Math.max(...at.map((p) => p[k]));
@@ -345,19 +341,8 @@ export function createStreet(stage: Stage): Street {
         ruler(state);
       }
       parts.follows();
-      // Shadows follow once the camera rests.
-      if (shadedFrom && Math.abs(Math.log(orbit.distanceM / shadedFrom)) > 0.1) {
-        clearTimeout(reshading);
-        reshading = setTimeout(() => {
-          shadedFrom = orbit.distanceM;
-          stage.reshade();
-        }, 120);
-      }
     },
     flow: (seconds) => !state?.still && parts.run(seconds),
-    dispose() {
-      clearTimeout(reshading);
-      parts.dispose();
-    },
+    dispose: parts.dispose,
   };
 }

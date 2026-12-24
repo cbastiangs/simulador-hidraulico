@@ -26,8 +26,6 @@ export type Stage = {
   look(orbit: Orbit): void;
   /** What casts shadows, as a box on the ground; call after anything that casts one changes. */
   shade(box: { min: Vec3; max: Vec3 }): void;
-  /** Works the shadows out again where they are: something that casts one changed size. */
-  reshade(): void;
   /** Asks for one frame. */
   draw(): void;
   /** Called before each frame with the seconds since the last; true asks for another. */
@@ -64,6 +62,9 @@ export function createStage(canvas: HTMLCanvasElement, on: { lost(): void; resto
   let orbit: Orbit | null = null;
   let asked = 0;
   let last = 0;
+  /** How far the camera was when the shadows were worked out. */
+  let shadedFrom = 0;
+  let reshading: ReturnType<typeof setTimeout> | undefined;
   /** Something other than the water changed: draw at the next chance. */
   let changed = false;
   let alive = true;
@@ -97,6 +98,12 @@ export function createStage(canvas: HTMLCanvasElement, on: { lost(): void; resto
     renderer.render(scene, camera);
     last = more ? now : 0;
     if (more) ask();
+  }
+
+  function reshade() {
+    shadedFrom = orbit?.distanceM ?? 0;
+    renderer.shadowMap.needsUpdate = true;
+    stage.draw();
   }
 
   const lost = (e: Event) => {
@@ -133,6 +140,10 @@ export function createStage(canvas: HTMLCanvasElement, on: { lost(): void; resto
       orbit = next;
       place();
       stage.draw();
+      // Equipment is drawn larger from further away: its shadows follow once the camera rests.
+      if (!shadedFrom || Math.abs(Math.log(next.distanceM / shadedFrom)) <= 0.1) return;
+      clearTimeout(reshading);
+      reshading = setTimeout(reshade, 120);
     },
     shade({ min, max }) {
       const middle = new Vector3((min.x + max.x) / 2, 0, (min.z + max.z) / 2);
@@ -143,12 +154,7 @@ export function createStage(canvas: HTMLCanvasElement, on: { lost(): void; resto
       const box = sun.shadow.camera;
       [box.left, box.right, box.top, box.bottom, box.near, box.far] = [-reach, reach, reach, -reach, 1, 2 * reach + 90];
       box.updateProjectionMatrix();
-      renderer.shadowMap.needsUpdate = true;
-      stage.draw();
-    },
-    reshade() {
-      renderer.shadowMap.needsUpdate = true;
-      stage.draw();
+      reshade();
     },
     draw() {
       changed = true;
@@ -157,6 +163,7 @@ export function createStage(canvas: HTMLCanvasElement, on: { lost(): void; resto
     dispose() {
       alive = false;
       cancelAnimationFrame(asked);
+      clearTimeout(reshading);
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);
       sun.shadow.dispose();

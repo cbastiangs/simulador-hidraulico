@@ -74,7 +74,13 @@ export function jet(parts: Parts, name: string, look: Look, { stream, weakness, 
     mist(stream.points, (m) => core(m) * 1.3 + growth * m, 16);
     const wide = 0.1 + growth * lengthM;
     const { land, wall } = stream;
-    if (wall) mist([0, 0.3, 0.6, 0.9].map((k) => ({ x: land.x, y: land.y - k, z: land.z + 0.12 * k })), (m) => 0.35 + 0.5 * m, 14);
+    if (wall) {
+      // Back off the wall as it falls.
+      const before = stream.points.at(-2) ?? land;
+      const [dx, dz] = [before.x - land.x, before.z - land.z];
+      const by = 0.12 / (Math.hypot(dx, dz) || 1);
+      mist([0, 0.3, 0.6, 0.9].map((k) => ({ x: land.x + dx * by * k, y: land.y - k, z: land.z + dz * by * k })), (m) => 0.35 + 0.5 * m, 14);
+    }
     else {
       if (puddles) g.add(puddle(parts, own, look, land, Math.max(1.6, 1.5 * wide)));
       mist([0, 0.12, 0.3, 0.5, 0.75].map((y) => ({ ...land, y: land.y + y })), (m) => Math.max(0.5, wide * 0.8) * (0.5 + m), 16);

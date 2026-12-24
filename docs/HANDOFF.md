@@ -85,16 +85,16 @@ asked for the 3D view to be built in its own worktree, with free choice of libra
 `feat/greenfield-3d-view`, described in `UX.md` §11 and `AUTONOMOUS_REPORT.md`. It is for
 their review; what follows is why it was needed.
 
-- `Corte 3D` exists, drawn on a 2D canvas with no library, but it shows a sample
-  building.
+- `Corte 3D` showed only a sample building, on a 2D canvas of its own that drew hose and
+  flame over the walls in front of them. On that branch it uses the new renderer, and is
+  still hidden.
 - Perspective loses the 1:1 comparison of reach and buildings the owner likes, so
   2D stays the place for that.
-- A section stores length, end height and run, with no left or right. A 3D lay
-  needs that in the document first, which is a schema change.
-- three.js 0.188.0 is about 190 KB gzipped, against 380 KB for all the app's
-  JavaScript today (measured from the build).
-- `src/lib/geometry/world.ts` already works in metres, apart from the drawing,
-  so a later 3D view can reuse its positions.
+- A section stored length, end height and run, with no left or right. The branch adds an
+  optional `headingDeg` (`ARCHITECTURE.md` D9); lays without it open as before.
+- The 3D code, three.js 0.188.0 included, adds 184 KB gzipped to the app's 375 KB of
+  JavaScript (measured from the builds). Of that, 2.5 KB is in the first download, which
+  was 232 KB; the rest loads when a 3D view opens, or in the background for use offline.
 
 ## How to work with the owner
 
@@ -233,6 +233,6 @@ now follows each hint and checks every figure the texts give. Still open:
 
 ## Do not start without a yes
 
-Taking anything more from greenfield, pushing `master`, a plan or 3D view of the real
-lay (it changes the document schema), and the cue for a lay that continues off
-screen (`UX.md` backlog, group C).
+Taking anything more from greenfield, pushing `master`, merging `feat/greenfield-3d-view`
+(it adds a field to the document and a dependency), a plan of the real lay, and the cue
+for a lay that continues off screen (`UX.md` backlog, group C).

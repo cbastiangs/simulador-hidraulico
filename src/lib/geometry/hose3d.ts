@@ -72,6 +72,19 @@ export function pathLength(points: readonly Vec3[]) {
 export const onPad = (pad: Pad, p: { x: number; z: number }, inM = 0) =>
   p.x >= pad.x0 + inM && p.x <= pad.x1 - inM && p.z >= pad.z0 + inM && p.z <= pad.z1 - inM;
 
+type Rect = { x0: number; x1: number; z0: number; z1: number };
+/** What is left of a rectangle of ground or floor round the ones that are open. */
+export function around(rect: Rect, holes: readonly Rect[]): Rect[] {
+  let out = [rect];
+  for (const h of holes)
+    out = out.flatMap((r) => {
+      const [x0, x1, z0, z1] = [Math.max(r.x0, h.x0), Math.min(r.x1, h.x1), Math.max(r.z0, h.z0), Math.min(r.z1, h.z1)];
+      if (x0 >= x1 || z0 >= z1) return [r];
+      return [{ ...r, x1: x0 }, { ...r, x0: x1 }, { x0, x1, z0: r.z0, z1: z0 }, { x0, x1, z0: z1, z1: r.z1 }].filter((q) => q.x1 - q.x0 > 1e-3 && q.z1 - q.z0 > 1e-3);
+    });
+  return out;
+}
+
 const edgesOf = ({ x0, x1, z0, z1 }: Pad): Edge[] =>
   [[x0, z0, x1, z0], [x0, z1, x1, z1], [x0, z0, x0, z1], [x1, z0, x1, z1]].map(([ax, az, bx, bz]) => ({ ax, az, bx, bz, shared: false }));
 

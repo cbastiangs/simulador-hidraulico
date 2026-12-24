@@ -1,6 +1,6 @@
 import { alongStreet, chance, FAR, BLOCK_M, BLOCK_START, HOUSE_FLOORS, LAMPLIGHT, mix, SLATE, type House, type Taken } from "$lib/canvas/lima.ts";
 import { STREET, type Pad } from "$lib/geometry/lay3d.ts";
-import { PARAPET_FROM_M, PARAPET_M } from "$lib/geometry/hose3d.ts";
+import { around, PARAPET_FROM_M, PARAPET_M } from "$lib/geometry/hose3d.ts";
 import type { Look } from "./look.ts";
 import { solids, type P3, type Solids } from "./solids.ts";
 
@@ -200,38 +200,28 @@ export function blocksBehind(look: Look, side: "near" | "far", fromM: number, to
   return { solid: s.geometry(), lit: lit.isEmpty() ? null : lit.geometry() };
 }
 
-type Rect = { x0: number; x1: number; z0: number; z1: number };
-/** A rectangle of ground with the pits left open. */
-function around(rect: Rect, holes: readonly Rect[]): Rect[] {
-  let out = [rect];
-  for (const h of holes)
-    out = out.flatMap((r) => {
-      const [x0, x1, z0, z1] = [Math.max(r.x0, h.x0), Math.min(r.x1, h.x1), Math.max(r.z0, h.z0), Math.min(r.z1, h.z1)];
-      if (x0 >= x1 || z0 >= z1) return [r];
-      return [{ ...r, x1: x0 }, { ...r, x0: x1 }, { x0, x1, z0: r.z0, z1: z0 }, { x0, x1, z0: z1, z1: r.z1 }].filter((q) => q.x1 - q.x0 > 1e-3 && q.z1 - q.z0 > 1e-3);
-    });
-  return out;
-}
-
 const FLAT_M = 420;
 
+/** Where the fronts and the kerbs of a street are, across it. */
+export type Across = { wallZ: number; kerbZ: number; farKerbZ: number; farWallZ: number };
+const ACROSS: Across = { ...STREET, farWallZ: FAR_WALL_Z };
+
 /** Road, kerbs, pavements and lots, open where the lay has a pit. */
-export function groundOf(look: Look, pads: readonly Pad[]) {
+export function groundOf(look: Look, pads: readonly Pad[], { wallZ, kerbZ, farKerbZ, farWallZ } = ACROSS) {
   const s = solids();
   const holes = pads.filter((p) => p.topM < 0);
   const lay = (hex: string, x0: number, x1: number, z0: number, z1: number, y = 0) => {
     for (const r of around({ x0, x1, z0, z1 }, holes)) s.face(hex, [r.x0, y, r.z1], [r.x1, y, r.z1], [r.x1, y, r.z0], [r.x0, y, r.z0]);
   };
-  const { wallZ, kerbZ, farKerbZ } = STREET;
   lay(look.lot, -FLAT_M, FLAT_M, -FLAT_M, wallZ);
   lay(look.walk, -FLAT_M, FLAT_M, wallZ, kerbZ);
   lay(look.road, -FLAT_M, FLAT_M, kerbZ, farKerbZ);
-  lay(look.walk, -FLAT_M, FLAT_M, farKerbZ, FAR_WALL_Z);
-  lay(look.lot, -FLAT_M, FLAT_M, FAR_WALL_Z, FLAT_M);
+  lay(look.walk, -FLAT_M, FLAT_M, farKerbZ, farWallZ);
+  lay(look.lot, -FLAT_M, FLAT_M, farWallZ, FLAT_M);
   lay(look.kerb, -FLAT_M, FLAT_M, kerbZ - 0.16, kerbZ, 0.012);
   lay(look.kerb, -FLAT_M, FLAT_M, farKerbZ, farKerbZ + 0.16, 0.012);
   const dash = mix(look.road, "#FFFFFF", look.night ? 0.16 : 0.26);
-  for (let x = -FLAT_M; x < FLAT_M; x += 7) lay(dash, x, x + 3.6, 3.55, 3.7, 0.01);
+  for (let x = -FLAT_M; x < FLAT_M; x += 7) lay(dash, x, x + 3.6, kerbZ + 5.65, kerbZ + 5.8, 0.01);
   return s.geometry();
 }
 
@@ -270,9 +260,9 @@ const LOTS = [
  * ground like an architect's model. It goes on to the next street and beyond,
  * fainter and fainter, so that the city does not end at the viewer's feet.
  */
-export function plots(look: Look, side: "near" | "far", { fromM, houses }: Cell) {
+export function plots(look: Look, side: "near" | "far", { fromM, houses }: Cell, { wallZ, farWallZ } = ACROSS) {
   const s = solids();
-  const [wall, away] = side === "near" ? [STREET.wallZ, -1] : [FAR_WALL_Z, 1];
+  const [wall, away] = side === "near" ? [wallZ, -1] : [farWallZ, 1];
   LOTS.forEach(({ frontM, toRoad, faint }, row) => {
     const at: Front = (x, y, out) => [x, y, wall + away * (frontM + (toRoad ? -out : out))];
     for (const one of houses) {

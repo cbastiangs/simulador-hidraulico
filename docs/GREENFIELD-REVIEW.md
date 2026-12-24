@@ -46,7 +46,7 @@ shared parts from earlier commits (`Readings.svelte`, `Modal`, `src/lib/canvas/`
 | --- | --- | --- |
 | Water hammer | `7b70e05` | Says in one sentence what the closing does. Conflicts in its dialog and in the side pages of the same commit |
 | Relay, siamese, standpipe, PLT-11 | `3dfbf8f` | Drawn on the street with our trucks and signs. Reported: on a phone PLT-11's building is cut at the right |
-| `Planta 2D`, `Corte 3D` | `7a74f21` | Larger drawing, readable names. Reported: in the cut, hose and flame are drawn over the walls in front of them |
+| `Planta 2D`, `Corte 3D` | `7a74f21` | Larger drawing, readable names. Reported: in the cut, hose and flame are drawn over the walls in front of them. `feat/greenfield-3d-view` rebuilds the cut without that fault, so only `Planta 2D` is left to take |
 | `Ajustes`, `Caudal objetivo`, `Simulacros` | `0e84a0c`, `7b70e05`, `e002677` | In `Ajustes` the name of the 2019 manual is cut off, on both sizes |
 | Pump without hoses, truck, curve, tour | `8668248` | Not looked at in this review |
 | `/hidrante`, `/piscina`, `/acerca-de` | `7b70e05` | Not looked at in this review |

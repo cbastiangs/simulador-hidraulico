@@ -28,10 +28,14 @@ export function fitting(parts: Parts, geometry: BufferGeometry, at: Vec3, headin
   return m;
 }
 
-/** The truck with its operator, its outlets at `ports`; its rear is `TRUCK_BACK_M` before the first. At night its beacons shine. */
-export function truckAt(parts: Parts, look: Look, ports: readonly Vec3[]) {
-  return parts.part("truck", `${look.night} ${JSON.stringify(ports)}`, (own) => {
+/**
+ * The truck with its operator, its outlets at `ports`; its rear is
+ * `TRUCK_BACK_M` before `x = 0`. `by` moves all of it. At night its beacons shine.
+ */
+export function truckAt(parts: Parts, look: Look, ports: readonly Vec3[], by = { x: 0, z: 0 }) {
+  return parts.part("truck", `${look.night} ${JSON.stringify([ports, by])}`, (own) => {
     const g = new Group();
+    g.position.set(by.x, 0, by.z);
     const body = parts.mesh(truck(look, ports), undefined, { casts: true, takes: true });
     body.position.x = -TRUCK_BACK_M;
     const crew = parts.mesh(firefighter(look, "pump"), undefined, { casts: true });

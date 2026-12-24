@@ -1370,7 +1370,7 @@
   .portrait .tools { grid-area: 1 / 2; }
   .portrait h1 { grid-area: 1 / 1; font-size: 21px; }
   .portrait :is(.tabs, .back) { grid-column: 1 / -1; margin: 4px 4px 0 0; }
-  .portrait .tabs button { flex: 1 1 auto; }
+  .portrait .tabs button { flex: 1 1 auto; padding: 0 6px; }
   .landscape .top { min-height: 52px; padding: 0 10px 0 12px; gap: 8px; }
   .landscape h1 { font-size: 17px; }
   .landscape .tabs button { padding: 0 9px; font-size: 14px; }

@@ -3005,3 +3005,28 @@ the view and the four places. The city is background, never information.
 along the road, from behind the truck, where a long lay fits a narrow picture. The followed
 line's reach is in the corner, as in 2D. The drawer scrolls under it. **Computer (1024 px and
 more):** from the corner, with the drawer on the right. A landscape phone too.
+
+### The building (`Corte 3D`)
+
+*Still hidden with the rest of `Escena y Fuego` (§6, "Two screens for now").* `Corte 3D` is
+the sample building of `Planta 2D` in space. It uses the street's renderer, truck, crew,
+hose, water, camera and gestures, so there is one 3D drawing to look after, and what is
+learned in one view works in the other. It works out nothing: the route, what it crosses,
+where the stream ends, the smoke and the fire come from `Planta 2D` and the fire room.
+
+- **You see in.** Walls between the eye and the rooms are cut at 1 m, and which ones they
+  are changes as the building turns. `Muros cortados` leaves them whole. The rest of the
+  block is cut lower and fainter, and is empty where the building stands.
+- **The hose goes the way it can:** in at the door, round each corner, up the stairs, on
+  their steps. What a wall hides of it shows through, faint.
+- **`P` and `V`** are the doors and windows, round because they change something and filled
+  when shut. A tap opens or shuts one, the same as on the plan. `Tab` and Enter do it too.
+- **What is wrong is said where it is,** in amber: `Puerta cerrada`, `Cruza un muro`,
+  `Cruza una ventana`, or `Faltan 3.9 m` over a dashed line where the hose does not reach.
+  With any of them no water flows, because no hose gets there that way.
+- **Smoke** fills the fire room from the height the model gives up to the ceiling, redder
+  as it gets hotter. Its sign says both numbers, and `Humo` takes it away. Flames are as
+  tall as the fire is strong; under 20 kW there are none.
+- **Places:** `La esquina`, `El frente`, `El fuego` and `Arriba`, then `+` and `−`.
+- **States** are the street's: no 3D in this browser, a lost graphics card (`Reintentar`)
+  and reduced motion. The way out is `Volver a Planta 2D`.

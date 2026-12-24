@@ -519,6 +519,10 @@ for the app's lifetime (client-only, `ssr = false`).
   gestures. For the street: `scene.ts`, `labels` (its words) and `hand` (a part
   of the lay in the hand). `city.ts`, `equipment.ts`, `nozzle.ts` and `rope.ts`
   are the shapes. `Street3D.svelte` composes them.
+- **`Corte 3D`** is the second user of that renderer: `building3d.ts` says where
+  walls, steps and hose go, `building.ts` has the shapes, `section.ts` is the
+  scene and `Spatial3DView.svelte` composes them. A third 3D picture would need
+  the same four and no new renderer, camera or gesture.
 - **Content** (presets, exercises, order, descriptions, lessons) is one
   catalog in `model/content`, validated once, iterated by the tests.
 
@@ -874,7 +878,7 @@ solver. Only the engine and the parser change.
 | D6 | When the document becomes a node/link graph | When siamese, relay or several sources are scheduled; not before |
 | D7 | Drawing annotations (`runM`, `headingDeg`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) stay in the document as per-element annotations that `compile` ignores, rather than a separate layout section | **Accepted (owner, 2026-12-03).** `ROADMAP.md` §4, `PATTERNS.md` §3.1 and the `scenario.ts` header updated |
 | D9 | `headingDeg` on a hose: the way it is laid on the ground, in degrees from the street, for the 3D view (`UX.md` §11). Optional, no version change: an older app drops it and opens the lay as before. Absent means the drawing chooses, so no stored lay changes | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
-| D10 | One 3D renderer, three.js, in its own chunk that loads only when a 3D view opens. It is imported only under `src/lib/street3d/`; where things go is pure code in `src/lib/geometry/` (`lay3d.ts`, `hose3d.ts`, `stream3d.ts`, `orbit.ts`), tested without it | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
+| D10 | One 3D renderer, three.js, in its own chunk that loads only when a 3D view opens. It is imported only under `src/lib/street3d/`; where things go is pure code in `src/lib/geometry/` (`lay3d.ts`, `hose3d.ts`, `stream3d.ts`, `orbit.ts`, `building3d.ts`), and the lay's is tested without it | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
 | D8 | Practice guesses (area and flow estimates): kept when the dialog closes, cleared on a scenario switch or a change of floor dimensions (today's behaviour, now owned by the session) | **Accepted (owner, 2026-12-03).** |
 
 ---
@@ -932,6 +936,7 @@ status column records the 2026-11-29 review.
 | `lib/geometry/*`, `nozzle-art/*`, `nozzle-anatomy.ts`, `water-motion.ts`, components | view (`lib/`) | In place |
 | `Canvas.svelte` | `lib/canvas/` (camera, gestures, renderers) + `lib/geometry/` (layout) | Partial extraction: `lib/canvas/` has layout, camera, gestures, labels and `CanvasHose`; `Canvas.svelte` still binds the SVG, hit targets and emits intents |
 | `Street3D.svelte` | `lib/street3d/` (three.js, camera, gestures, labels) + `lib/geometry/` (layout in space) | New (2026-12-24, `feat/greenfield-3d-view`, for review) |
+| `Spatial3DView.svelte` (`Corte 3D`), `lib/geometry/camera3d.ts` | the same `lib/street3d/` renderer + `lib/geometry/building3d.ts` | Rebuilt (2026-12-24, same branch); its own canvas engine is removed |
 
 ### B · Glossary
 

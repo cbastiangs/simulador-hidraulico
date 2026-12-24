@@ -223,7 +223,8 @@ demand, and station-wide classroom instruction—still 100% static and offline.*
 - *Note:* `AppDocument` stays at v4 until Act III.2 / unified graph+spatial serialization schedules the v5 schema migration.
 
 #### Milestone III.2 — Synced 3D Inspection View ✅ (2026-12-18)
-- [x] Built zero-dependency 3D perspective orbit engine ([camera3d.ts](../src/lib/geometry/camera3d.ts)) and interactive architectural cutaway canvas ([Spatial3DView.svelte](../src/lib/components/Spatial3DView.svelte)), mounted directly alongside **`Perfil` | `Planta 2D` | `Corte 3D`** with zero added npm dependencies and instant offline rendering.
+- *Replaced on 2026-12-24 (`feat/greenfield-3d-view`):* the view now uses the 3D street's renderer ([UX.md](UX.md) §11, "The building"), and `camera3d.ts` is gone.
+- [x] Built zero-dependency 3D perspective orbit engine (`camera3d.ts`) and interactive architectural cutaway canvas ([Spatial3DView.svelte](../src/lib/components/Spatial3DView.svelte)), mounted directly alongside **`Perfil` | `Planta 2D` | `Corte 3D`** with zero added npm dependencies and instant offline rendering.
 - [x] Reads the exact same `(x, y, z)` rooms, translucent cutaway walls with real door/window cutouts, ascending 3D stairwell steps (`0 → +3 m`), spotted 3D fire truck & hydrant, live 3D elevated hose + red shortage gap, 3D parabolic water stream arc, and volumetric two-zone smoke layer prism at exact height $z_i(t)$ and temperature $T_u(t)$.
 
 #### Milestone III.3 — Station & Academy Operating System (Zero-Backend) ✅ (2026-12-18)

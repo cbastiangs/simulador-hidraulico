@@ -442,19 +442,18 @@
       <spatial3DView.Component
         {preset}
         {walls}
-        {fireRoom}
         {route}
-        {nozzlePt}
-        streamEnd={streamRay.end}
-        streamDistanceM={streamRay.distanceM}
-        {deliveredFlowGpm}
-        {mainDiameterIn}
-        nozzleAimDeg={line.nozzle.aimDeg}
-        nozzlePattern={line.nozzle.pattern}
-        nozzleDesign={line.nozzle.design}
-        smokeInterfaceM={fireAt180.interfaceHeightM}
-        smokeTempC={fireAt180.upperTempC}
-        actualHrrKw={fireAt180.actualHrrKw}
+        nozzleAt={nozzlePt}
+        nozzle={line.nozzle}
+        hoseIn={mainDiameterIn}
+        flowGpm={deliveredFlowGpm}
+        pressurePsi={nozzlePsi}
+        {aimDeg}
+        stream={streamRay}
+        smoke={{ fromM: fireAt180.interfaceHeightM, tempC: fireAt180.upperTempC }}
+        fireKw={fireAt180.actualHrrKw}
+        onToggle={toggleOpening}
+        onPlan={() => (sceneSession.subView = "plan")}
       />
     {:else if spatial3DView.error}
       <div class="lazy-err" role="status">
