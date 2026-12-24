@@ -54,3 +54,20 @@
 @media (hover: hover) {
   .st :is(.st-round, .st-pill:not(.on, .fix), .st-icon, .st-menu):hover:not(:disabled) { background: color-mix(in srgb, var(--street-ink) 10%, var(--street-sign)); }
 }
+
+/* What is drawn on the street, in 2D and in 3D, uses the street's own colours and lettering (UX.md §5), by day and by night. */
+.on-street {
+  --bg: var(--street-sky);
+  --surface: var(--street-sign);
+  --ink: var(--street-ink);
+  --muted: color-mix(in srgb, var(--street-ink) 70%, var(--street-sign));
+  --line: color-mix(in srgb, var(--street-ink) 30%, var(--street-sign));
+  --line-strong: color-mix(in srgb, var(--street-ink) 55%, var(--street-sign));
+  --band: color-mix(in srgb, var(--street-ink) 8%, var(--street-sign));
+  --hose: var(--street-hose);
+  --water: var(--street-water);
+  --accent: var(--street-ink);
+  --accent-soft: color-mix(in srgb, var(--street-ink) 12%, var(--street-sign));
+  color: var(--ink);
+  font-family: var(--font-street);
+}

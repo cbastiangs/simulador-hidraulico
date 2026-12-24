@@ -26,7 +26,7 @@
   import WyeDrawing from "./WyeDrawing.svelte";
   import XRayOverlay from "./XRayOverlay.svelte";
   import { hglProfile, type PinnedSnapshot } from "../../model/selectors/xray.ts";
-  import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
+  import { isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
   import { reachTableFor } from "$hydraulics/reach.ts";
   import { jetFrom } from "$lib/canvas/jet.ts";
   import { signText } from "$lib/format/signs.ts";
@@ -40,10 +40,13 @@
   import CanvasHose from "$lib/canvas/CanvasHose.svelte";
   import Firefighter from "$lib/canvas/Firefighter.svelte";
   import Street from "$lib/canvas/Street.svelte";
+  import StreetNotes from "$lib/canvas/StreetNotes.svelte";
   import StreetSign from "$lib/canvas/StreetSign.svelte";
+  import StreetTag from "$lib/canvas/StreetTag.svelte";
   import StreetTruck from "$lib/canvas/StreetTruck.svelte";
   import type { Site } from "$lib/canvas/scenery.ts";
   import { placeSigns, signSize, type SignRow } from "$lib/canvas/signs.ts";
+  import { tagWidth } from "$lib/canvas/tag.svelte.ts";
   import { HANDS, TRUCK_BACK_M, TRUCK_HEIGHT_M, TRUCK_LENGTH_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
   import { placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
@@ -479,7 +482,7 @@
     const x = layout.xAt(Math.max(n.distanceM + 2.4, (site?.toM ?? 0) + 1.8));
     const levels = Array.from({ length: Math.floor(n.elevationM / floorM + 0.01) }, (_, i) => layout.yAt((i + 1) * floorM) + seat);
     const y = n.y + seat;
-    const place = (label: string, at: number) => ({ text: label, x: x + (16 + label.length * 4.15 + 9) * k, y: at + 17 * k });
+    const place = (label: string, at: number) => ({ text: label, x: x + (16 + tagWidth(label) / 2) * k, y: at + 17 * k });
     const half = Math.floor(levels.length / 2);
     return {
       d: `M ${x} ${streetY - 2 * k} V ${y} M ${x - 5 * k} ${y} h ${10 * k}${levels.map((l) => `M ${x - 5 * k} ${l} h ${10 * k}`).join("")}`,
@@ -1023,7 +1026,7 @@
       // The nozzle drawings are 47 to 66 units long: the tip, near enough to seat a label.
       const hands = handsAt(node);
       const tip = { x: hands.x + 56 * nozzleK * Math.cos(tilt), y: hands.y - 56 * nozzleK * Math.sin(tilt) };
-      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => t.length * 8.9 + (color ? 30 : 16)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
+      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => tagWidth(t, !!color)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
     }),
   );
   /** Each stream's reach label, placed together (canvas/labels.ts); one with no clear place is left to the reach button and its panel. */
@@ -1111,7 +1114,6 @@
   // Tap-then-tap only; dragging a piece is deferred (ROADMAP §10e). A piece
   // goes back after one placement; the eraser stays picked until put back.
   let armed = $state<PieceId | null>(null);
-  const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
     if (piece) onDeselect();
     armed = piece;
@@ -1258,7 +1260,7 @@
 />
 
 <div class="canvas" class:phone style:--k={k}>
-  <div class="drawing">
+  <div class="drawing on-street">
   <div
     class="scroller"
     class:grabbing={gestures.grabbing}
@@ -1634,18 +1636,9 @@
         {@render stop(marks[last], selection?.kind === "nozzle", selection?.kind === "nozzle" || dragging === last, dragging === last)}
         {#if floorBar}
           <path class="floor-bar" d={floorBar.d} stroke-width={2.2 * k} />
-          {#each floorBar.tags as t (t.text)}{@render tag(t.x, t.y, t.text, "")}{/each}
+          {#each floorBar.tags as t (t.text)}<StreetTag {...t} {k} />{/each}
         {/if}
-        {#each reachLabels as l (l.key)}{@render tag(l.x, l.y, l.text, "water", l.color)}{/each}
-        <!-- Something written on the street: a small plain sign, constant in size. -->
-        {#snippet tag(x: number, y: number, text: string, kind: "" | "water" | "held" | "light" | "warn", dot: string | null = null)}
-          {@const w = text.length * 8.9 + 18 + (dot ? 14 : 0)}
-          <g class={`tag ${kind}`} transform={`translate(${x} ${y}) scale(${k})`}>
-            <rect x={-w / 2} y="-13" width={w} height="26" rx="3" />
-            {#if dot}<circle cx={-w / 2 + 12} cy="0" r="4" fill={dot} />{/if}
-            <text x={dot ? 7 : 0} y="6">{text}</text>
-          </g>
-        {/snippet}
+        {#each reachLabels as l (l.key)}<StreetTag x={l.x} y={l.y} text={l.text} kind="water" dot={l.color} {k} />{/each}
         <!-- The signs, over the water, with their posts on the hose. -->
         {#snippet eachSign(post: boolean)}
           {#each signs as s, i (`${s.line}|${s.index}`)}
@@ -1665,13 +1658,13 @@
           {@const at = marks[dragging]}
           {@const n = layout.nodes[dragging]}
           {@const text = standsAt(n.elevationM, floorM, u)}
-          {@const half = text.length * 4.45 + 9}
+          {@const half = tagWidth(text) / 2}
           <!-- On a phone the finger covers what is under the grip: it goes over the sign. -->
           {@const y = phone && signSpots[dragging] ? signSpots[dragging].y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
           {@const x = (camX + Math.max(half + 6, Math.min(viewWidth - half - 6, at.x * zoom - camX + 26 + half))) / zoom}
-          {@render tag(x, y, text, "held")}
-          {#if constrained}{@render tag(x, y + (phone ? -30 : 30) * k, "Límite de manguera", "warn")}
-          {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${lengthText(scenario.sections[dragging - 1].lengthM, u)}`, "light")}{/if}
+          <StreetTag {x} {y} {text} kind="held" {k} />
+          {#if constrained}<StreetTag {x} y={y + (phone ? -30 : 30) * k} text="Límite de manguera" kind="warn" {k} />
+          {:else if !phone}<StreetTag {x} y={y + 30 * k} text={`Manguera ${lengthText(scenario.sections[dragging - 1].lengthM, u)}`} kind="light" {k} />{/if}
         {/if}
 
         <!-- Where the picked piece can go (model/commands/pieces.ts), over everything. -->
@@ -1728,16 +1721,7 @@
     </div>
   </div>
   </div>
-  <!-- The picked piece, then the last message, stacked at the top of the drawing. -->
-  <div class="notes">
-    {#if armedPiece}
-      <div class="armed" role="status">
-        <span>{armedPiece.name}: toca un punto marcado</span>
-        <button type="button" onclick={() => (armed = null)}>Cancelar</button>
-      </div>
-    {/if}
-    {#if toast}<div class="toast" role="status">{toast}</div>{/if}
-  </div>
+  <StreetNotes {armed} {toast} onCancel={() => (armed = null)} />
 </div>
 
 {#if menu}
@@ -1746,27 +1730,7 @@
 
 <style>
   .canvas { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-  /* The street's own colours and lettering (UX.md §5), by day and by night, for everything drawn on it. */
-  .drawing {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    --bg: var(--street-sky);
-    --surface: var(--street-sign);
-    --ink: var(--street-ink);
-    --muted: color-mix(in srgb, var(--street-ink) 70%, var(--street-sign));
-    --line: color-mix(in srgb, var(--street-ink) 30%, var(--street-sign));
-    --line-strong: color-mix(in srgb, var(--street-ink) 55%, var(--street-sign));
-    --band: color-mix(in srgb, var(--street-ink) 8%, var(--street-sign));
-    --hose: var(--street-hose);
-    --water: var(--street-water);
-    --accent: var(--street-ink);
-    --accent-soft: color-mix(in srgb, var(--street-ink) 12%, var(--street-sign));
-    color: var(--ink);
-    font-family: var(--font-street);
-  }
+  .drawing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .scroller {
     position: relative;
     flex: 1;
@@ -1790,24 +1754,13 @@
   .spot-leader { stroke: var(--accent); stroke-dasharray: 3 3; pointer-events: none; }
   @keyframes spot { 50% { transform: scale(1.15); } }
   @media (prefers-reduced-motion: reduce) { .spot .spot-ring { animation: none; } }
-  .armed { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 3px 3px 3px 12px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); color: var(--street-ink); font-family: var(--font-street); font-size: 17px; font-weight: 600; }
-  .armed button { min-height: 44px; padding: 0 15px; border: 3px solid var(--street-ink); border-radius: 22px; background: var(--street-sign); color: inherit; font-family: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .street-text, .ruler text, .caption, .tag text { font-family: var(--font-street); }
+  .ruler text { font-family: var(--font-street); }
   .ruler { pointer-events: none; }
   .ruler path { stroke: #fff; stroke-opacity: 0.85; }
   .ruler text { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 600; text-anchor: middle; }
-  .tag { pointer-events: none; }
-  .tag rect { fill: var(--surface); }
-  .tag text { fill: var(--ink); font-size: 17px; font-weight: 700; text-anchor: middle; }
-  .tag.water text { fill: var(--water); }
-  .tag.light text { font-weight: 500; }
-  .tag.held rect { fill: var(--ink); }
-  .tag.held text { fill: var(--surface); }
-  .tag.warn rect { fill: var(--street-warn); stroke: var(--ink); stroke-width: 2; }
-  .tag.warn text { fill: var(--street-on-warn); }
   .floor-bar { fill: none; stroke: var(--ink); pointer-events: none; }
   .post { stroke: var(--ink); pointer-events: none; }
   .was { fill: none; stroke: var(--ink); pointer-events: none; }
@@ -1842,8 +1795,6 @@
   .stack-badge text { fill: var(--bg); font-size: 12px; font-weight: 700; text-anchor: middle; }
   .stack-badge:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
   .peek-tag { position: absolute; z-index: 6; padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-  .notes { position: absolute; z-index: 8; top: 10px; left: 12px; right: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-  .toast { padding: 7px 12px; border-radius: 4px; background: var(--street-ink); color: var(--street-sign); font-family: var(--font-street); font-size: 17px; font-weight: 600; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .stage.glide { transition: none; } }
   .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
   .hit:focus-visible { stroke: var(--accent); stroke-opacity: 0.2; }
