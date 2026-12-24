@@ -120,15 +120,32 @@ export function toggleLengthLock<T extends LineData>(scenario: T, i: number): T 
 
 const startElevationM = (scenario: LineData, i: number) => (i === 0 ? 0 : scenario.sections[i - 1].endElevationM);
 
+/** A direction kept between -180 (not included) and 180 degrees. */
+export function wrapHeading(deg: number): number {
+  const turned = ((((deg + 180) % 360) + 360) % 360) - 180;
+  return turned === -180 ? 180 : turned;
+}
+
+/**
+ * Turns hose `i` on the ground: a drawing annotation, seen only in 3D
+ * (ARCHITECTURE.md D7). Undefined lets the drawing choose again. The hoses
+ * after it move with its end; one with no direction of its own goes on in this
+ * one's.
+ */
+export function setHeading<T extends LineData>(scenario: T, i: number, headingDeg: number | undefined): T {
+  return withSection(scenario, i, ({ headingDeg: _, ...s }) =>
+    headingDeg === undefined || !Number.isFinite(headingDeg) ? s : { ...s, headingDeg: wrapHeading(headingDeg) });
+}
+
 /**
  * Moves the coupling at the end of section `i` to a horizontal run and a
- * height. Everything downstream moves with it: later sections keep their own
- * runs and rises.
+ * height, and in 3D to a direction. Everything downstream moves with it:
+ * later sections keep their own runs and rises.
  */
 export function moveCoupling<T extends LineData>(
   scenario: T,
   i: number,
-  target: { runM: number; elevationM: number },
+  target: { runM: number; elevationM: number; headingDeg?: number },
 ): T {
   const section = scenario.sections[i];
   const mode = modeOf(section);
@@ -145,10 +162,11 @@ export function moveCoupling<T extends LineData>(
   }
   const end = start + rise;
   const shift = end - section.endElevationM;
+  const turned = target.headingDeg === undefined ? {} : { headingDeg: wrapHeading(target.headingDeg) };
   return {
     ...scenario,
     sections: scenario.sections.map((s, k) =>
-      k < i ? s : k === i ? { ...s, lengthM: length, endElevationM: end, runM: run } : { ...s, endElevationM: s.endElevationM + shift },
+      k < i ? s : k === i ? { ...s, lengthM: length, endElevationM: end, runM: run, ...turned } : { ...s, endElevationM: s.endElevationM + shift },
     ),
   };
 }
@@ -219,7 +237,7 @@ export function insertSection<T extends LineData>(scenario: T, at: number): T {
   if (at < 0 || at > n) return scenario;
   const like = scenario.sections[Math.min(at, n - 1)];
   // A new hose like its neighbour, but its own part: no id (withElementIds gives one).
-  const { endFittings: _, runM: __, lengthFree: ___, id: ____, ...hose } = like;
+  const { endFittings: _, runM: __, lengthFree: ___, id: ____, headingDeg: _____, ...hose } = like;
   const added: ScenarioSection = { ...hose, endElevationM: startElevationM(scenario, at) };
   if (at < n) return { ...scenario, sections: [...scenario.sections.slice(0, at), added, ...scenario.sections.slice(at)] };
   const { endFittings, ...joined } = scenario.sections[n - 1];

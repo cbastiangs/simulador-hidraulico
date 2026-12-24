@@ -293,7 +293,7 @@ between the page, the picker and lesson files; `/boquillas` is built into
 production; nozzle art loads with the main bundle; the engine's `catalog.ts`
 holds Spanish labels. Each is real, low-risk and fixable whenever convenient.
 
-**Drawing annotations in the document.** `runM`, `lengthFree`,
+**Drawing annotations in the document.** `runM`, `headingDeg`, `lengthFree`,
 `floorHeightM`, `pattern` and `aimDeg` are stored in the `Scenario`:
 they are per-element drawing annotations that travel with the lay (D7, §8,
 accepted; `ROADMAP.md` §4 and the `scenario.ts` header now say so). `compile`
@@ -526,7 +526,8 @@ Keep the budget: tests catch wrong numbers that look right. Add only:
 | --- | --- |
 | Solver equivalence | The one solver matches `series.ts` and `line.ts` on every single-line preset × method × pressure × height, and matches the rig comparison of §9 |
 | Old documents | Every fixture of every version migrates, parses and solves; a newer version is reported as such |
-| Annotations | Changing `runM`, `lengthFree`, `floorHeightM`, `pattern` or `aimDeg` never changes the solution |
+| Annotations | Changing `runM`, `headingDeg`, `lengthFree`, `floorHeightM`, `pattern` or `aimDeg` never changes the solution |
+| The lay in space | The 3D layout keeps every run, height, length and id, and what is under a finger is what is drawn there |
 | Every preset and exercise | Parses, round-trips, compiles, solves; ids are stable across parses |
 | Id migration | A v1 document without ids gets the same ids every time; assignments map to the same nozzles |
 | Commands | Each intent on a single line, a wye, nested wyes and discharges; blocked reasons; assignment pruning |
@@ -860,7 +861,9 @@ solver. Only the engine and the parser change.
 | D4 | `/boquillas` is excluded from the production build; it stays a development page | **Accepted by the owner, 2026-11-27** |
 | D5 | The compare method stays a per-browser preference, never part of the document | **Accepted by the owner, 2026-11-27** |
 | D6 | When the document becomes a node/link graph | When siamese, relay or several sources are scheduled; not before |
-| D7 | Drawing annotations (`runM`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) stay in the document as per-element annotations that `compile` ignores, rather than a separate layout section | **Accepted (owner, 2026-12-03).** `ROADMAP.md` §4, `PATTERNS.md` §3.1 and the `scenario.ts` header updated |
+| D7 | Drawing annotations (`runM`, `headingDeg`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) stay in the document as per-element annotations that `compile` ignores, rather than a separate layout section | **Accepted (owner, 2026-12-03).** `ROADMAP.md` §4, `PATTERNS.md` §3.1 and the `scenario.ts` header updated |
+| D9 | `headingDeg` on a hose: the way it is laid on the ground, in degrees from the street, for the 3D view (`UX.md` §11). Optional, no version change: an older app drops it and opens the lay as before. Absent means the drawing chooses, so no stored lay changes | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
+| D10 | One 3D renderer, three.js, in its own chunk that loads only when a 3D view opens. It is imported only under `src/lib/street3d/`; where things go is pure code in `src/lib/geometry/` (`lay3d.ts`, `hose3d.ts`, `orbit.ts`), tested without it | **Proposed (2026-12-24, `feat/greenfield-3d-view`)**, for the owner's review |
 | D8 | Practice guesses (area and flow estimates): kept when the dialog closes, cleared on a scenario switch or a change of floor dimensions (today's behaviour, now owned by the session) | **Accepted (owner, 2026-12-03).** |
 
 ---

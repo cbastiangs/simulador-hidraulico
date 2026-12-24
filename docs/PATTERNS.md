@@ -168,9 +168,9 @@ framework until a real second need (an edition, a licensed module) appears.
 ### 3.1 Documents
 
 - The document stores **hydraulic facts**, not camera, units or
-  preferences. Per-element drawing annotations (`runM`, `lengthFree`,
-  `floorHeightM`, `pattern`, `aimDeg`) travel with the lay; `compile` ignores
-  them (ARCHITECTURE.md D7). Moving something on screen never changes the
+  preferences. Per-element drawing annotations (`runM`, `headingDeg`,
+  `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) travel with the lay;
+  `compile` ignores them (ARCHITECTURE.md D7). Moving something on screen never changes the
   hydraulics.
 - A new optional field with a default is the preferred evolution. A change of
   meaning bumps `version` and gets one migration, because links already sent

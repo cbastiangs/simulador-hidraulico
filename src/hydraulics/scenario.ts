@@ -20,7 +20,7 @@ import type { Fitting, SeriesLine, SeriesResult } from "./series.ts";
  *   inches for diameter, psi, US gpm. Other display units (bar, L/min, ft)
  *   are converted at the screen's edge (units.ts).
  * - **Drawing annotations, not layout.** The side view derives positions from
- *   lengths and heights; the few drawing fields (runM, lengthFree,
+ *   lengths and heights; the few drawing fields (runM, headingDeg, lengthFree,
  *   floorHeightM, pattern, aimDeg) are annotations that compile ignores
  *   (ARCHITECTURE.md D7).
  * - **Untrusted until parsed.** A link or file can contain anything.
@@ -76,6 +76,14 @@ export type ScenarioSection = {
    * than that means the hose has slack and is drawn sagging.
    */
   runM?: number;
+  /**
+   * The way this hose is laid on the ground, in degrees from the street: 0
+   * runs away from the truck, positive turns right as you walk from the pump.
+   * Only the 3D view shows it; the side view unrolls every line. Absent: it
+   * goes on the way the hose before it does, or where the 3D view finds room
+   * (lib/geometry/lay3d.ts).
+   */
+  headingDeg?: number;
   /**
    * Whether dragging a coupling may resize this hose (UX.md §2). Absent or
    * false: the length is locked (a real hose does not stretch). Drawing and
@@ -291,6 +299,13 @@ function number(value: unknown, path: string, rule: NumberRule) {
   return value;
 }
 
+/** A direction on the ground, in degrees either way from the street. */
+function heading(value: unknown, path: string) {
+  const deg = number(value, path, "finite");
+  if (Math.abs(deg) > 180) throw new ScenarioError(path, "must be between -180 and 180");
+  return deg;
+}
+
 function oneOf<T extends string>(value: unknown, path: string, allowed: readonly T[]) {
   if (!allowed.includes(value as T)) throw new ScenarioError(path, `must be one of ${allowed.join(", ")}`);
   return value as T;
@@ -419,6 +434,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
         endElevationM: number(section.endElevationM, `${path}.endElevationM`, "finite"),
         ...(section.lengthFree === undefined ? {} : { lengthFree: boolFlag(section.lengthFree, `${path}.lengthFree`) }),
         ...(section.runM === undefined ? {} : { runM: number(section.runM, `${path}.runM`, "zero or more") }),
+        ...(section.headingDeg === undefined ? {} : { headingDeg: heading(section.headingDeg, `${path}.headingDeg`) }),
         ...(section.endFittings === undefined ? {} : { endFittings: fittingList(section.endFittings, `${path}.endFittings`) }),
       };
     }),

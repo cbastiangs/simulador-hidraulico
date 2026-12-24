@@ -80,8 +80,10 @@ Notes that are not in `UX.md`:
   sets the scale.
 
 **3D and three.js.** The owner expects 2D and 3D to coexist one day, as two
-drawings of the same engine and state (2026-12-22, `ROADMAP.md` §5). Trying
-three.js on one nozzle close-up is proposed, not approved: it is a new dependency.
+drawings of the same engine and state (2026-12-22, `ROADMAP.md` §5). On 2026-12-24 they
+asked for the 3D view to be built in its own worktree, with free choice of library:
+`feat/greenfield-3d-view`, described in `UX.md` §11 and `AUTONOMOUS_REPORT.md`. It is for
+their review; what follows is why it was needed.
 
 - `Corte 3D` exists, drawn on a 2D canvas with no library, but it shows a sample
   building.

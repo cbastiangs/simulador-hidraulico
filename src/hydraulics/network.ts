@@ -16,7 +16,7 @@ import type { WyeDevice } from "./catalog.ts";
  * What the solver reads (ARCHITECTURE.md §5.3): a parsed scenario compiled
  * once for one method. Derived adapters, resolved nozzle ratings and the
  * method's allowances are settled here; drawing annotations (`runM`,
- * `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) are left behind. Every
+ * `headingDeg`, `lengthFree`, `floorHeightM`, `pattern`, `aimDeg`) are left behind. Every
  * part keeps its document id, so a reading can be traced back to it.
  *
  * Only a one-source diverging tree is supported (MODEL.md §2). A general

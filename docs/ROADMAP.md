@@ -106,9 +106,9 @@ That one decision gives:
   system.
 
 The document stores hydraulic facts (lengths, diameters, heights) plus a
-few per-element drawing annotations (`runM`, `lengthFree`, `floorHeightM`,
-nozzle `pattern` and `aimDeg`) that travel with the lay and that `compile`
-ignores (ARCHITECTURE.md D7). Moving something on screen never changes the
+few per-element drawing annotations (`runM`, `headingDeg`, `lengthFree`,
+`floorHeightM`, nozzle `pattern` and `aimDeg`) that travel with the lay and that
+`compile` ignores (ARCHITECTURE.md D7). Moving something on screen never changes the
 hydraulics.
 
 **Evolving the format.** Strict on purpose, because documents leave the app
@@ -176,7 +176,10 @@ geometry.
   and elevations rather than deriving hydraulic inputs from screen pixels.
   2D and 3D should eventually coexist, both drawn from the same engine
   results and the same lay (owner, 2026-12-22). A lay in 3D also needs a
-  left/right position for each hose, which the document does not store yet.
+  left/right position for each hose: the optional `headingDeg` (ARCHITECTURE.md
+  D9), which the 3D view fills in itself when the document has none. The 3D
+  street is `UX.md` §11, built on `feat/greenfield-3d-view` for the owner's
+  review (2026-12-24).
   The owner wants spatial exercises that help firefighters internalize
   required flow from affected area and reason about choosing 2½″ or larger
   hose. This gives a floor-plan view a new purpose beyond the parked

@@ -119,6 +119,8 @@ test("a bad document is rejected with the path of the first bad field", () => {
     [(d) => ((d.nozzle.kind = "selectable"), (d.nozzle.settingsGpm = [30, 60])), "nozzle.settingsGpm"],
     [(d) => (d.nozzle.pattern = 2), "nozzle.pattern"],
     [(d) => (d.sections[0].runM = -1), "sections[0].runM"],
+    [(d) => (d.sections[0].headingDeg = "90"), "sections[0].headingDeg"],
+    [(d) => (d.sections[0].headingDeg = 181), "sections[0].headingDeg"],
     // Wyes (MODEL.md §2): one branch per outlet, an empty outlet is an open end, one outlet has a hose.
     [(d) => (d.wye = { device: "trifurca", branches: [outlet(d, "a"), outlet(d, "b")] }), "wye.branches"],
     [(d) => (d.wye = { branches: [outlet(d, "a"), { ...outlet(d, "b"), sections: [] }] }), "wye.branches[1].nozzle.design"],

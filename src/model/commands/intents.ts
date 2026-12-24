@@ -34,7 +34,8 @@ export type Intent =
       requiredPsi: number | null;
     }
   | { kind: "place"; piece: PieceId; spot: Spot; line: BranchPath }
-  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number }
+  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number; headingDeg?: number }
+  | { kind: "set-heading"; line: BranchPath; sectionId: string; headingDeg: number | null }
   | { kind: "toggle-length-lock"; line: BranchPath; sectionId: string }
   | { kind: "set-section-hose"; line: BranchPath; sectionId: string; hoseSizeId: string }
   | { kind: "set-section-c"; line: BranchPath; sectionId: string; frictionCoefficient: number }
@@ -215,7 +216,14 @@ export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
         return i === null ? view.line : edit.moveCoupling(view.line, i, {
           runM: intent.runM,
           elevationM: intent.elevationM,
+          ...(intent.headingDeg === undefined ? {} : { headingDeg: intent.headingDeg }),
         });
+      });
+
+    case "set-heading":
+      return lineEdit(scenario, intent.line, (view) => {
+        const i = sectionOf(view, intent.sectionId);
+        return i === null ? view.line : edit.setHeading(view.line, i, intent.headingDeg ?? undefined);
       });
 
     case "toggle-length-lock":
@@ -460,6 +468,7 @@ export function intentKey(intent: Intent): string {
       return `set-pool:${fields.join(",")}`;
     }
     case "move-coupling":
+    case "set-heading":
     case "set-section-length":
     case "set-end-elevation":
     case "set-section-c":
