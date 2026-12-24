@@ -30,25 +30,23 @@ export function writeLibrary(
   writeJson("library", serializeLibraryRows(rows, preservedQuarantined));
 }
 
-export function downloadScenario(scenario: AppDocument) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(portableDocument(scenario), null, 2)], { type: "application/json" }),
-  );
+export function downloadJson(text: string, name: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${scenario.scenario.name.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "tendida"}.json`;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function downloadScenario(scenario: AppDocument) {
+  downloadJson(
+    JSON.stringify(portableDocument(scenario), null, 2),
+    `${scenario.scenario.name.replace(/[^\p{L}\p{N} _-]/gu, "").slice(0, 80) || "tendida"}.json`,
+  );
+}
+
 export function downloadQuarantinedRows(quarantined: readonly QuarantinedRow[]) {
   const payload = quarantined.map((q) => ({ index: q.index, reason: q.reason, raw: q.raw }));
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "mis-lineas-cuarentena.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadJson(JSON.stringify(payload, null, 2), "mis-lineas-cuarentena.json");
 }

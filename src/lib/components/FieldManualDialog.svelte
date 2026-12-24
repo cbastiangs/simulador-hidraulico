@@ -141,7 +141,7 @@
     {
       id: "academy",
       label: offers("drills") ? "Simulacros y tabla de bomba" : "Tabla de bomba",
-      intro: "Presiones de referencia para imprimir, y paquetes para pasar tendidas a tu compañía.",
+      intro: "Presiones de referencia para imprimir, y cómo pasar tus tendidas a tu compañía.",
       entries: [
         {
           title: "Simulacros de diagnóstico y Caja negra",
@@ -149,8 +149,8 @@
           body: "La radio te da el síntoma y tú buscas la causa: hay fallas quietas y misiones con eventos en vivo. Si te atascas, pide la pista. Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
         },
         {
-          title: "Tabla de bomba y paquetes",
-          body: "En el menú ☰, «Tabla de bomba» compara lado a lado el modelo base y el Manual CGBVP 2019; puedes imprimirla o copiarla como CSV. «Paquetes de compañía» junta tus tendidas en un archivo .pack.json para pasarlas.",
+          title: "Tabla de bomba y archivo de compañía",
+          body: "En el menú ☰, «Tabla de bomba» da la presión que piden las tendidas más usadas en cada piso, con el método que elegiste en Ajustes; puedes imprimirla o copiarla. En «Compartir», «Guardar todas en un archivo» junta tus tendidas, y quien abre ese archivo las recibe en «Mis tendidas».",
         },
       ],
     },

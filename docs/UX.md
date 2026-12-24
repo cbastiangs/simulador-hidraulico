@@ -792,11 +792,20 @@ one line beside the control. *Undo:* every edit, as today.
 also holds `Rehacer`. It has seven entries in two groups (owner, 2026-12-24):
 
 - **`Tendida`:** `Tendida nueva`, `Abrir o guardar`, `Compartir`, `Cambiar nombre`.
-- **`La app`:** `Tabla de bomba` (was `Academia`; the company packs are its second tab),
-  `Ajustes`, `Ayuda`.
-- `Compartir` opens a page: `Enviar` (link, text, file), `Abrir` (pasted text, file) and
+- **`La app`:** `Tabla de bomba`, `Ajustes`, `Ayuda`.
+- `Compartir` opens a page: `Enviar` (link, text, file, every lay in one file), `Abrir`
+  (pasted text, or a file: one lay or a company's) and
   `Reiniciar esta tendida`. `Pegar tendida` is a page after it, and so is the text to copy
   by hand when the browser refuses to copy. `Ayuda` has the tour, the manual, `Novedades` and the sources.
+
+**`Tabla de bomba`** is a page of the menu (owner, 2026-12-24, from a drawing): the pump
+pressure of seven usual lays on floors 1 to 4, one number each, with the lay on the street
+first, under its own floor (or with its height, between floors). It follows the lay's method, floor height and pump, so its first row
+is always the pump's `Ideal`; a lay with several lines has no row. A pressure the pump cannot
+give has a triangle under it. It has no column for the other method: on these lays the two
+differ by about 1 psi at most, and `Comparar métodos` compares them on the lay itself. Print
+gives only the table, black on white; copying puts tabs between the cells. The company packs
+that were its second tab are in `Compartir`, without a company name or notes.
 
 **`Ajustes`** is a page of the menu, in the same place, so the street stays in view on a
 computer (owner, 2026-12-24, from a drawing). It has the calculation (method, `Comparar
@@ -827,7 +836,7 @@ another, with no special layout yet.
 
 `Tendida` and `Panel de bomba` are the app until the rest is as good as they are.
 `Simulacros`, `Golpe de ariete`, `Escena y Fuego` and `Redes y torre` have no tab, menu
-entry, manual page or picker tab. Academia loses `Proyector QR` with the drills: its small
+entry, manual page or picker tab. `Simulacros por QR` goes with the drills: its small
 code holds a drill's link, never a lay's, which is several times too long. Nothing is deleted: `src/lib/availability.ts` lists them,
 and one word there brings one back. An old link or QR code to a drill opens the
 simulator and says `Ese simulacro no está disponible por ahora.`

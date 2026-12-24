@@ -8,7 +8,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. An entry with › opens a page here; the others close it and run.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, app, settings, layText, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -22,7 +22,8 @@
     bring: Entry[];
     reset: Entry;
     help: Entry[];
-    app: Entry[];
+    /** `Tabla de bomba`, a page of its own here. */
+    pumpTable: Snippet;
     /** `Ajustes`, a page of its own here. */
     settings: Snippet;
     /** The lay as text: to paste one, or to copy this one by hand. */
@@ -35,7 +36,7 @@
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "paste" | "copy" | "settings" | "help" | "name">("main");
+  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "name">("main");
   const parent = $derived(page === "paste" || page === "copy" ? "share" : "main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
@@ -58,7 +59,7 @@
     // The dialog closes first, so what opens next takes the focus.
     requestAnimationFrame(entry.run);
   }
-  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -89,7 +90,7 @@
       {@render deeper("Compartir", "share")}
       {@render deeper("Cambiar nombre", "name")}
       <h3>La app</h3>
-      {#each app as e (e.label)}{@render item(e)}{/each}
+      {@render deeper("Tabla de bomba", "table")}
       {@render deeper("Ajustes", "settings")}
       {@render deeper("Ayuda", "help")}
     {:else if page === "share"}
@@ -103,6 +104,8 @@
       <p>{saveStatus}</p>
     {:else if page === "paste" || page === "copy"}
       {@render layText(page)}
+    {:else if page === "table"}
+      {@render pumpTable()}
     {:else if page === "settings"}
       {@render settings()}
     {:else if page === "help"}

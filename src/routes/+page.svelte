@@ -16,6 +16,8 @@
   import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import Settings from "$lib/components/Settings.svelte";
+  import PumpTable from "$lib/components/PumpTable.svelte";
+  import { addCompanyFile, CompanyFileError, isCompanyFile, saveAllLays } from "$lib/company-file.ts";
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
   import * as share from "$lib/share.ts";
@@ -642,10 +644,25 @@
     if (!file) return;
     try {
       if (file.size > share.MAX_DOCUMENT_BYTES) throw new Error("El archivo supera 1 MB.");
-      const next = parseDocument(JSON.parse(await file.text()));
-      loadShared(next, true); say(`Archivo abierto: ${next.scenario.name}`);
-    } catch { say("No se pudo abrir: el archivo debe ser una tendida guardada desde el simulador, de hasta 1 MB."); }
+      const text = await file.text();
+      const raw: unknown = JSON.parse(text);
+      if (isCompanyFile(raw)) {
+        const lays = addCompanyFile(text);
+        loadShared(lays[0], true);
+        say(lays.length === 1 ? "Una tendida guardada en «Mis tendidas»" : `${lays.length} tendidas guardadas en «Mis tendidas»; esta es la primera`, { label: "Ver todas", run: () => { notice = ""; noticeAction = null; openPicker("saved"); } });
+      } else {
+        const next = parseDocument(raw);
+        loadShared(next, true); say(`Archivo abierto: ${next.scenario.name}`);
+      }
+    } catch (error) { say(error instanceof CompanyFileError ? error.message : "No se pudo abrir: el archivo debe ser una tendida guardada desde el simulador, de hasta 1 MB."); }
     if (fileInput) fileInput.value = "";
+  }
+
+  function saveAll() {
+    try {
+      const { saved, total } = saveAllLays(activeDocument);
+      say(saved < total ? `Guardadas ${saved} de ${total} tendidas: es el máximo de un archivo` : saved === 1 ? "Archivo guardado con esta tendida" : `Archivo guardado con ${saved} tendidas`);
+    } catch (error) { say(error instanceof CompanyFileError ? error.message : "No se pudo guardar el archivo."); }
   }
 
   const clockRunning = $derived(workspace.run.running);
@@ -836,12 +853,12 @@
   // ── The menu (UX.md §6) ───────────────────────────────────────────────────
   const manualHere = $derived<ManualSection>(activeSpecial ? "networks" : workspaceView === "pump-panel" ? "pump-panel" : workspaceView === "scene" ? (sceneSession.subView === "fire" ? "fire" : "spatial") : "lay");
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  type MenuEntries = { redo: Entry; scene: Entry | null; practice: Entry[]; lay: Entry[]; send: Entry[]; bring: Entry[]; reset: Entry; help: Entry[]; app: Entry[] };
+  type MenuEntries = { redo: Entry; scene: Entry | null; practice: Entry[]; lay: Entry[]; send: Entry[]; bring: Entry[]; reset: Entry; help: Entry[] };
   const menu: MenuEntries = $derived({
     redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
     scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } } : null,
     practice: [
-      ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }] : []),
+      ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }, { label: "Simulacros por QR", run: () => (academyOpen = true) }] : []),
       ...(nfa ? [{ label: "Práctica NFA", run: openPractice }] : []),
       ...(offers("water-hammer") ? [{ label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" }] : []),
     ],
@@ -853,6 +870,7 @@
       { label: "Copiar enlace", run: () => void copy("link") },
       { label: "Copiar como texto", run: () => void copy("text") },
       { label: "Guardar en un archivo", run: () => downloadScenario(activeDocument) },
+      { label: "Guardar todas en un archivo", run: saveAll },
     ],
     bring: [
       { label: "Abrir un archivo", run: () => fileInput?.click() },
@@ -862,9 +880,6 @@
       { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
       { label: "Manual y glosario", run: () => openManual(manualHere) },
       { label: "Novedades", run: openNovedades },
-    ],
-    app: [
-      { label: "Tabla de bomba", run: () => (academyOpen = true) },
     ],
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
@@ -1189,7 +1204,8 @@
   <Settings {scenario} onIntent={runIntent} comparing={comparing !== null} onCompare={setCompare} theme={viewPrefs.theme} onTheme={setTheme} />
 {/snippet}
 {#snippet layText(mode: "copy" | "paste")}<ScenarioText {mode} text={textCopy} onOpen={openPasted} />{/snippet}
-<MainMenu {settings} {layText} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+{#snippet pumpTable()}<PumpTable line={lineScenario} {idealPsi} />{/snippet}
+<MainMenu {settings} {pumpTable} {layText} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1236,9 +1252,6 @@
   <academyDialog.Component
     open={academyOpen}
     {activeDocument}
-    activeLine={!network && lineScenario.sections.length ? lineScenario : null}
-    pump={scenario.source.pump}
-    onLoadDocument={(doc) => loadShared(doc, true)}
     onClose={() => (academyOpen = false)}
   />
 {/if}
