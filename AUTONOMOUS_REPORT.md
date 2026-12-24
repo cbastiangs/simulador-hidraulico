@@ -10,7 +10,13 @@ folder is not in it. Nothing is pushed, and nothing here is approved yet.
   a corner of the same street. Turn it, open a part, and drag a hose to a side (`UX.md` §11).
 - **`Corte 3D`, rebuilt** on the same renderer. Hose and flame no longer show in front of
   walls that hide them. It is still hidden: `scene: false` in `src/lib/availability.ts`.
-- **In `Tendida` too:** a whole drag is one undo step, and Esc puts it back.
+- **In `Tendida` too:** a whole drag is one undo step, and Esc puts it back. The small signs
+  (reach, floor) are as wide as their text, so a few sit in another spot. A length and its
+  unit stay on one line.
+- **In the manual:** an entry on the 3D view.
+- **Not changed:** formulas, presets and exercises. Compared with `a042e06`, the signs in
+  `Tendida` say the same in 104 of 105 cases; in the other, a reach sign that had no room on
+  a phone now shows.
 
 ## Your decisions
 
