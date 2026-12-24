@@ -1,73 +1,48 @@
 <script lang="ts">
-  // The text box of ☰ `Compartir` (lib/share.ts): "paste" takes a copied
-  // scenario or a link; "copy" shows the text to copy by hand where the
-  // browser keeps the clipboard closed (an http address on the station's
+  import Icon from "./drawer/Icon.svelte";
+
+  // A lay as text, a page of the ☰ menu (UX.md §6; lib/share.ts): "paste"
+  // takes a copied lay or a link; "copy" shows the text to copy by hand where
+  // the browser keeps the clipboard closed (an http address on the station's
   // network, an older phone).
-  let {
-    mode,
-    text = "",
-    error = "",
-    onOpen,
-    onClose,
-  }: {
-    mode: "copy" | "paste" | null;
-    /** What to copy, or what was read from the clipboard to paste. */
+  let { mode, text = "", onOpen }: {
+    mode: "copy" | "paste";
+    /** What to copy. */
     text?: string;
-    /** Why the last paste could not be opened. */
-    error?: string;
-    onOpen: (text: string) => void;
-    onClose: () => void;
+    /** Opens a pasted text; why it could not, or null. */
+    onOpen: (text: string) => Promise<string | null>;
   } = $props();
 
-  let dialog: HTMLDialogElement | undefined = $state();
   let area: HTMLTextAreaElement | undefined = $state();
   let draft = $state("");
+  let error = $state("");
   $effect(() => {
-    if (!dialog) return;
-    if (mode && !dialog.open) {
-      draft = text;
-      dialog.showModal();
-      requestAnimationFrame(() => (mode === "copy" ? area?.select() : area?.focus()));
-    } else if (!mode && dialog.open) dialog.close();
+    if (mode === "copy") area?.select();
+    else area?.focus();
   });
+  async function open(event: SubmitEvent) {
+    event.preventDefault();
+    error = (await onOpen(draft)) ?? "";
+  }
 </script>
 
-<dialog bind:this={dialog} onclose={onClose} onclick={(e) => e.target === dialog && onClose()} aria-labelledby="scenario-text-title">
-  <form
-    class="box"
-    onsubmit={(e) => {
-      e.preventDefault();
-      if (mode === "paste") onOpen(draft);
-      else onClose();
-    }}
-  >
-    <h2 id="scenario-text-title">{mode === "copy" ? "Copiar tendida" : "Pegar tendida"}</h2>
-    <p>
-      {#if mode === "copy"}
-        El navegador no dejó copiar solo. Selecciona el texto y cópialo (Ctrl+C o mantener pulsado).
-      {:else}
-        Pega una tendida copiada o un enlace del simulador. Se abre como un cambio más: «Deshacer» vuelve atrás.
-      {/if}
-    </p>
-    <textarea bind:this={area} bind:value={draft} readonly={mode === "copy"} rows="8" spellcheck="false" aria-label={mode === "copy" ? "Tendida para copiar" : "Tendida para pegar"}></textarea>
-    {#if error && mode === "paste"}<p class="error" role="alert">{error}</p>{/if}
-    <div class="row">
-      <button type="button" onclick={onClose}>{mode === "copy" ? "Cerrar" : "Cancelar"}</button>
-      {#if mode === "paste"}<button type="submit" class="primary" disabled={!draft.trim()}>Abrir</button>{/if}
-    </div>
+{#if mode === "copy"}
+  <div class="page">
+    <p id="text-help">El navegador no dejó copiar solo. Selecciona el texto y cópialo.</p>
+    <textarea bind:this={area} value={text} readonly rows="9" spellcheck="false" aria-label="Tendida para copiar" aria-describedby="text-help"></textarea>
+  </div>
+{:else}
+  <form class="page" onsubmit={open}>
+    <p id="text-help">Pega aquí un enlace o una tendida copiada como texto. Reemplaza la de ahora; vuelves con Deshacer.</p>
+    <textarea bind:this={area} bind:value={draft} oninput={() => (error = "")} rows="9" spellcheck="false" aria-label="Tendida para pegar" aria-describedby="text-help"></textarea>
+    {#if error}<p class="st-warn" role="alert"><Icon name="warn" size={20} />{error}</p>{/if}
+    <button type="submit" class="st-pill on" disabled={!draft.trim()}>Abrir</button>
   </form>
-</dialog>
+{/if}
 
 <style>
-  dialog { width: min(520px, calc(100% - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3); }
-  dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
-  .box { display: grid; gap: 10px; padding: 14px 16px 16px; }
-  h2 { margin: 0; font-size: 18px; }
-  p { margin: 0; font-size: 13px; color: var(--muted); }
-  textarea { width: 100%; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 8px; font: 12px/1.4 ui-monospace, monospace; resize: vertical; }
-  .error { color: var(--warn); font-weight: 600; }
-  .row { display: flex; justify-content: flex-end; gap: 8px; }
-  .row button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer; }
-  .row .primary { border-color: var(--accent); background: var(--accent); color: #fff; }
-  .row .primary:disabled { opacity: 0.45; cursor: default; }
+  .page { display: grid; gap: 12px; justify-items: start; padding-top: 6px; }
+  p { margin: 0; font-size: 17px; font-weight: 500; }
+  textarea { box-sizing: border-box; width: 100%; padding: 10px 12px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); color: inherit; font: 500 16px/1.4 ui-monospace, monospace; resize: vertical; }
+  textarea:focus-visible { outline: 3px solid var(--street-water); outline-offset: 2px; }
 </style>

@@ -464,6 +464,8 @@
   }
 
   let menuOpen = $state(false);
+  /** The menu opens at its first page, or at the text the browser would not copy. */
+  let menuStart = $state<"main" | "copy">("main");
   function openPicker(group?: PickerGroup) {
     picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
   }
@@ -596,9 +598,7 @@
     addEventListener("hashchange", changed);
     return () => removeEventListener("hashchange", changed);
   });
-  let textMode = $state<"copy" | "paste" | null>(null);
   let textCopy = $state("");
-  let pasteError = $state("");
   async function copy(kind: "link" | "text") {
     const text = kind === "link" ? await share.linkOf(activeDocument, location.href) : share.toText(activeDocument);
     try {
@@ -606,21 +606,20 @@
       say(kind === "link" ? "Enlace copiado: quien lo abra ve esta tendida" : "Tendida copiada como texto");
     } catch {
       textCopy = text;
-      textMode = "copy";
+      menuStart = "copy";
+      menuOpen = true;
     }
   }
-  function paste() {
-    pasteError = "";
-    textMode = "paste";
-  }
-  async function openPasted(text: string) {
+  /** Why the text could not be opened, or null once it is. */
+  async function openPasted(text: string): Promise<string | null> {
     try {
       const next = await share.fromText(text);
-      textMode = null;
+      menuOpen = false;
       loadShared(next, true);
       say(`Tendida pegada: ${next.scenario.name}`);
+      return null;
     } catch (error) {
-      pasteError = error instanceof share.ShareError ? error.message : "No se pudo abrir.";
+      return error instanceof share.ShareError ? error.message : "No se pudo abrir.";
     }
   }
   let fileInput: HTMLInputElement | undefined;
@@ -856,7 +855,6 @@
       { label: "Guardar en un archivo", run: () => downloadScenario(activeDocument) },
     ],
     bring: [
-      { label: "Pegar tendida", run: paste },
       { label: "Abrir un archivo", run: () => fileInput?.click() },
     ],
     reset: { label: "Reiniciar esta tendida", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
@@ -930,7 +928,7 @@
 {/snippet}
 
 {#snippet headerTools()}
-  <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => (menuOpen = true)} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={split && !(phone && !landscape)} />
+  <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => { menuStart = "main"; menuOpen = true; }} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={split && !(phone && !landscape)} />
 {/snippet}
 
 {#snippet resultsBelow()}<div class="results in-drawer">{@render results()}</div>{/snippet}
@@ -1190,7 +1188,8 @@
 {#snippet settings()}
   <Settings {scenario} onIntent={runIntent} comparing={comparing !== null} onCompare={setCompare} theme={viewPrefs.theme} onTheme={setTheme} />
 {/snippet}
-<MainMenu {settings} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+{#snippet layText(mode: "copy" | "paste")}<ScenarioText {mode} text={textCopy} onOpen={openPasted} />{/snippet}
+<MainMenu {settings} {layText} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1207,7 +1206,6 @@
   onPickSpecial={chooseSpecialScenario}
   onOpenSaved={(s) => loadShared(s, true)}
 />
-<ScenarioText mode={textMode} text={textMode === "copy" ? textCopy : ""} error={pasteError} onOpen={openPasted} onClose={() => (textMode = null)} />
 {#if notice}
   <div class="notice st" class:beside={wide && split} role="status" bind:this={noticeBox}>
     <span>{notice}</span>

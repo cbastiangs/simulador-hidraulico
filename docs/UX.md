@@ -795,7 +795,8 @@ also holds `Rehacer`. It has seven entries in two groups (owner, 2026-12-24):
 - **`La app`:** `Tabla de bomba` (was `Academia`; the company packs are its second tab),
   `Ajustes`, `Ayuda`.
 - `Compartir` opens a page: `Enviar` (link, text, file), `Abrir` (pasted text, file) and
-  `Reiniciar esta tendida`. `Ayuda` has the tour, the manual, `Novedades` and the sources.
+  `Reiniciar esta tendida`. `Pegar tendida` is a page after it, and so is the text to copy
+  by hand when the browser refuses to copy. `Ayuda` has the tour, the manual, `Novedades` and the sources.
 
 **`Ajustes`** is a page of the menu, in the same place, so the street stays in view on a
 computer (owner, 2026-12-24, from a drawing). It has the calculation (method, `Comparar

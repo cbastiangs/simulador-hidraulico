@@ -6,9 +6,9 @@
   import Offline from "./Offline.svelte";
 
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
-  // a phone. Each entry closes it and runs; two open a second page here.
+  // a phone. An entry with › opens a page here; the others close it and run.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, app, settings, name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, app, settings, layText, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -25,19 +25,24 @@
     app: Entry[];
     /** `Ajustes`, a page of its own here. */
     settings: Snippet;
+    /** The lay as text: to paste one, or to copy this one by hand. */
+    layText: Snippet<["copy" | "paste"]>;
+    /** The page it opens at. */
+    start?: "main" | "copy";
     name: string;
     onName: (name: string) => void;
     saveStatus: string;
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "settings" | "help" | "name">("main");
+  let page = $state<"main" | "share" | "paste" | "copy" | "settings" | "help" | "name">("main");
+  const parent = $derived(page === "paste" || page === "copy" ? "share" : "main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
     if (!dialog) return;
     if (open && !dialog.open) {
-      page = "main";
+      page = start;
       dialog.showModal();
     } else if (!open && dialog.open) dialog.close();
   });
@@ -53,7 +58,7 @@
     // The dialog closes first, so what opens next takes the focus.
     requestAnimationFrame(entry.run);
   }
-  const TITLES = { main: "Menú", share: "Compartir", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", settings: "Ajustes", help: "Ayuda", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -68,7 +73,7 @@
 <dialog class="st" class:full bind:this={dialog} aria-labelledby="menu-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
   <div class="inside" bind:this={inside}>
     <header>
-      {#if page !== "main"}<button type="button" class="st-icon back" aria-label="Volver al menú" onclick={() => (page = "main")}><Icon name="left" size={24} /></button>{/if}
+      {#if page !== "main"}<button type="button" class="st-icon back" aria-label={parent === "main" ? "Volver al menú" : "Volver a Compartir"} onclick={() => (page = parent)}><Icon name="left" size={24} /></button>{/if}
       <h2 id="menu-title">{TITLES[page]}</h2>
       <button type="button" class="st-icon" aria-label="Cerrar el menú" onclick={onClose}><Icon name="close" size={24} /></button>
     </header>
@@ -91,10 +96,13 @@
       <h3>Enviar</h3>
       {#each send as e (e.label)}{@render item(e)}{/each}
       <h3>Abrir</h3>
+      {@render deeper("Pegar tendida", "paste")}
       {#each bring as e (e.label)}{@render item(e)}{/each}
       <h3>Volver al comienzo</h3>
       {@render item(reset)}
       <p>{saveStatus}</p>
+    {:else if page === "paste" || page === "copy"}
+      {@render layText(page)}
     {:else if page === "settings"}
       {@render settings()}
     {:else if page === "help"}
