@@ -40,19 +40,25 @@ folder is not in it. Nothing is pushed, and nothing here is approved yet.
 ## Checked
 
 - 229 tests, type check and build pass. The repo has no linter, so none was run.
-- By script at 390, 1024 and 1440 px: mouse, touch, keyboard, undo, no WebGL, a lost graphics
-  card, and memory after switching views.
-- After the last rebuild, 35 of 36 fixed pictures of the street were identical. The other
-  differs in 81 pixels, on purpose: spray off a wall now falls back along its stream.
+- Looked at in pictures at 390, 1024 and 1440 px. Used by script at one size each: mouse,
+  keyboard, undo and memory after switching views at 1440 px, touch at 390 px, no WebGL and a
+  lost graphics card at 1024 px.
+- After `Corte 3D` moved to the shared renderer (`b034812`), 34 of 36 fixed pictures of the
+  street were identical. The other two, both of the basement lay, differ in 75 and 81 pixels,
+  on purpose: spray off a wall now falls back along its stream. Not repeated after `fbcb05f`.
 
 ## Open
 
 1. **3D did not open once, cause unknown.** In a test script on the development server, the
    picture did not appear within 30 s of reloading the page. A second run stopped without its
-   message being kept. Repeats of both passed. Look at this before merging.
+   message being kept. Repeats of both passed. On the production build, 3D opened in 25 reloads
+   in a row and in 12 first visits (2026-12-25). Look at this before merging.
 2. **No real phone or graphics card.** Everything ran on software drawing, so speed and touch
    are untested on a device.
 3. **Shadows may be out of date** after adding a valve or changing the nozzle model: from
    reading `shade()` in `scene.ts`, not seen. Redoing them whenever something that casts one
    is rebuilt would settle it.
 4. **Changing the nozzle model with 3D open** was not tested: the script's edit did nothing.
+5. **Merging into `feature/readable-lay`** has one conflict today. That branch gained two commits
+   (`f474a10`, `a3d51a3`) and replaced `FieldManualDialog.svelte` with `FieldManual.svelte`, so
+   the entry «La tendida en 3D» has to move there.
