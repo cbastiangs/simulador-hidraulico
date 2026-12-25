@@ -252,6 +252,8 @@
     if (changed && removed > 0 && NFA_PRACTICE) say("Práctica NFA: cambió un pitón asignado. Revisa las líneas que participan.");
   }
 
+  const takeBack = (drag: string) => workspace.takeBack(drag);
+
   function runExerciseIntent(intent: ExerciseIntent) {
     advanceClock();
     const outcome = workspace.dispatchExercise(intent);
@@ -981,6 +983,7 @@
         onTapEmpty={deselect}
         onDeselect={deselect}
         onIntent={runIntent}
+        onTakeBack={takeBack}
         {fitSignal}
         {others}
         editedPath={view.path}

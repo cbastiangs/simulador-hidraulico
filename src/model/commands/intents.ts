@@ -34,7 +34,7 @@ export type Intent =
       requiredPsi: number | null;
     }
   | { kind: "place"; piece: PieceId; spot: Spot; line: BranchPath }
-  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number }
+  | { kind: "move-coupling"; line: BranchPath; sectionId: string; runM: number; elevationM: number; /** One value per press of the pointer: all that a drag does is one undo step. */ drag?: string }
   | { kind: "toggle-length-lock"; line: BranchPath; sectionId: string }
   | { kind: "set-section-hose"; line: BranchPath; sectionId: string; hoseSizeId: string }
   | { kind: "set-section-c"; line: BranchPath; sectionId: string; frictionCoefficient: number }
@@ -460,6 +460,7 @@ export function intentKey(intent: Intent): string {
       return `set-pool:${fields.join(",")}`;
     }
     case "move-coupling":
+      return `move-coupling:${intent.sectionId}${intent.drag === undefined ? "" : `:${intent.drag}`}`;
     case "set-section-length":
     case "set-end-elevation":
     case "set-section-c":

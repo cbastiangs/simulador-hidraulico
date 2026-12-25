@@ -82,6 +82,7 @@
     resetKey,
     onSelect,
     onIntent,
+    onTakeBack,
     fitSignal = 0,
     phone = false,
     onTapEmpty,
@@ -113,6 +114,8 @@
     onSelect: (s: Selection, open?: boolean) => void;
     /** Run one typed edit; the canvas never builds a whole scenario or calls an edit helper. */
     onIntent: (intent: Intent) => void;
+    /** Puts back everything one drag has moved. */
+    onTakeBack?: (drag: string) => void;
     /** Changes when "Ver toda la tendida" runs from the action list: the whole lay is shown. */
     fitSignal?: number;
     /** Touch layout below 1024 px: a smaller street with the drawer under it or beside it. */
@@ -236,6 +239,8 @@
   };
   let press = $state.raw<Press | null>(null);
   let dragging = $state<number | null>(null);
+  /** Names this press in the history, so that a whole drag is one step. */
+  let drag = "";
   let frozen = $state<{ bounds: Bounds; filled: Bounds; zoom: number } | null>(null);
   /** The requested coupling is past its hose's reach: show "Límite de manguera" (§10.8). */
   let constrained = $state(false);
@@ -666,6 +671,7 @@
       filled,
       detached: viaWindow,
     };
+    drag = String(event.timeStamp);
     // Freeze the mapping from the press itself, not from the first movement.
     frozen = { bounds: press.bounds, filled: press.filled, zoom: press.zoom };
     (event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -696,6 +702,7 @@
       filled,
       detached: true,
     };
+    drag = String(event.timeStamp);
     frozen = { bounds: press.bounds, filled: press.filled, zoom: press.zoom };
     onPick?.(o.path, target, false);
   }
@@ -735,7 +742,7 @@
     constrained = !section.lengthFree && Math.hypot(run, height - press.upElevationM) > section.lengthM + 0.05;
     const node = layout.nodes[dragging];
     if (run !== Math.round((node.distanceM - layout.nodes[i].distanceM) * 2) / 2 || height !== node.elevationM) {
-      onIntent({ kind: "move-coupling", line: view.path, sectionId: intentSection(i)!, runM: run, elevationM: height });
+      onIntent({ kind: "move-coupling", line: view.path, sectionId: intentSection(i)!, runM: run, elevationM: height, drag });
     }
   }
 
@@ -1272,6 +1279,13 @@
 </script>
 
 <svelte:window
+  onkeydowncapture={(e) => {
+    // Esc puts a dragged part back; the page closes the open part on the next one.
+    if (e.key !== "Escape" || dragging === null) return;
+    e.stopImmediatePropagation();
+    cancelPress();
+    onTakeBack?.(drag);
+  }}
   onkeydown={(e) => {
     const t = e.target as Element;
     if (document.querySelector("dialog[open]")) return;

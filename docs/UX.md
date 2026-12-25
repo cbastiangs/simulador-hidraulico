@@ -711,7 +711,8 @@ street on a phone. The drawer always has every control, so nobody has to drag.
   part can move. It looks smaller than 44 px, so its touch area must be 44 px. While
   it is held, a filled sign gives floor and height (`Piso 4, a 9 m`), a small one gives
   the hose length on a computer, a dashed line shows where the hose was, and the view
-  stays still. The arrow keys move it too, as today. One drag is one undo step.
+  stays still. The arrow keys move it too, as today. One drag is one undo step, however
+  long it takes, and Esc while it is held puts the part back.
 - **Angle.** The last row of the nozzle: −, a quarter circle with the nozzle at its
   tilt and a mark at the tested angle, the number, +. Steps go to the next multiple of
   5° and always stop at the tested angle. It replaces both sliders. It is not dragged
