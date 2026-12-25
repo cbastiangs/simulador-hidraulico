@@ -44,6 +44,20 @@ test("hglProfile conserves total hydraulic head minus friction and fittings", ()
   }
 });
 
+test("a shut line of a wye still loses what the hose it shares loses", () => {
+  const scenario = preset("bifurcada.json");
+  const id = scenario.wye.branches[0].id;
+  scenario.wye.branches[0].nozzle.open = false;
+  const { root, totalFlowGpm } = solveScenarioTree(scenario);
+  const path = pathResult(root, [id]);
+  assert.ok(path.ok);
+  const snap = captureSnapshot("cerrada", lineTo(scenario, [id]).line, path.result, root.result, totalFlowGpm);
+  assert.equal(snap.flowGpm, 0);
+  // CGBVP: 2 psi per 100 ft of 2½″ at 100 gpm, over the 30 m both lines share.
+  const feed = 2 * (totalFlowGpm / 100) ** 2 * (30 / 0.3048 / 100);
+  assert.ok(Math.abs(snap.frictionPsi - feed) < 1e-3, `expected ${feed}, got ${snap.frictionPsi}`);
+});
+
 test("the comparison is the difference of the shown figures when upgrading 1½″ hose to 2½″", () => {
   const base = preset("alcance-turbojet.json");
   const viewA = lineTo(base, []);

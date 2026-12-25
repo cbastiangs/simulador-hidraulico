@@ -6,6 +6,7 @@
   import { deliveredFlow, enduranceLabel, isUnderRated } from "$lib/readings.ts";
   import Digits from "./drawer/Digits.svelte";
   import Icon from "./drawer/Icon.svelte";
+  import { hoseFrictionPsi } from "../../model/selectors/xray.ts";
   import type { Selection } from "../../model/selection.ts";
 
   // The four reading cards (UX.md §6): the whole pump, then this line's nozzle,
@@ -57,11 +58,9 @@
 
   const nozzleFlow = $derived(flowing ? result.flowGpm : 0);
   const nozzlePsi = $derived(hasLine && !unavailable ? result.nozzlePressurePsi : null);
-  const frictionPsi = $derived(
-    flowing ? result.terms.filter((t) => t.lawId === "hose.friction").reduce((sum, t) => sum + t.valuePsi, 0) : 0,
-  );
+  const frictionPsi = $derived(hoseFrictionPsi(result));
   const frictionPct = $derived(
-    flowing && pumpPsi !== null && pumpPsi > 0 ? Math.round((frictionPsi / pumpPsi) * 100) : null,
+    (flowing || frictionPsi > 0) && !unavailable && pumpPsi !== null && pumpPsi > 0 ? Math.round((frictionPsi / pumpPsi) * 100) : null,
   );
   const reaction = $derived(
     hasLine && !unavailable

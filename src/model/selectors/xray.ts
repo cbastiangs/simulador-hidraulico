@@ -129,6 +129,13 @@ export function hglProfile(
   };
 }
 
+/**
+ * The friction of the hoses on a line's way from the pump, the shared ones
+ * included: a shut line still loses what they lose to the other lines.
+ */
+export const hoseFrictionPsi = (result: SeriesResult) =>
+  result.terms.reduce((sum, t) => sum + (t.lawId === "hose.friction" ? t.valuePsi : 0), 0);
+
 /** Captures an immutable operating snapshot for A/B ghost comparison. */
 export function captureSnapshot(
   label: string,
@@ -144,11 +151,7 @@ export function captureSnapshot(
   const flowGpm = !hasLine || unavailable ? null : flowing ? result.flowGpm : 0;
   const pumpPsi = unavailable ? null : (pumpResult.pump ? pumpResult.pump.pressurePsi : line.source.pressurePsi);
   const nozzlePsi = !hasLine || unavailable ? null : result.nozzlePressurePsi;
-  const frictionPsi = !hasLine || unavailable
-    ? null
-    : flowing
-      ? result.terms.filter((t) => t.lawId === "hose.friction").reduce((sum, t) => sum + t.valuePsi, 0)
-      : 0;
+  const frictionPsi = !hasLine || unavailable ? null : hoseFrictionPsi(result);
   const reaction = hasLine && !unavailable
     ? reactionAt(line, { flowGpm: flowGpm ?? 0, nozzlePressurePsi: nozzlePsi }, line.methodId)
     : null;
