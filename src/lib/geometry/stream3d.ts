@@ -4,7 +4,7 @@
  * cut where it meets the street, a roof or a wall. Metres; drawing only.
  */
 
-import { drawnStream } from "$lib/canvas/stream.ts";
+import { drawnStream, sprayLanes } from "$lib/canvas/stream.ts";
 import { direction, onPad, type Pad, type Vec3 } from "./hose3d.ts";
 
 export type Stream3d = {
@@ -46,4 +46,33 @@ export function streamIn(tip: Vec3, headingDeg: number, aimDeg: number, levelSpa
   const wall = levelAt(pads, stuck) - free.y > 0.05;
   const points = [...all.slice(0, cut), free];
   return { points, spanM: drawn.spanM, top: points.reduce((a, b) => (b.y > a.y ? b : a)), land: free, wall };
+}
+
+/**
+ * The ways a fog's drops take inside its cone, `radiusM` wide at each distance
+ * from the tip. One that comes down to where the stream lands ends there.
+ */
+export function dropWays({ points, land, wall }: Stream3d, count: number, radiusM: (alongM: number) => number): { points: Vec3[]; seed: number }[] {
+  const last = points[points.length - 1];
+  const run = Math.hypot(last.x - points[0].x, last.z - points[0].z);
+  // Across the stream, level. One that goes straight up has no side of its own.
+  const side = run > 1e-6 ? { x: -(last.z - points[0].z) / run, z: (last.x - points[0].x) / run } : { x: 1, z: 0 };
+  return sprayLanes(count).map(({ turn, out, seed }) => {
+    const way: Vec3[] = [];
+    let along = 0;
+    for (let i = 0; i < points.length; i++) {
+      const [p, before, after] = [points[i], points[Math.max(0, i - 1)], points[Math.min(points.length - 1, i + 1)]];
+      if (i) along += Math.hypot(p.x - before.x, p.y - before.y, p.z - before.z);
+      const [dx, dy, dz] = [after.x - before.x, after.y - before.y, after.z - before.z];
+      const m = Math.hypot(dx, dy, dz) || 1;
+      // Square to the stream and to its side.
+      const up = { x: (side.z * dy) / m, y: (side.x * dz - side.z * dx) / -m, z: (-side.x * dy) / m };
+      const s = up.y < 0 ? -1 : 1;
+      const [a, b] = [out * radiusM(along) * Math.cos(turn), out * radiusM(along) * Math.sin(turn) * s];
+      const at = { x: p.x + side.x * a + up.x * b, y: p.y + up.y * b, z: p.z + side.z * a + up.z * b };
+      if (!wall && i > 1 && at.y < land.y) break;
+      way.push(at);
+    }
+    return { points: way, seed };
+  });
 }

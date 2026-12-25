@@ -62,6 +62,32 @@ export function ropeGeometry(points: readonly HosePoint[], girthM: number | ((al
   return g;
 }
 
+/**
+ * The drops of a fog: a thin rope along each way they take inside the cone,
+ * all in one geometry, so a fog is drawn at once. `seed` sets each one's first
+ * drop apart.
+ */
+export function dropsGeometry(ways: readonly { points: readonly HosePoint[]; seed: number }[], girthM: number) {
+  const position: number[] = [], normal: number[] = [], lift: number[] = [], run: number[] = [], seeds: number[] = [], index: number[] = [];
+  for (const { points, seed } of ways) {
+    if (points.length < 2) continue;
+    const from = position.length / 3;
+    const g = ropeGeometry(points, girthM, 4);
+    position.push(...g.getAttribute("position").array);
+    normal.push(...g.getAttribute("normal").array);
+    lift.push(...g.getAttribute("lift").array);
+    run.push(...g.getAttribute("run").array);
+    for (let i = 0; i < g.getAttribute("position").count; i++) seeds.push(seed);
+    for (const i of g.getIndex()!.array) index.push(from + i);
+    g.dispose();
+  }
+  const all = new BufferGeometry();
+  for (const [name, values, size] of [["position", position, 3], ["normal", normal, 3], ["lift", lift, 3], ["run", run, 2], ["seed", seeds, 1]] as const)
+    all.setAttribute(name, new BufferAttribute(new Float32Array(values), size));
+  all.setIndex(index);
+  return all;
+}
+
 /** What one rope looks like now. Every value can change without rebuilding it. */
 export type RopeLook = {
   /** Its least radius on the screen, and how much an outline adds to it. */
@@ -71,11 +97,15 @@ export type RopeLook = {
   gapM: { value: number };
   phase: { value: number };
   shine: { value: number };
+  /** Where a spray ends and how much of it is still seen there; 0 m for one that does not fade. */
+  endM: { value: number };
+  left: { value: number };
 };
 
 const HEAD = /* glsl */ `
 attribute vec3 lift;
 attribute vec2 run;
+attribute float seed;
 uniform float perPx;
 uniform float leastPx;
 uniform float morePx;
@@ -83,6 +113,7 @@ varying float vAlong;
 varying float vGirth;
 varying float vEdge;
 varying float vPx;
+varying float vSeed;
 `;
 
 const PLACE = /* glsl */ `
@@ -92,6 +123,7 @@ vec3 transformed = position;
   vPx = max(-seen.z, 0.05) * perPx;
   vGirth = max(run.y, leastPx * vPx);
   vAlong = run.x;
+  vSeed = seed;
   transformed = position + lift * vGirth + normal * (vGirth + morePx * vPx);
   // What would go under the street or into a wall spreads on it, so an outline shows on both sides.
   transformed += lift * max(0.0, 0.012 - dot(transformed - position, lift));
@@ -113,9 +145,29 @@ if (gapM > 0.0 && shine > 0.0) {
 }
 `;
 
-function patch<M extends Material>(material: M, look: RopeLook, perPx: PerPx, streak: number, soft: boolean): M {
+/** Fades a spray along its way, the last half of it most. */
+const FADE = /* glsl */ `
+if (endM > 0.0) {
+  float gone = clamp(vAlong / endM, 0.0, 1.0);
+  diffuseColor.a *= mix(1.0, left, gone * gone * (3.0 - 2.0 * gone));
+}
+`;
+
+/** A fog's drops: only the drops, short and round; the way between them is not there. */
+const DROPS = /* glsl */ `
+if (gapM <= 0.0) discard;
+float off = abs(fract(vAlong / gapM + phase + vSeed) - 0.5) * gapM;
+float half_ = max(0.09 * gapM, vGirth);
+float soft = max(vPx, 0.2 * half_);
+diffuseColor.a *= 1.0 - smoothstep(half_ - soft, half_ + soft, off);
+if (diffuseColor.a < 0.02) discard;
+`;
+
+const INSIDE = { water: WATER, spray: `\ndiffuseColor.a *= vEdge * vEdge;${FADE}`, drops: `${DROPS}${FADE}` } as const;
+
+function patch<M extends Material>(material: M, look: RopeLook, perPx: PerPx, streak: number, inside: keyof typeof INSIDE): M {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { perPx, leastPx: look.leastPx, morePx: look.morePx, gapM: look.gapM, phase: look.phase, shine: look.shine });
+    Object.assign(shader.uniforms, { perPx, leastPx: look.leastPx, morePx: look.morePx, gapM: look.gapM, phase: look.phase, shine: look.shine, endM: look.endM, left: look.left });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>${HEAD}`).replace("#include <begin_vertex>", PLACE);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
@@ -123,19 +175,22 @@ function patch<M extends Material>(material: M, look: RopeLook, perPx: PerPx, st
 uniform float gapM;
 uniform float phase;
 uniform float shine;
+uniform float endM;
+uniform float left;
 varying float vAlong;
 varying float vGirth;
 varying float vEdge;
-varying float vPx;`)
-      .replace("#include <color_fragment>", `#include <color_fragment>${soft ? "\ndiffuseColor.a *= vEdge * vEdge;" : WATER}`);
+varying float vPx;
+varying float vSeed;`)
+      .replace("#include <color_fragment>", `#include <color_fragment>${INSIDE[inside]}`);
   };
   // Three keeps one program per different shader text.
-  material.customProgramCacheKey = () => `rope ${streak} ${soft}`;
+  material.customProgramCacheKey = () => `rope ${streak} ${inside}`;
   return material;
 }
 
 export function ropeLook(leastPx: number, morePx = 0): RopeLook {
-  return { leastPx: { value: leastPx }, morePx: { value: morePx }, gapM: { value: 0 }, phase: { value: 0 }, shine: { value: 0 } };
+  return { leastPx: { value: leastPx }, morePx: { value: morePx }, gapM: { value: 0 }, phase: { value: 0 }, shine: { value: 0 }, endM: { value: 0 }, left: { value: 0 } };
 }
 
 /**
@@ -145,21 +200,22 @@ export function ropeLook(leastPx: number, morePx = 0): RopeLook {
  */
 export const HIDDEN = { blending: CustomBlending, blendSrcAlpha: OneFactor, depthFunc: GreaterDepth, depthWrite: false, opacity: 0.55 } as const;
 
-export type RopeKind = "hose" | "hidden" | "outline" | "core" | "spray";
+export type RopeKind = "hose" | "hidden" | "outline" | "core" | "spray" | "drops";
 
 /** A material for one rope, that reads `look` as it changes. */
 export function ropeMaterial(kind: RopeKind, hex: string, look: RopeLook, perPx: PerPx): MeshBasicMaterial | MeshLambertMaterial {
   const color = new Color(hex);
   switch (kind) {
     // Lit like the rest of the street.
-    case "hose": return patch(new MeshLambertMaterial({ color }), look, perPx, 0.36, false);
-    case "hidden": return patch(new MeshBasicMaterial({ color, ...HIDDEN }), look, perPx, 0.36, false);
+    case "hose": return patch(new MeshLambertMaterial({ color }), look, perPx, 0.36, "water");
+    case "hidden": return patch(new MeshBasicMaterial({ color, ...HIDDEN }), look, perPx, 0.36, "water");
     // The same rope a little thicker, seen from inside.
-    case "outline": return patch(new MeshBasicMaterial({ color, side: BackSide }), look, perPx, 0.36, false);
+    case "outline": return patch(new MeshBasicMaterial({ color, side: BackSide }), look, perPx, 0.36, "water");
     // A stream: water's own colour, with its drops.
-    case "core": return patch(new MeshBasicMaterial({ color, side: FrontSide, transparent: true }), look, perPx, 0.42, false);
+    case "core": return patch(new MeshBasicMaterial({ color, side: FrontSide, transparent: true }), look, perPx, 0.42, "water");
     // Round it: soft at its edges and in front of nothing.
-    case "spray": return patch(new MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: DoubleSide }), look, perPx, 0.42, true);
+    case "spray": return patch(new MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: DoubleSide }), look, perPx, 0.42, "spray");
+    case "drops": return patch(new MeshBasicMaterial({ color, transparent: true, depthWrite: false }), look, perPx, 0.42, "drops");
   }
 }
 

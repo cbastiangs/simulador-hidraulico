@@ -48,6 +48,7 @@
   import { placeSigns, signSize, type SignRow } from "$lib/canvas/signs.ts";
   import { tagWidth } from "$lib/canvas/tag.svelte.ts";
   import { HANDS, TRUCK_BACK_M, TRUCK_HEIGHT_M, TRUCK_LENGTH_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
+  import { fogRadiusM } from "$lib/canvas/stream.ts";
   import { placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
     branchHoseLayout,
@@ -1026,7 +1027,7 @@
       // The nozzle drawings are 47 to 66 units long: the tip, near enough to seat a label.
       const hands = handsAt(node);
       const tip = { x: hands.x + 56 * nozzleK * Math.cos(tilt), y: hands.y - 56 * nozzleK * Math.sin(tilt) };
-      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => tagWidth(t, !!color)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
+      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => tagWidth(t, !!color)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale, spread: fogRadiusM(line.line.nozzle, jet.reachM) * PX_PER_M }];
     }),
   );
   /** Each stream's reach label, placed together (canvas/labels.ts); one with no clear place is left to the reach button and its panel. */
@@ -1051,7 +1052,7 @@
     })();
     const free = ownSpot ? streams.filter((st) => st !== own) : streams;
     const arcs = free.map((st): ReachStream => ({
-      key: st.key, widths: st.widths, x: sx(st.tip.x), y: sy(st.tip.y), reach: st.reach * zoom, rise: st.rise * zoom, above: st.node.y <= top + 1,
+      key: st.key, widths: st.widths, x: sx(st.tip.x), y: sy(st.tip.y), reach: st.reach * zoom, rise: st.rise * zoom, spread: st.spread * zoom, above: st.node.y <= top + 1,
     }));
     const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - 3 };
     const taken: Box[] = ownSpot && own ? [{ x1: ownSpot.x - own.widths[0] / 2, x2: ownSpot.x + own.widths[0] / 2, y1: ownSpot.y - 13, y2: ownSpot.y + 13 }] : [];

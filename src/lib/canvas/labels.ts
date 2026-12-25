@@ -43,6 +43,8 @@ export type ReachStream = {
   y: number;
   reach: number;
   rise: number;
+  /** How far a fog opens to each side of the arc; 0 for a straight stream. */
+  spread: number;
   /** The highest stream carries its label above its arc; the others inside their own arch. */
   above: boolean;
 };
@@ -75,7 +77,7 @@ export function placeReachLabels(streams: readonly ReachStream[], view: Box, sol
       if (!near.length) near.push({ x, y: s.y + arcPoint(0.64, s.reach, s.rise).y });
       if (side === "on") return near.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)).y;
       const ys = near.map((p) => p.y);
-      return side === "above" ? Math.min(...ys) - HALF_H - GAP : Math.max(...ys) + HALF_H + GAP;
+      return side === "above" ? Math.min(...ys) - s.spread - HALF_H - GAP : Math.max(...ys) + s.spread + HALF_H + GAP;
     };
     const free = (x: number, y: number, half: number, avoid: readonly Box[]) =>
       y - HALF_H >= view.y1 &&

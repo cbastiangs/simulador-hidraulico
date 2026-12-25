@@ -1763,7 +1763,11 @@ A label rides the visible part of its arc, whole or not at all (§2, "Labels
 stay with what they name").
 A nozzle short of its rated pressure draws a broken stream, more so the lower it is
 (owner, 2026-12-24), so a long reach does not look like a good setting.
-A wider fog thickens the arc's halo and shortens it. Text, strokes and drops
+**Each pattern has its own shape** (owner, 2026-12-25; MODEL.md §3.14 has the angles).
+`Directo` is a solid stream that frays, `Medio` a narrow cone of drops with no line inside,
+`Neblina` a wide short cone of finer, slower drops that fades out. A stream leaves a
+puddle; a fog only wets the ground under it. The label keeps off the cone. With reduced
+motion the drops of a fog stay, still, because they are its shape. Text, strokes and drops
 keep their screen size where the nozzle icon shrinks (from zoom 1.2 down).
 The world reserves room past each line for its stream at the nozzle's
 **rating**, so working the pump never refits the view; "Ver todo" shows the
@@ -2943,7 +2947,7 @@ redone with the drawer (2026-12-23).
 ## 11. The street in 3D
 
 *Built 2026-12-24. The owner tried it on a phone and approved merging it beside the 2D view
-(2026-12-25). How the nozzle's patterns look is still open, in both views.*
+(2026-12-25).*
 
 **What it is.** A second drawing of `Tendida`: the same lay, results, drawer, cards, signs
 and selection, seen from a corner of the same Lima street. It computes nothing. The side
@@ -3048,7 +3052,7 @@ the view and the four places. The city is background, never information.
 | The browser cannot draw 3D | `Este navegador no puede dibujar la vista 3D.` with `Volver a Tendida` |
 | The graphics card is lost | It comes back by itself; after 5 s without it, `La vista 3D se detuvo.` with `Reintentar` and `Volver a Tendida` |
 | The 3D part did not download | `No se pudo abrir la vista 3D.` with `Reintentar` and `Volver a Tendida` |
-| Reduced motion | The water has no moving drops, and the view changes place at once |
+| Reduced motion | The water does not move (a fog keeps its drops, still), and the view changes place at once |
 
 **Phone (390 px).** The street is taller than the side view's, and it opens looking more
 along the road, from behind the truck, where a long lay fits a narrow picture. The followed

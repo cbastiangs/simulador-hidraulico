@@ -1213,6 +1213,19 @@ curve within 6 % of every row of its own table.
   no figure. An open end has no rating and never looks weak.
 - **Pattern** × (1 − 0.7 · pattern), fog only: `convention`, illustrative;
   a wide fog carries a fraction of a straight stream.
+- **The shape of a pattern** (owner, 2026-12-25; drawing only, it changes no figure).
+  A fog pattern is a cone that opens at the tip and breaks into drops, not a thin arc:
+
+  | Pattern | Cone, whole angle | Basis |
+  |---|---|---|
+  | `Directo` (0) | none: a solid core that frays | straight stream |
+  | `Medio` (0.5) | 30° | `convention`: the sources name a narrow fog but give no angle for it |
+  | `Neblina` (1) | 100° | `published`: NFPA 1964 (2018) §4.2.1, straight stream to at least 100°; Akron lists 120° for its Turbojets |
+
+  Angles between are linear. Drops slow in the air, so the cone stops opening: its
+  half-width is R·(1 − e^(−s·tan(angle/2)/R)) at s metres, R = 2 m + 1.5 m · pattern
+  (`convention`), and it fades towards its end. That the stream breaks up more and more
+  from straight to narrow to wide fog is `published` (UL FSRI, *Impact of Fire Attack… Air Entrainment*).
 - Effective reach runs ~3 m shorter (cross-maker fit 13.7 · Q^0.25, 10
   rows; 1720 alone 8.27 · Q^0.349 · (NP/100)^0.112, 4.5 %). The TFT rows
   (no reach kind stated) and the EN 15182 G-Force rows at 87 psi are not in the fit.

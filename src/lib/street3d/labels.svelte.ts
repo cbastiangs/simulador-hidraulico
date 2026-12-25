@@ -1,6 +1,7 @@
 import { untrack } from "svelte";
 import { joints } from "$hydraulics/scenario.ts";
 import type { readingsById } from "$hydraulics/solve.ts";
+import { fogRadiusM } from "$lib/canvas/stream.ts";
 import { layoutPressures } from "$lib/canvas/layout.ts";
 import { placeSigns, signSize } from "$lib/canvas/signs.ts";
 import { tagWidth } from "$lib/canvas/tag.svelte.ts";
@@ -98,7 +99,7 @@ export function createLabels(deps: LabelDeps) {
     if (Math.max(jet.reach.reachM, jet.reach.riseScaleM) * scaleAt(deps.orbit(), deps.view()) < 40) return [];
     const text = reachLabel(jet.reach, jet.nozzle.aimDeg, u);
     const dot = deps.colourOf(jet.line);
-    return [{ id, points: jet.stream.points, text, dot, w: tagWidth(text, !!dot), own: jet.line.edited }];
+    return [{ id, points: jet.stream.points, text, dot, w: tagWidth(text, !!dot), own: jet.line.edited, liftM: fogRadiusM(jet.nozzle, jet.reach.reachM) }];
   }));
   type Reach = (typeof reaches)[number];
   /** Where on its stream each label is, 0 to 1; one with no clear place is left to the drawer. */
@@ -106,7 +107,8 @@ export function createLabels(deps: LabelDeps) {
   function reachSpot(r: Reach, t: number) {
     // A phone keeps the followed line's in the corner, as the side view does.
     if (deps.phone() && r.own) return { x: deps.view().width - r.w / 2 - 8, y: 21 };
-    const p = deps.project()(r.points[Math.round(t * (r.points.length - 1))]);
+    const on = r.points[Math.round(t * (r.points.length - 1))];
+    const p = deps.project()({ ...on, y: on.y + r.liftM });
     return inView(p) ? { x: p.x, y: p.y - 24 } : null;
   }
   const reachTags = $derived(reaches.flatMap((r) => {

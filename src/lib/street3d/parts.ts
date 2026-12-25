@@ -192,6 +192,11 @@ export function createParts(stage: Stage) {
         one.look.shine.value = shine;
       }
     },
+    /** The distance between the drops of one rope of a part, when it is not its flow's. */
+    spaced(name: string, role: string, gapM: number) {
+      const look = parts.get(name)?.paints.get(role)?.look;
+      if (look) look.gapM.value = gapM;
+    },
     /** Moves the water on; true while any moves. */
     run(seconds: number) {
       const rates = new Map<string, number>();

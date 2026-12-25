@@ -1,10 +1,11 @@
 import { Group, type BufferAttribute } from "three";
 import { mix } from "$lib/canvas/lima.ts";
 import { distance, pathLength, type HosePoint, type Vec3 } from "$lib/geometry/hose3d.ts";
-import type { Stream3d } from "$lib/geometry/stream3d.ts";
+import { coreShare, dropShare, sprayLeft, sprayRadiusM, wetAt } from "$lib/canvas/stream.ts";
+import { dropWays, type Stream3d } from "$lib/geometry/stream3d.ts";
 import type { Look } from "./look.ts";
 import { DRY, leastRadiusPx, ORDER, radiusM, type Flow, type Part, type Parts } from "./parts.ts";
-import { ropeGeometry } from "./rope.ts";
+import { dropsGeometry, ropeGeometry } from "./rope.ts";
 
 /** What carries water in a 3D scene (docs/UX.md §11): hoses, streams, and what falls out of an open outlet. */
 
@@ -46,8 +47,8 @@ export function hose(
   parts.flows(name, now.flow ?? DRY, now.still ? 0 : 0.75);
 }
 
-const puddle = (parts: Parts, own: Part, look: Look, at: Vec3, radius: number) =>
-  parts.puddleAt(parts.paint(own, "puddle", mix(look.road, look.water, 0.55)), { ...at, y: at.y + 0.025 }, radius);
+const puddle = (parts: Parts, own: Part, look: Look, at: Vec3, radius: number, deep = 1) =>
+  parts.puddleAt(parts.paint(own, "puddle", mix(look.road, look.water, 0.55 * deep)), { ...at, y: at.y + 0.025 }, radius);
 
 /** A stream from its tip to where it lands, with the spray round it. `puddles` leaves water on the ground. */
 export function jet(parts: Parts, name: string, look: Look, { stream, weakness, pattern, flow }: Jet, still: boolean, puddles = true) {
@@ -59,20 +60,30 @@ export function jet(parts: Parts, name: string, look: Look, { stream, weakness, 
     /** From the tip's own bore to what a stream spreads to. */
     const core = (m: number) => 0.022 + (halfM - 0.022) * (1 - Math.exp(-m / 9));
     const water = parts.rope(own, "core", "core", look.water, (phone ? 1.5 : 1.7) * (1 - 0.4 * weakness));
-    water.material.opacity = 1 - 0.45 * pattern;
-    for (const piece of brokenPieces(stream.points, weakness, 4 * halfM)) {
-      const geometry = ropeGeometry(bare(piece.points), (m) => core(piece.fromM + m), 9);
-      // Its drops keep their place along the whole stream.
-      const run = geometry.getAttribute("run") as BufferAttribute;
-      for (let i = 0; i < run.count; i++) run.setX(i, run.getX(i) + piece.fromM);
-      g.add(parts.mesh(geometry, water.material, { order: 4 }));
-    }
-    const spray = parts.rope(own, "spray", "spray", "#FFFFFF").material;
-    spray.opacity = look.spray;
-    const growth = 0.02 + 0.16 * pattern + 0.02 * weakness;
-    const mist = (points: readonly Vec3[], girthM: (alongM: number) => number, sides: number) => g.add(parts.mesh(ropeGeometry(bare(points), girthM, sides), spray, { order: 5 }));
-    mist(stream.points, (m) => core(m) * 1.3 + growth * m, 16);
-    const wide = 0.1 + growth * lengthM;
+    const solid = coreShare(pattern);
+    water.material.opacity = solid;
+    if (solid > 0)
+      for (const piece of brokenPieces(stream.points, weakness, 4 * halfM)) {
+        const geometry = ropeGeometry(bare(piece.points), (m) => core(piece.fromM + m), 9);
+        // Its drops keep their place along the whole stream.
+        const run = geometry.getAttribute("run") as BufferAttribute;
+        for (let i = 0; i < run.count; i++) run.setX(i, run.getX(i) + piece.fromM);
+        g.add(parts.mesh(geometry, water.material, { order: 4 }));
+      }
+    // The spray: round a straight stream it frays, and a fog is a cone of drops (MODEL.md §3.14).
+    const radius = (m: number) => sprayRadiusM(m, pattern, weakness);
+    const spray = parts.rope(own, "spray", "spray", "#FFFFFF");
+    spray.material.opacity = look.spray;
+    spray.look.endM.value = pattern > 0 ? lengthM : 0;
+    spray.look.left.value = sprayLeft(pattern);
+    const mist = (points: readonly Vec3[], girthM: (alongM: number) => number, sides: number) => g.add(parts.mesh(ropeGeometry(bare(points), girthM, sides), spray.material, { order: 5 }));
+    mist(stream.points, radius, 20);
+    const drops = parts.rope(own, "drops", "drops", look.water, phone ? 1 : 1.2);
+    drops.look.endM.value = lengthM;
+    drops.look.left.value = sprayLeft(pattern);
+    drops.material.opacity = 0.85;
+    if (pattern > 0) g.add(parts.mesh(dropsGeometry(dropWays(stream, phone ? 40 : 70, radius).map((way) => ({ points: bare(way.points), seed: way.seed })), 0.018), drops.material, { order: 6 }));
+    const wide = radius(lengthM);
     const { land, wall } = stream;
     if (wall) {
       // Back off the wall as it falls.
@@ -82,14 +93,19 @@ export function jet(parts: Parts, name: string, look: Look, { stream, weakness, 
       mist([0, 0.3, 0.6, 0.9].map((k) => ({ x: land.x + dx * by * k, y: land.y - k, z: land.z + dz * by * k })), (m) => 0.35 + 0.5 * m, 14);
     }
     else {
-      if (puddles) g.add(puddle(parts, own, look, land, Math.max(1.6, 1.5 * wide)));
-      mist([0, 0.12, 0.3, 0.5, 0.75].map((y) => ({ ...land, y: land.y + y })), (m) => Math.max(0.5, wide * 0.8) * (0.5 + m), 16);
+      // A fog wets the ground; only a stream leaves a puddle.
+      const wet = wetAt(pattern);
+      const tip = stream.points[0];
+      if (puddles) g.add(puddle(parts, own, look, { ...land, x: tip.x + (land.x - tip.x) * wet, z: tip.z + (land.z - tip.z) * wet }, Math.max(1.6, 1.5 * wide), 1 - 0.75 * pattern));
+      if (solid > 0) mist([0, 0.12, 0.3, 0.5, 0.75].map((y) => ({ ...land, y: land.y + y })), (m) => Math.max(0.5, wide * 0.8) * (0.5 + m), 16);
     }
     for (const m of g.children) m.frustumCulled = false;
-    parts.carries(name, water.look);
+    parts.carries(name, water.look, drops.look);
     return g;
   });
   parts.flows(name, flow, still ? 0 : 0.8);
+  // A fog's drops are nearer and slower than a stream's.
+  parts.spaced(name, "drops", flow.gapM * dropShare(pattern) * 0.5);
 }
 
 export function spill(parts: Parts, name: string, look: Look, { from, headingDeg, levelM, flow }: Spill, still: boolean) {

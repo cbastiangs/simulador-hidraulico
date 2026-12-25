@@ -5,7 +5,7 @@
   import { artSpecOf, watchNozzleArt } from "$lib/nozzle-art/index.ts";
   import type { NozzleArt } from "$lib/nozzle-art/types.ts";
   import type { WaterMotion } from "$lib/water-motion.ts";
-  import { brokenCore, drawnStream, polyline, sprayOutline } from "$lib/canvas/stream.ts";
+  import { beside, brokenCore, coreShare, drawnStream, dropShare, polyline, sprayLanes, sprayLeft, sprayOutline, sprayRadiusM, wetAt } from "$lib/canvas/stream.ts";
 
   // The nozzle on the canvas (UX.md §3): the model's own side view
   // (nozzle-art/, owner 2026-10-19) when one is drawn — its shell, its shutoff
@@ -62,6 +62,9 @@
   const weakness = Tween.of(() => jet?.weakness ?? 0, { duration: 300 });
   const pattern = Tween.of(() => (fog && anatomy.pattern ? nozzle.pattern : 0), { duration: 200 });
 
+  /** The ways a fog's drops take. */
+  const LANES = sprayLanes(20);
+
   // Stations along the axis, hose at 0: valve body to 22, the gallonage ring
   // (or a plain barrel when the model has none), then the collar.
   const ringEnd = $derived(anatomy.flow === "ring" ? 32 : 22);
@@ -92,17 +95,33 @@
     const drawn = drawnStream(levelSpan.current, aim, ground === null ? 0 : ground / (unitsPerM * vScale));
     const points = drawn.points.map((p) => ({ x: p.x * unitsPerM, y: p.y * unitsPerM * vScale }));
     if (points.length < 2) return null;
-    // A fog pattern opens the spray and thins its core.
+    // A fog pattern is a cone of drops with no core in it (MODEL.md §3.14).
     const weak = weakness.current;
-    const spray = sprayOutline(points, 0.09 * unitsPerM, 0.027 + 0.2 * pattern.current + 0.02 * weak);
+    const wide = pattern.current;
+    const radius = (travelled: number) => sprayRadiusM(travelled / unitsPerM, wide, weak) * unitsPerM;
+    const spray = sprayOutline(points, radius);
     const core = Math.max(0.36 * unitsPerM, 3.4 * jet.screen) * (1 - 0.4 * weak);
     // Drops: a streak a third of their spacing, centred on their place.
     const gap = jet.drops.gapPx;
     const w = Math.min(1.8 * jet.screen, 0.4 * gap);
     const dash = Math.max(0, 0.33 * gap - w);
+    const fogGap = gap * dropShare(wide);
+    const far = points.reduce((a, b) => (Math.hypot(b.x, b.y) > Math.hypot(a.x, a.y) ? b : a));
     return {
       d: polyline(points),
       spray,
+      far,
+      fog: wide > 0.02 && gap > 0
+        ? LANES.map(({ turn, out, seed }) => ({
+            d: polyline(beside(points, (travelled) => out * Math.cos(turn) * radius(travelled))),
+            // Drops nearer the eye are larger.
+            w: (1.5 + 0.8 * Math.sin(turn)) * jet!.screen * (1 - 0.25 * wide),
+            drops: { ...jet!.drops, gapPx: fogGap, offsetPx: seed * fogGap },
+          }))
+        : [],
+      fogDash: 0.16 * fogGap,
+      fogGap,
+      wet: 0.8 * radius(drawn.spanM * unitsPerM) * wide,
       core,
       // Lengths in the core's own widths, so pieces stay apart at any zoom.
       broken: brokenCore(points, weak, 2 * core),
@@ -122,8 +141,9 @@
       : `${anatomy.shutoff === "bale" ? "Manija" : "Palanca"} cerrada: tocar para abrir`,
   );
 
-  /** Unique clip id: several nozzles share a page (branched lays). */
-  const groundId = `ground-${Math.random().toString(36).slice(2, 7)}`;
+  /** Unique ids: several nozzles share a page (branched lays). */
+  const own = Math.random().toString(36).slice(2, 7);
+  const groundId = `ground-${own}`;
 </script>
 
 <g transform={`translate(${x} ${y})`}>
@@ -131,13 +151,30 @@
     <g class="jet" transform={`translate(${exit.x} 0) rotate(${jet.tiltDeg})`}>
       {#if stream.ground !== null}
         <clipPath id={groundId}><rect x={-stream.span - 1000} y={-20 * stream.span - 1000} width={12 * stream.span + 4000} height={20 * stream.span + 1000 + stream.ground} /></clipPath>
-        <ellipse class="splash" cx={stream.land} cy={stream.ground} rx={2.4 * jet.unitsPerM} ry={0.34 * jet.unitsPerM} />
+        <ellipse class="splash" cx={stream.land! * wetAt(pattern.current)} cy={stream.ground} rx={2.4 * jet.unitsPerM + stream.wet} ry={0.34 * jet.unitsPerM} opacity={1 - 0.6 * pattern.current} />
+      {/if}
+      {#if stream.fog.length}
+        <!-- A fog fades as its drops slow and fall. -->
+        {#each ["mist", "drops"] as part (part)}
+          <linearGradient id={`${part}-${own}`} class={`fade-${part}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={stream.far.x} y2={stream.far.y}>
+            <stop offset="0" /><stop offset="0.45" stop-opacity={1 - 0.3 * pattern.current} /><stop offset="1" stop-opacity={sprayLeft(pattern.current)} />
+          </linearGradient>
+        {/each}
       {/if}
       <g clip-path={stream.ground !== null ? `url(#${groundId})` : undefined}>
-        <path class="spray" d={stream.spray} />
-        <path class="stream" d={stream.d} stroke-width={stream.core} stroke-dasharray={stream.broken} opacity={1 - 0.45 * pattern.current} />
-        {#if waterPhase && stream.drops.gapPx > 0}
-          <path class="drops" d={stream.d} stroke-width={stream.w} stroke-dasharray={stream.dasharray} use:waterPhase={stream.drops} />
+        <path class="spray" d={stream.spray} style:fill={stream.fog.length ? `url(#mist-${own})` : undefined} />
+        {#if waterPhase}
+          {#each stream.fog as lane, i (i)}
+            <path class="fog" d={lane.d} stroke={`url(#drops-${own})`} stroke-width={lane.w} stroke-dasharray={`${stream.fogDash} ${stream.fogGap - stream.fogDash}`} use:waterPhase={lane.drops} />
+          {/each}
+        {/if}
+        {#if coreShare(pattern.current) > 0}
+          <g opacity={coreShare(pattern.current)}>
+            <path class="stream" d={stream.d} stroke-width={stream.core} stroke-dasharray={stream.broken} />
+            {#if waterPhase && stream.drops.gapPx > 0}
+              <path class="drops" d={stream.d} stroke-width={stream.w} stroke-dasharray={stream.dasharray} use:waterPhase={stream.drops} />
+            {/if}
+          </g>
         {/if}
       </g>
       {#if measureSpan && jet.fitted && stream.span > 30 * stream.px}
@@ -266,6 +303,10 @@
   .spray { fill: var(--street-spray); }
   .splash { fill: color-mix(in srgb, var(--water) 60%, var(--street-road)); }
   .stream { fill: none; stroke: var(--water); stroke-linecap: round; stroke-linejoin: round; }
+  /* With reduced motion these stay, still: they are the shape of the fog. */
+  .fog { fill: none; stroke-linecap: round; stroke-opacity: 0.8; }
+  .fade-mist stop { stop-color: var(--street-spray); }
+  .fade-drops stop { stop-color: var(--water); }
   .span-measure { fill: none; stroke: var(--water); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
   .drops { fill: none; stroke: #fff; stroke-linecap: round; stroke-opacity: 0.8; }
   .auto-housing { fill: var(--equipment-metal); stroke: var(--equipment-edge); }

@@ -86,8 +86,6 @@ main view: perspective loses the 1:1 comparison of reach and buildings.
 - What changes on the street now has to be drawn in both views.
 - 3D with three.js 0.188.0 adds 184 KB gzipped to the app's 375 KB of JavaScript. It loads
   when 3D opens, or in the background for use offline.
-- Open: the patterns. In both views `Medio` and `Neblina` are the arc of `Directo`, shorter
-  and paler, where a nozzle makes a cone. A trial with moving drops is next.
 - Open: spare hose folds so tightly that it looks like a spring.
 - Not reproduced: 3D once did not open on the development server. The built app opened it in
   every one of 57 tries.

@@ -70,28 +70,55 @@ export function brokenCore(points: readonly StreamPoint[], weakness: number, uni
   return [...dashes, length].map((n) => n.toFixed(2)).join(" ");
 }
 
+/** The whole angle of a pattern's cone, 0 for a straight stream (MODEL.md §3.14: drawing only). */
+export const sprayAngleDeg = (pattern: number) => (pattern <= 0.5 ? 60 * pattern : 30 + 140 * (pattern - 0.5));
+
+/** How far from its middle the water reaches at `alongM` from the tip: a straight stream frays, a fog opens at once and then only drifts. */
+export function sprayRadiusM(alongM: number, pattern: number, weakness: number) {
+  const frayed = 0.09 + (0.027 + 0.02 * weakness) * alongM;
+  if (!(pattern > 0)) return frayed;
+  const widest = 2 + 1.5 * pattern;
+  return frayed + widest * (1 - Math.exp((-alongM * Math.tan((sprayAngleDeg(pattern) * Math.PI) / 360)) / widest));
+}
+/** How far a nozzle's fog opens to each side about halfway: what its sign keeps off. 0 for a straight stream. */
+export const fogRadiusM = ({ design, pattern }: Pick<ScenarioNozzle, "design" | "pattern">, reachM: number) =>
+  design === "fog" && pattern > 0 ? sprayRadiusM(0.55 * reachM, pattern, 0) : 0;
+
+/** How much of the solid core is left: none from `Medio` on. */
+export const coreShare = (pattern: number) => Math.max(0, 1 - 2 * pattern);
+/** How much of the spray is still seen where it ends. */
+export const sprayLeft = (pattern: number) => Math.max(0, 1 - 1.3 * pattern);
+/** Where the ground is wettest, as a share of the way to where the water ends: a fog falls all along. */
+export const wetAt = (pattern: number) => 1 - 0.35 * pattern;
+/** From drop to drop, as a share of a straight stream's: smaller and slower the wider the fog. */
+export const dropShare = (pattern: number) => 1 - 0.65 * pattern;
+
+/** The ways drops take inside the cone: `turn` round its middle, `out` from it (0 to 1), and `seed`, where each one's first drop is. Always the same, so nothing flickers. */
+export const sprayLanes = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ turn: i * 2.39996, out: 0.94 * Math.sqrt((i + 0.5) / count), seed: Math.abs(Math.sin((i + 1) * 12.9898) * 43758.5453) % 1 }));
+
 const at = (n: number) => n.toFixed(2);
 export const polyline = (points: readonly StreamPoint[]) => `M${points.map((p) => `${at(p.x)} ${at(p.y)}`).join("L")}`;
 
-/** The spray around the stream: a band `start` wide at the tip that widens by `growth` per metre travelled, run on past the last point so the ground can cut it level. */
-export function sprayOutline(points: readonly StreamPoint[], start: number, growth: number) {
+/** A line that keeps beside another, `aside` of it at each distance travelled (up is positive). */
+export function beside(points: readonly StreamPoint[], aside: (travelled: number) => number): StreamPoint[] {
+  let travelled = 0;
+  return points.map((p, i) => {
+    const next = points[Math.min(i + 1, points.length - 1)];
+    const previous = points[Math.max(i - 1, 0)];
+    const [dx, dy] = [next.x - previous.x, next.y - previous.y];
+    const m = Math.hypot(dx, dy) || 1;
+    if (i) travelled += Math.hypot(p.x - previous.x, p.y - previous.y);
+    const w = aside(travelled);
+    return { x: p.x + (dy / m) * w, y: p.y - (dx / m) * w };
+  });
+}
+
+/** The spray around the stream: `radius` to each side at each distance travelled, run on past the last point so the ground can cut it level. */
+export function sprayOutline(points: readonly StreamPoint[], radius: (travelled: number) => number) {
   if (points.length < 3) return "";
   const end = points[points.length - 1];
   const before = points[points.length - 3];
   const run = [...points, ...[1, 2, 3, 4, 5].map((i) => ({ x: end.x + (end.x - before.x) * i, y: end.y + (end.y - before.y) * i }))];
-  const over: StreamPoint[] = [];
-  const under: StreamPoint[] = [];
-  let travelled = 0;
-  run.forEach((p, i) => {
-    const next = run[Math.min(i + 1, run.length - 1)];
-    const previous = run[Math.max(i - 1, 0)];
-    const dx = next.x - previous.x;
-    const dy = next.y - previous.y;
-    const m = Math.hypot(dx, dy) || 1;
-    if (i) travelled += Math.hypot(p.x - previous.x, p.y - previous.y);
-    const w = start + growth * travelled;
-    over.push({ x: p.x + (dy / m) * w, y: p.y - (dx / m) * w });
-    under.unshift({ x: p.x - (dy / m) * w, y: p.y + (dx / m) * w });
-  });
-  return `${polyline([...over, ...under])}Z`;
+  return `${polyline([...beside(run, radius), ...beside(run, (m) => -radius(m)).reverse()])}Z`;
 }
