@@ -119,6 +119,13 @@ test("a bad document is rejected with the path of the first bad field", () => {
     [(d) => ((d.nozzle.kind = "selectable"), (d.nozzle.settingsGpm = [30, 60])), "nozzle.settingsGpm"],
     [(d) => (d.nozzle.pattern = 2), "nozzle.pattern"],
     [(d) => (d.sections[0].runM = -1), "sections[0].runM"],
+    // Sizes past any lay: a file or a link must not draw or solve without end.
+    [(d) => (d.floorHeightM = 1e-9), "floorHeightM"],
+    [(d) => (d.sections[0].lengthM = 1e308), "sections[0].lengthM"],
+    [(d) => (d.sections[0].runM = 1e308), "sections[0].runM"],
+    [(d) => (d.sections[0].endElevationM = -1e6), "sections[0].endElevationM"],
+    [(d) => (d.sections[0].diameterIn = 1e3), "sections[0].diameterIn"],
+    [(d) => (d.source.pressurePsi = 1e308), "source.pressurePsi"],
     [(d) => (d.sections[0].headingDeg = "90"), "sections[0].headingDeg"],
     [(d) => (d.sections[0].headingDeg = 181), "sections[0].headingDeg"],
     // Wyes (MODEL.md §2): one branch per outlet, an empty outlet is an open end, one outlet has a hose.

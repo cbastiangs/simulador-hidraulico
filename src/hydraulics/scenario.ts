@@ -281,6 +281,14 @@ const SCENARIO_MIGRATIONS: Readonly<Record<number, Migration>> = {};
 
 const MAX_SECTIONS = 100;
 
+/**
+ * Past any lay on the ground, so that drawing and solving whatever a file or
+ * a link carries comes to an end. The editor's limits (`LIMITS` in
+ * `model/commands/edit.ts`) are tighter, so no lay made in the app gets here.
+ */
+const MOST = { any: 1_000_000, lengthM: 2000, heightM: 1000, boreIn: 100 } as const;
+const LEAST_FLOOR_M = 2;
+
 function record(value: unknown, path: string) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new ScenarioError(path, "must be an object");
@@ -290,12 +298,13 @@ function record(value: unknown, path: string) {
 
 type NumberRule = "finite" | "zero or more" | "greater than zero";
 
-function number(value: unknown, path: string, rule: NumberRule) {
+function number(value: unknown, path: string, rule: NumberRule, most: number = MOST.any) {
   const valid =
     typeof value === "number" &&
     Number.isFinite(value) &&
     (rule === "finite" || (rule === "zero or more" ? value >= 0 : value > 0));
   if (!valid) throw new ScenarioError(path, `must be a number, ${rule}`);
+  if (Math.abs(value) > most) throw new ScenarioError(path, `must be at most ${most}`);
   return value;
 }
 
@@ -395,8 +404,10 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
   const pattern = number(nozzle.pattern, "nozzle.pattern", "zero or more");
   if (pattern > 1) throw new ScenarioError("nozzle.pattern", "must be between 0 and 1");
   const design = nozzle.design === undefined ? "fog" : oneOf(nozzle.design, "nozzle.design", ["fog", "smooth-bore", "open-end"] as const);
-  const tipIn = nozzle.tipIn === undefined ? undefined : number(nozzle.tipIn, "nozzle.tipIn", "greater than zero");
+  const tipIn = nozzle.tipIn === undefined ? undefined : number(nozzle.tipIn, "nozzle.tipIn", "greater than zero", MOST.boreIn);
   if (design === "smooth-bore" && tipIn === undefined) throw new ScenarioError("nozzle.tipIn", "is required for a smooth bore");
+  const floorHeightM = doc.floorHeightM === undefined ? 3 : number(doc.floorHeightM, "floorHeightM", "greater than zero");
+  if (floorHeightM < LEAST_FLOOR_M) throw new ScenarioError("floorHeightM", `must be at least ${LEAST_FLOOR_M}`);
   // An open end keeps the nozzle it came from (any kind) for "Poner pitón"; the solver ignores it.
   if (design === "smooth-bore" && nozzleKind !== "fixed-orifice") {
     throw new ScenarioError("nozzle.kind", "must be fixed-orifice for a smooth bore");
@@ -409,7 +420,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
     ...(doc.apparatusName === undefined ? {} : { apparatusName: doc.apparatusName as string }),
     methodId: oneOf(doc.methodId, "methodId", Object.keys(METHODS) as MethodId[]),
     autoFittings: doc.autoFittings === undefined ? true : boolFlag(doc.autoFittings, "autoFittings"),
-    floorHeightM: doc.floorHeightM === undefined ? 3 : number(doc.floorHeightM, "floorHeightM", "greater than zero"),
+    floorHeightM,
     source: {
       kind: oneOf(source.kind, "source.kind", ["fixed-pressure"] as const),
       ...(pool && { pool }),
@@ -419,7 +430,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       pressurePsi: number(source.pressurePsi, "source.pressurePsi", "zero or more"),
       ...(source.outletSizeIn === undefined
         ? {}
-        : { outletSizeIn: number(source.outletSizeIn, "source.outletSizeIn", "greater than zero") }),
+        : { outletSizeIn: number(source.outletSizeIn, "source.outletSizeIn", "greater than zero", MOST.boreIn) }),
       ...(source.fittings === undefined ? {} : { fittings: fittingList(source.fittings, "source.fittings") }),
     },
     sections: doc.sections.map((raw: unknown, i) => {
@@ -428,12 +439,12 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       return {
         ...elementId(section.id, `${path}.id`),
         hoseSizeId: idOrNull(section.hoseSizeId, `${path}.hoseSizeId`),
-        diameterIn: number(section.diameterIn, `${path}.diameterIn`, "greater than zero"),
+        diameterIn: number(section.diameterIn, `${path}.diameterIn`, "greater than zero", MOST.boreIn),
         frictionCoefficient: number(section.frictionCoefficient, `${path}.frictionCoefficient`, "zero or more"),
-        lengthM: number(section.lengthM, `${path}.lengthM`, "zero or more"),
-        endElevationM: number(section.endElevationM, `${path}.endElevationM`, "finite"),
+        lengthM: number(section.lengthM, `${path}.lengthM`, "zero or more", MOST.lengthM),
+        endElevationM: number(section.endElevationM, `${path}.endElevationM`, "finite", MOST.heightM),
         ...(section.lengthFree === undefined ? {} : { lengthFree: boolFlag(section.lengthFree, `${path}.lengthFree`) }),
-        ...(section.runM === undefined ? {} : { runM: number(section.runM, `${path}.runM`, "zero or more") }),
+        ...(section.runM === undefined ? {} : { runM: number(section.runM, `${path}.runM`, "zero or more", MOST.lengthM) }),
         ...(section.headingDeg === undefined ? {} : { headingDeg: heading(section.headingDeg, `${path}.headingDeg`) }),
         ...(section.endFittings === undefined ? {} : { endFittings: fittingList(section.endFittings, `${path}.endFittings`) }),
       };
@@ -442,7 +453,7 @@ function parseSingleScenario(value: unknown, allowEmpty = false): Scenario {
       ...elementId(nozzle.id, "nozzle.id"),
       kind: nozzleKind,
       specId: idOrNull(nozzle.specId, "nozzle.specId"),
-      ...(nozzle.inletIn === undefined ? {} : { inletIn: number(nozzle.inletIn, "nozzle.inletIn", "greater than zero") }),
+      ...(nozzle.inletIn === undefined ? {} : { inletIn: number(nozzle.inletIn, "nozzle.inletIn", "greater than zero", MOST.boreIn) }),
       settingsGpm: [...settingsGpm].sort((a, b) => a - b),
       ...(minFlowGpm === undefined ? {} : { minFlowGpm }),
       ...(maxFlowGpm === undefined ? {} : { maxFlowGpm }),
@@ -519,7 +530,7 @@ function parseTree(doc: Record<string, unknown>): Scenario {
       id: branch.id, name: parsed.name, open: opening !== undefined ? opening > 0 && open : open,
       ...(opening !== undefined && opening > 0 && opening < 1 && open ? { opening } : {}),
       sections: parsed.sections, nozzle: parsed.nozzle,
-      ...(discharge ? { outletSizeIn: number(branch.outletSizeIn, `${path}.outletSizeIn`, "greater than zero"),
+      ...(discharge ? { outletSizeIn: number(branch.outletSizeIn, `${path}.outletSizeIn`, "greater than zero", MOST.boreIn),
         ...(branch.fittings === undefined ? {} : { fittings: fittingList(branch.fittings, `${path}.fittings`) }) } : {}),
       ...(branch.wye === undefined ? {} : { wye: parseWye(branch.wye, `${path}.wye`, depth + 1) }),
     };
