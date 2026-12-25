@@ -43,6 +43,11 @@
           body: "«Tabla de bomba» da la presión para las tendidas más usadas, por piso, y se imprime. «Compartir» envía esta tendida, o todas en un archivo.",
         },
         {
+          title: "La tendida en 3D",
+          needs: "street-3d",
+          body: "«3D» muestra la misma tendida desde una esquina de la calle. Arrastra para girarla; con dos dedos o la rueda te acercas. Para llevar una manguera a un lado, abre su acople o su pitón y arrastra el punto, o cambia «Dirección». Eso no cambia el cálculo. Para comparar largos y alturas a escala, usa «Tendida».",
+        },
+        {
           title: "Golpe de ariete",
           needs: "water-hammer",
           body: "En el menú. Compara, con tu línea, cerrar el pitón de golpe (< 2L/a) y cerrarlo despacio (≥ 3 s).",
@@ -82,7 +87,7 @@
         },
         {
           title: "Puertas y ventanas",
-          body: "Toca cualquier puerta o ventana del plano para abrirla o cerrarla: afecta tanto el paso de manguera y chorro como la ventilación, la capa de humo y las curvas de fuego.",
+          body: "Toca cualquier puerta o ventana del plano, o su botón P o V en Corte 3D, para abrirla o cerrarla: afecta tanto el paso de manguera y chorro como la ventilación, la capa de humo y las curvas de fuego.",
         },
       ],
     },

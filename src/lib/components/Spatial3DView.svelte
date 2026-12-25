@@ -1,693 +1,255 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
+  import type { ScenarioNozzle } from "$hydraulics/scenario.ts";
+  import { jetFrom } from "$lib/canvas/jet.ts";
+  import { particles } from "$lib/canvas/layout.ts";
+  import { HANDS } from "$lib/canvas/street-equipment.ts";
+  import StreetTag from "$lib/canvas/StreetTag.svelte";
+  import { tagWidth } from "$lib/canvas/tag.svelte.ts";
   import { u } from "$lib/display-units.svelte.ts";
-  import {
-    pointOnWall,
-    type Point2D,
-    type Point3D,
-    type RouteEvaluation,
-    type SpatialPlanPreset,
-    type SpatialRoom,
-    type SpatialWall,
-  } from "../../model/spatial.ts";
-  import {
-    boxQuads,
-    createCameraBasis,
-    projectPoint,
-    wallQuad,
-    type Quad3D,
-  } from "$lib/geometry/camera3d.ts";
+  import { fireRoomOf, footprint, hoseAlong, standing, storeysOf, streamTo, hides } from "$lib/geometry/building3d.ts";
+  import { direction, type Vec3 } from "$lib/geometry/hose3d.ts";
+  import { eyeOf, frame, projector, type ScreenPoint } from "$lib/geometry/orbit.ts";
+  import { PX_PER_M } from "$lib/geometry/world.ts";
+  import { artSpecOf, loadNozzleArt } from "$lib/nozzle-art/index.ts";
+  import type { NozzleArt } from "$lib/nozzle-art/types.ts";
+  import { CUT_M } from "$lib/street3d/building.ts";
+  import { createStreetCamera } from "$lib/street3d/camera.svelte.ts";
+  import { createPicture } from "$lib/street3d/picture.svelte.ts";
+  import { createSection, outletOf } from "$lib/street3d/section.ts";
+  import Sorry from "$lib/street3d/Sorry.svelte";
+  import { createTurning } from "$lib/street3d/turn.svelte.ts";
+  import { pointOnWall, type Point2D, type Point3D, type RouteEvaluation, type SpatialPlanPreset, type SpatialWall } from "../../model/spatial.ts";
+  import { viewPrefs } from "../../state/prefs.svelte.ts";
 
-  // Synced zero-dependency 3D architectural cutaway view (Act III.2).
-  // Reads the exact same (x, y, z) spatial building, hose route, stream raycast,
-  // and two-zone smoke layer as Planta 2D — zero WebGL dependencies, instant offline.
-  let {
-    preset,
-    walls,
-    fireRoom,
-    route,
-    nozzlePt,
-    streamEnd,
-    streamDistanceM,
-    deliveredFlowGpm,
-    mainDiameterIn,
-    nozzleAimDeg,
-    nozzlePattern = 0,
-    nozzleDesign = "fog",
-    smokeInterfaceM,
-    smokeTempC,
-    actualHrrKw,
-  }: {
+  // `Corte 3D` (UX.md §11, "The building"): the building of `Planta 2D` in
+  // space, on the renderer, camera and gestures of the 3D street. It works out
+  // nothing: the route, what it crosses, where the stream ends, the smoke and
+  // the fire are given. A door or a window opens and shuts here as on the plan.
+  let { preset, walls, route, nozzleAt, nozzle, hoseIn, flowGpm, pressurePsi, aimDeg, stream, smoke, fireKw, onToggle, onPlan }: {
     preset: SpatialPlanPreset;
     walls: readonly SpatialWall[];
-    fireRoom: SpatialRoom;
     route: RouteEvaluation;
-    nozzlePt: Point3D;
-    streamEnd: Point2D;
-    streamDistanceM: number;
-    deliveredFlowGpm: number;
-    mainDiameterIn: number;
-    nozzleAimDeg: number;
-    nozzlePattern?: number;
-    nozzleDesign?: "fog" | "smooth-bore" | "open-end";
-    smokeInterfaceM: number;
-    smokeTempC: number;
-    actualHrrKw: number;
+    /** Where the route ends: the crew's place. */
+    nozzleAt: Point3D;
+    nozzle: ScenarioNozzle;
+    hoseIn: number;
+    flowGpm: number;
+    pressurePsi: number;
+    /** On the plan: 0 along the street, 90 towards the road. */
+    aimDeg: number;
+    stream: { end: Point2D; distanceM: number; blockedByWall: boolean };
+    /** Where the smoke starts over the floor of the fire room, and its heat. */
+    smoke: { fromM: number; tempC: number };
+    fireKw: number;
+    onToggle: (wallId: string, openingId: string) => void;
+    /** Back to the plan: the way out when a browser cannot draw this. */
+    onPlan: () => void;
   } = $props();
 
-  let yawDeg = $state(-34);
-  let pitchDeg = $state(31);
-  let distanceM = $state(25);
-  let cutaway = $state(true);
+  let box: HTMLDivElement | undefined = $state();
+  let canvas: HTMLCanvasElement | undefined = $state();
+  let width = $state(0);
+  let height = $state(0);
+  const size = $derived({ width, height });
+  const phone = $derived(width < 560);
+  const dark = new MediaQuery("(prefers-color-scheme: dark)", false);
+  const calm = new MediaQuery("(prefers-reduced-motion: reduce)", false);
+  const night = $derived(viewPrefs.theme === "auto" ? dark.current : viewPrefs.theme === "dark");
+  let cutWalls = $state(true);
   let showSmoke = $state(true);
 
-  let canvasEl: HTMLCanvasElement | undefined = $state();
-  let wrapW = $state(640);
-  let wrapH = $state(420);
+  /* --------------------------------------------------- the route in space */
 
-  let drag: { x: number; y: number; yaw: number; pitch: number } | null = null;
-
-  function setView(presetView: "iso" | "front" | "fire" | "top") {
-    if (presetView === "iso") {
-      yawDeg = -34;
-      pitchDeg = 31;
-      distanceM = 25;
-    } else if (presetView === "front") {
-      yawDeg = 0;
-      pitchDeg = 18;
-      distanceM = 24;
-    } else if (presetView === "fire") {
-      yawDeg = 38;
-      pitchDeg = 27;
-      distanceM = 21;
-    } else {
-      yawDeg = 0;
-      pitchDeg = 76;
-      distanceM = 27;
-    }
-  }
-
-  function onDown(e: PointerEvent) {
-    drag = { x: e.clientX, y: e.clientY, yaw: yawDeg, pitch: pitchDeg };
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  }
-  function onMove(e: PointerEvent) {
-    if (!drag) return;
-    const dx = e.clientX - drag.x;
-    const dy = e.clientY - drag.y;
-    yawDeg = ((drag.yaw - dx * 0.45 + 540) % 360) - 180;
-    pitchDeg = Math.max(12, Math.min(82, drag.pitch + dy * 0.35));
-  }
-  function onUp() {
-    drag = null;
-  }
-
-  function onWheel(e: WheelEvent) {
-    e.preventDefault();
-    distanceM = Math.max(13, Math.min(44, distanceM + Math.sign(e.deltaY) * 1.8));
-  }
-
-  function smokeRgba(tempC: number, alpha: number): string {
-    if (tempC < 120) return `rgba(148, 163, 184, ${alpha})`;
-    if (tempC < 280) return `rgba(217, 130, 48, ${alpha})`;
-    if (tempC < 520) return `rgba(234, 88, 12, ${alpha})`;
-    return `rgba(220, 38, 38, ${alpha})`;
-  }
-
-  $effect(() => {
-    if (!canvasEl || wrapW <= 0 || wrapH <= 0) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.round(wrapW);
-    const h = Math.round(wrapH);
-    canvasEl.width = Math.round(w * dpr);
-    canvasEl.height = Math.round(h * dpr);
-    const ctx = canvasEl.getContext("2d");
-    if (!ctx) return;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
-    // Sky-to-horizon architectural backdrop
-    const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#0b1220");
-    bg.addColorStop(1, "#131e30");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const baseFloorZ = fireRoom.floorZ;
-    const basis = createCameraBasis({
-      target: {
-        x: preset.worldWidthM * 0.5,
-        y: preset.worldDepthM * 0.52,
-        z: baseFloorZ * 0.55 + 1.1,
-      },
-      yawDeg,
-      pitchDeg,
-      distanceM,
-      viewW: w,
-      viewH: h,
-    });
-
-    const proj = (p: Point3D) => projectPoint(basis, p);
-
-    // 1. Ground lot, street, and 2 m grid at z = 0
-    const drawQuadNow = (q: Quad3D) => {
-      const ps = q.points.map(proj);
-      if (ps.some((p) => !p.visible)) return;
-      ctx.beginPath();
-      ctx.moveTo(ps[0].x, ps[0].y);
-      ctx.lineTo(ps[1].x, ps[1].y);
-      ctx.lineTo(ps[2].x, ps[2].y);
-      ctx.lineTo(ps[3].x, ps[3].y);
-      ctx.closePath();
-      ctx.fillStyle = q.fill;
-      ctx.fill();
-      if (q.stroke) {
-        ctx.strokeStyle = q.stroke;
-        ctx.lineWidth = q.lineWidth ?? 1;
-        ctx.stroke();
-      }
-    };
-
-    // Lot ground plane
-    drawQuadNow({
-      points: [
-        { x: 0, y: 0, z: 0 },
-        { x: preset.worldWidthM, y: 0, z: 0 },
-        { x: preset.worldWidthM, y: preset.worldDepthM, z: 0 },
-        { x: 0, y: preset.worldDepthM, z: 0 },
-      ],
-      fill: "#111b2a",
-      stroke: "#1f2e43",
-      lineWidth: 1,
-    });
-
-    // Street strip
-    drawQuadNow({
-      points: [
-        { x: 0, y: preset.streetY, z: 0.01 },
-        { x: preset.worldWidthM, y: preset.streetY, z: 0.01 },
-        { x: preset.worldWidthM, y: preset.worldDepthM, z: 0.01 },
-        { x: 0, y: preset.worldDepthM, z: 0.01 },
-      ],
-      fill: "#1e293b",
-      stroke: "#475569",
-      lineWidth: 1,
-    });
-
-    // Subtle 2 m ground grid
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.13)";
-    ctx.lineWidth = 1;
-    for (let gx = 0; gx <= preset.worldWidthM; gx += 2) {
-      const a = proj({ x: gx, y: 0, z: 0.01 });
-      const b = proj({ x: gx, y: preset.worldDepthM, z: 0.01 });
-      if (a.visible && b.visible) {
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      }
-    }
-    for (let gy = 0; gy <= preset.worldDepthM; gy += 2) {
-      const a = proj({ x: 0, y: gy, z: 0.01 });
-      const b = proj({ x: preset.worldWidthM, y: gy, z: 0.01 });
-      if (a.visible && b.visible) {
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      }
-    }
-
-    // 2. Collect all 3D faces for Painter's-algorithm depth sorting
-    const faces: Quad3D[] = [];
-
-    // Ground support columns when rooms sit on an elevated floor (e.g., Edificio 2.o piso +3 m)
-    if (baseFloorZ > 0.2) {
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const r of preset.rooms) {
-        minX = Math.min(minX, r.x);
-        maxX = Math.max(maxX, r.x + r.widthM);
-        minY = Math.min(minY, r.y);
-        maxY = Math.max(maxY, r.y + r.depthM);
-      }
-      // Subtle 1st-floor footprint pad
-      faces.push({
-        points: [
-          { x: minX, y: minY, z: 0.02 },
-          { x: maxX, y: minY, z: 0.02 },
-          { x: maxX, y: maxY, z: 0.02 },
-          { x: minX, y: maxY, z: 0.02 },
-        ],
-        fill: "rgba(30, 41, 59, 0.72)",
-        stroke: "rgba(148, 163, 184, 0.35)",
-        bias: 4,
-      });
-      // Corner support pillars up to 2nd floor
-      for (const [cx, cy] of [
-        [minX, minY],
-        [maxX - 0.35, minY],
-        [minX, maxY - 0.35],
-        [maxX - 0.35, maxY - 0.35],
-      ]) {
-        faces.push(
-          ...boxQuads({
-            x: cx,
-            y: cy,
-            z: 0,
-            dx: 0.35,
-            dy: 0.35,
-            dz: baseFloorZ,
-            topFill: "#475569",
-            sideFill: "#334155",
-            frontFill: "#3b4c63",
-            stroke: "#64748b",
-            lineWidth: 0.7,
-          }),
-        );
-      }
-    }
-
-    // Room floor slabs
-    for (const rm of preset.rooms) {
-      const zSlab = rm.floorZ + 0.03;
-      faces.push({
-        points: [
-          { x: rm.x, y: rm.y, z: zSlab },
-          { x: rm.x + rm.widthM, y: rm.y, z: zSlab },
-          { x: rm.x + rm.widthM, y: rm.y + rm.depthM, z: zSlab },
-          { x: rm.x, y: rm.y + rm.depthM, z: zSlab },
-        ],
-        fill: rm.isFireRoom ? "rgba(69, 26, 26, 0.9)" : "rgba(25, 39, 58, 0.88)",
-        stroke: rm.isFireRoom ? "rgba(249, 115, 22, 0.6)" : "rgba(148, 163, 184, 0.3)",
-        lineWidth: 1,
-        bias: 2,
-      });
-    }
-
-    // 3D Stairwell treads climbing from fromZ -> toZ
-    for (const st of preset.stairwells) {
-      const steps = 10;
-      const dz = (st.toZ - st.fromZ) / steps;
-      const dy = st.depthM / steps;
-      for (let i = 0; i < steps; i++) {
-        // Steps climb from south (entry) toward north (upper corridor)
-        const sy = st.y + st.depthM - (i + 1) * dy;
-        const sz = st.fromZ + i * dz;
-        faces.push(
-          ...boxQuads({
-            x: st.x,
-            y: sy,
-            z: sz,
-            dx: st.widthM,
-            dy,
-            dz: Math.max(0.18, dz),
-            topFill: "#3b82f6",
-            sideFill: "#1e3a5f",
-            frontFill: "#2563eb",
-            stroke: "rgba(191, 219, 254, 0.45)",
-            lineWidth: 0.7,
-          }),
-        );
-      }
-    }
-
-    // 3D Fire Truck (Bomba) on the street
-    faces.push(
-      ...boxQuads({
-        x: preset.truck.x - 2.1,
-        y: preset.truck.y - 1.0,
-        z: 0.15,
-        dx: 3.2,
-        dy: 2.0,
-        dz: 2.1,
-        topFill: "#dc2626",
-        sideFill: "#991b1b",
-        frontFill: "#b91c1c",
-        stroke: "#fca5a5",
-        lineWidth: 0.9,
-      }),
-      // Truck cab
-      ...boxQuads({
-        x: preset.truck.x + 1.1,
-        y: preset.truck.y - 0.96,
-        z: 0.15,
-        dx: 1.05,
-        dy: 1.92,
-        dz: 2.25,
-        topFill: "#ef4444",
-        sideFill: "#7f1d1d",
-        frontFill: "#b91c1c",
-        stroke: "#fecaca",
-        lineWidth: 0.9,
-      }),
-      // Windshield band
-      ...boxQuads({
-        x: preset.truck.x + 1.95,
-        y: preset.truck.y - 0.8,
-        z: 1.35,
-        dx: 0.24,
-        dy: 1.6,
-        dz: 0.65,
-        topFill: "#7dd3fc",
-        sideFill: "#38bdf8",
-        frontFill: "#38bdf8",
-        stroke: "#bae6fd",
-        lineWidth: 0.6,
-      }),
-    );
-
-    // 3D Street Hydrant
-    faces.push(
-      ...boxQuads({
-        x: preset.hydrant.x - 0.25,
-        y: preset.hydrant.y - 0.25,
-        z: 0,
-        dx: 0.5,
-        dy: 0.5,
-        dz: 0.95,
-        topFill: "#ef4444",
-        sideFill: "#b91c1c",
-        frontFill: "#dc2626",
-        stroke: "#fecaca",
-        lineWidth: 0.8,
-      }),
-    );
-
-    // Architectural Walls with real Door/Window Cutouts
-    const wallAlpha = cutaway ? 0.36 : 0.82;
-    const wallFill = `rgba(148, 163, 184, ${wallAlpha})`;
-    const wallStroke = cutaway ? "rgba(226, 232, 240, 0.5)" : "rgba(226, 232, 240, 0.85)";
-    const wallZ0 = baseFloorZ;
-
-    for (const wl of walls) {
-      const sorted = [...wl.openings].sort((a, b) => a.tStart - b.tStart);
-      let cursor = 0;
-      const zTop = wallZ0 + wl.heightM;
-      for (const op of sorted) {
-        const s = Math.max(cursor, Math.min(1, op.tStart));
-        const e = Math.max(s, Math.min(1, op.tEnd));
-        if (s - cursor > 1e-4) {
-          faces.push(wallQuad(pointOnWall(wl, cursor), pointOnWall(wl, s), wallZ0, zTop, wallFill, wallStroke, 1));
-        }
-        const pA = pointOnWall(wl, s);
-        const pB = pointOnWall(wl, e);
-        // Header lintel above opening
-        if (wl.heightM - op.soffitM > 0.05) {
-          faces.push(wallQuad(pA, pB, wallZ0 + op.soffitM, zTop, wallFill, wallStroke, 0.8));
-        }
-        // Sill wall below window
-        if (op.sillM > 0.05) {
-          faces.push(wallQuad(pA, pB, wallZ0, wallZ0 + op.sillM, wallFill, wallStroke, 0.8));
-        }
-        // Closed door leaf or closed window glass
-        if (!op.open) {
-          faces.push(
-            wallQuad(
-              pA,
-              pB,
-              wallZ0 + op.sillM,
-              wallZ0 + op.soffitM,
-              op.kind === "door" ? "rgba(217, 119, 6, 0.62)" : "rgba(56, 189, 248, 0.25)",
-              op.kind === "door" ? "#fbbf24" : "#7dd3fc",
-              1.2,
-            ),
-          );
-        } else {
-          // Crisp frame highlight for open door/window
-          faces.push(
-            wallQuad(
-              pA,
-              pB,
-              wallZ0 + op.sillM,
-              wallZ0 + op.soffitM,
-              op.kind === "door" ? "rgba(34, 197, 94, 0.08)" : "rgba(56, 189, 248, 0.09)",
-              op.kind === "door" ? "rgba(74, 222, 128, 0.65)" : "rgba(56, 189, 248, 0.65)",
-              1,
-            ),
-          );
-        }
-        cursor = e;
-      }
-      if (1 - cursor > 1e-4) {
-        faces.push(wallQuad(pointOnWall(wl, cursor), pointOnWall(wl, 1), wallZ0, zTop, wallFill, wallStroke, 1));
-      }
-    }
-
-    // Volumetric Two-Zone Smoke Layer Prism inside the fire room (z = floorZ + smokeInterfaceM .. heightM)
-    if (showSmoke) {
-      const zBot = fireRoom.floorZ + Math.max(0.15, Math.min(fireRoom.heightM - 0.12, smokeInterfaceM));
-      const dz = Math.max(0.12, fireRoom.floorZ + fireRoom.heightM - zBot);
-      faces.push(
-        ...boxQuads({
-          x: fireRoom.x + 0.08,
-          y: fireRoom.y + 0.08,
-          z: zBot,
-          dx: Math.max(0.2, fireRoom.widthM - 0.16),
-          dy: Math.max(0.2, fireRoom.depthM - 0.16),
-          dz,
-          topFill: smokeRgba(smokeTempC, 0.42),
-          sideFill: smokeRgba(smokeTempC, 0.34),
-          frontFill: smokeRgba(smokeTempC, 0.3),
-          bottomFill: smokeRgba(smokeTempC, 0.48),
-          stroke: smokeRgba(smokeTempC, 0.78),
-          lineWidth: 1,
-          includeBottom: true,
-          bias: -0.4,
-        }),
-      );
-    }
-
-    // Sort all quads back-to-front by average camera depth
-    const sortedFaces = faces
-      .map((f) => {
-        const ps = f.points.map(proj);
-        const depth = (ps[0].depth + ps[1].depth + ps[2].depth + ps[3].depth) * 0.25 + (f.bias ?? 0);
-        return { f, ps, depth, ok: ps.every((p) => p.visible) };
-      })
-      .filter((item) => item.ok)
-      .sort((a, b) => b.depth - a.depth);
-
-    for (const { f, ps } of sortedFaces) {
-      ctx.beginPath();
-      ctx.moveTo(ps[0].x, ps[0].y);
-      ctx.lineTo(ps[1].x, ps[1].y);
-      ctx.lineTo(ps[2].x, ps[2].y);
-      ctx.lineTo(ps[3].x, ps[3].y);
-      ctx.closePath();
-      ctx.fillStyle = f.fill;
-      ctx.fill();
-      if (f.stroke) {
-        ctx.strokeStyle = f.stroke;
-        ctx.lineWidth = f.lineWidth ?? 1;
-        ctx.stroke();
-      }
-    }
-
-    // 3. Fire Plume Cone inside Fire Room
-    if (actualHrrKw > 20) {
-      const fx = fireRoom.x + fireRoom.widthM * 0.68;
-      const fy = fireRoom.y + fireRoom.depthM * 0.35;
-      const fz = fireRoom.floorZ;
-      const fh = Math.min(fireRoom.heightM * 0.85, 0.65 + Math.sqrt(actualHrrKw) * 0.03);
-      const basePts = [
-        proj({ x: fx - 0.48, y: fy - 0.32, z: fz + 0.05 }),
-        proj({ x: fx + 0.48, y: fy - 0.32, z: fz + 0.05 }),
-        proj({ x: fx + 0.48, y: fy + 0.32, z: fz + 0.05 }),
-        proj({ x: fx - 0.48, y: fy + 0.32, z: fz + 0.05 }),
-      ];
-      const tip = proj({ x: fx, y: fy, z: fz + fh });
-      if (tip.visible && basePts.every((p) => p.visible)) {
-        ctx.beginPath();
-        ctx.moveTo(basePts[0].x, basePts[0].y);
-        ctx.lineTo(tip.x, tip.y);
-        ctx.lineTo(basePts[2].x, basePts[2].y);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(249, 115, 22, 0.9)";
-        ctx.fill();
-
-        const innerTip = proj({ x: fx, y: fy, z: fz + fh * 0.65 });
-        ctx.beginPath();
-        ctx.moveTo(basePts[1].x, basePts[1].y);
-        ctx.lineTo(innerTip.x, innerTip.y);
-        ctx.lineTo(basePts[3].x, basePts[3].y);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(254, 240, 138, 0.92)";
-        ctx.fill();
-      }
-    }
-
-    // 4. 3D Hose Polyline (solid installed + dashed red shortage)
-    const drawPoly3D = (pts: readonly Point3D[], stroke: string, width: number, dash: number[] = []) => {
-      if (pts.length < 2) return;
-      const screen = pts.map((p) => proj({ x: p.x, y: p.y, z: p.z + 0.14 }));
-      if (screen.some((p) => !p.visible)) return;
-      ctx.save();
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = width;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.setLineDash(dash);
-      ctx.beginPath();
-      ctx.moveTo(screen[0].x, screen[0].y);
-      for (let i = 1; i < screen.length; i++) ctx.lineTo(screen[i].x, screen[i].y);
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    const hoseColor =
-      route.crossings.length > 0 ? "#ef4444" : deliveredFlowGpm > 0 && route.valid ? "#38bdf8" : "#94a3b8";
-    const hoseW = mainDiameterIn >= 2.5 ? 6 : 4.2;
-    drawPoly3D(route.installedPolyline, "#0f172a", hoseW + 2.2);
-    drawPoly3D(route.installedPolyline, hoseColor, hoseW);
-    if (route.shortagePolyline.length >= 2) {
-      drawPoly3D(route.shortagePolyline, "#ef4444", 3.5, [7, 5]);
-    }
-
-    // Nozzle vertical riser stem (firefighter holding nozzle ~1.0 m above floor)
-    const nozFloor = proj({ x: nozzlePt.x, y: nozzlePt.y, z: nozzlePt.z + 0.14 });
-    const nozHand = proj({ x: nozzlePt.x, y: nozzlePt.y, z: nozzlePt.z + 1.0 });
-    if (nozFloor.visible && nozHand.visible) {
-      ctx.strokeStyle = "#e2e8f0";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(nozFloor.x, nozFloor.y);
-      ctx.lineTo(nozHand.x, nozHand.y);
-      ctx.stroke();
-      ctx.fillStyle = "#38bdf8";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.arc(nozHand.x, nozHand.y, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    // 5. 3D Parabolic Water Stream Arc
-    if (route.valid && deliveredFlowGpm > 0 && streamDistanceM > 0.2) {
-      const steps = 16;
-      const dx = streamEnd.x - nozzlePt.x;
-      const dy = streamEnd.y - nozzlePt.y;
-      const pitchRiseM = Math.min(fireRoom.heightM - 1.15, Math.max(0.45, Math.sin((Math.max(10, Math.min(45, Math.abs(nozzleAimDeg) || 25)) * Math.PI) / 180) * streamDistanceM * 0.25));
-      const arcPts: Point3D[] = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = nozzlePt.z + 1.0 + 4 * pitchRiseM * t * (1 - t) - 0.15 * t;
-        arcPts.push({
-          x: nozzlePt.x + dx * t,
-          y: nozzlePt.y + dy * t,
-          z: Math.max(nozzlePt.z + 0.2, z),
-        });
-      }
-      const sprayWidth = nozzleDesign === "fog" ? 5 + nozzlePattern * 14 : 4;
-      drawPoly3D(arcPts, "rgba(125, 211, 252, 0.35)", sprayWidth + 4);
-      drawPoly3D(arcPts, "#38bdf8", Math.min(5, 2.2 + deliveredFlowGpm / 110));
-      const splash = proj(arcPts[arcPts.length - 1]);
-      if (splash.visible) {
-        ctx.fillStyle = "rgba(186, 230, 253, 0.45)";
-        ctx.beginPath();
-        ctx.arc(splash.x, splash.y, sprayWidth * 0.7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // 6. Crisp 3D Callout Labels
-    const drawTag = (p: Point3D, text: string, color = "#e2e8f0") => {
-      const sp = proj(p);
-      if (!sp.visible) return;
-      ctx.font = "700 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const tw = ctx.measureText(text).width;
-      ctx.fillStyle = "rgba(15, 23, 34, 0.82)";
-      ctx.fillRect(sp.x - tw / 2 - 5, sp.y - 9, tw + 10, 17);
-      ctx.fillStyle = color;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, sp.x, sp.y);
-    };
-
-    drawTag({ x: preset.truck.x, y: preset.truck.y, z: 2.8 }, "BOMBA", "#fca5a5");
-    drawTag(
-      { x: nozzlePt.x, y: nozzlePt.y, z: nozzlePt.z + 1.65 },
-      `Pitón · ${u.q(deliveredFlowGpm, 0)} ${u.flow}`,
-      "#7dd3fc",
-    );
-    if (showSmoke) {
-      drawTag(
-        {
-          x: fireRoom.x + fireRoom.widthM * 0.5,
-          y: fireRoom.y + fireRoom.depthM * 0.5,
-          z: fireRoom.floorZ + fireRoom.heightM + 0.45,
-        },
-        `Humo zᵢ=${smokeInterfaceM.toFixed(1)} m · ${Math.round(smokeTempC)} °C`,
-        smokeTempC >= 520 ? "#fca5a5" : "#fde68a",
-      );
-    }
+  const room = $derived(fireRoomOf(preset));
+  const storeys = $derived(storeysOf(preset, walls));
+  /** Water gets there only by a route that a hose can take. */
+  const flows = $derived(route.valid && flowGpm > 0);
+  const crew = $derived.by(() => {
+    const at = standing(preset, nozzleAt);
+    const d = direction(aimDeg);
+    const hands = { x: at.x + d.x * HANDS.x, y: at.y + HANDS.y, z: at.z + d.z * HANDS.x };
+    const tip = { x: hands.x + d.x * 0.3, y: hands.y + 0.04, z: hands.z + d.z * 0.3 };
+    const arc = flows ? streamTo(tip, stream.end, nozzle.aimDeg, { floorM: at.y, heightM: room.heightM }, stream.blockedByWall) : null;
+    const [p, q] = arc?.points ?? [tip, tip];
+    return { at, hands, arc, pitchDeg: arc ? (Math.atan2(q.y - p.y, Math.hypot(q.x - p.x, q.z - p.z)) * 180) / Math.PI : 6 };
   });
+  const jet = $derived.by(() => {
+    if (!crew.arc) return null;
+    const { weakness, gapM, seconds } = jetFrom(nozzle, flowGpm, pressurePsi);
+    return { stream: crew.arc, weakness, pattern: nozzle.design === "fog" ? nozzle.pattern : 0, flow: { gapM, seconds, stream: "jet", cycles: 0 } };
+  });
+  const reaches = $derived(route.shortageM < 0.01);
+  const path = $derived(hoseAlong(preset, route.installedPolyline, {
+    outlet: outletOf(preset),
+    ...(reaches ? { hands: { at: crew.hands, pitchDeg: crew.pitchDeg, headingDeg: aimDeg } } : {}),
+  }));
+  const missing = $derived(reaches ? [] : hoseAlong(preset, route.shortagePolyline));
+  const water = $derived.by(() => {
+    if (!flows) return undefined;
+    const { gapPx, seconds } = particles(hoseIn, flowGpm);
+    return { gapM: gapPx / PX_PER_M, seconds, stream: "hose", cycles: 0 };
+  });
+
+  let art = $state.raw<{ spec: string; art: NozzleArt } | null>(null);
+  $effect(() => {
+    const spec = artSpecOf(nozzle);
+    if (spec) void loadNozzleArt(spec).then((loaded) => { if (loaded) art = { spec, art: loaded }; });
+  });
+
+  /* ---------------------------------------------------------- the camera */
+
+  const corners = ({ x0, x1, z0, z1 }: ReturnType<typeof footprint>, low: number, high: number) =>
+    [x0, x1].flatMap((x) => [z0, z1].flatMap((z) => [{ x, y: low, z }, { x, y: high, z }]));
+  const wanted = $derived([...corners(footprint(preset), 0, room.floorZ + room.heightM), { ...outletOf(preset), x: preset.truck.outletX - (phone ? 1 : 3) }]);
+  const insets = $derived(phone ? { left: 8, right: 8, top: 52, bottom: 12 } : { left: 22, right: 22, top: 40, bottom: 20 });
+  /** From the side of the truck's rear: its hose is in front of it, and it is out of the way. A narrow picture looks further down, to fill its height. */
+  const home = () => ({ yawDeg: 32, pitchDeg: phone ? 46 : 34 });
+  const camera = createStreetCamera({
+    view: () => size, lay: () => wanted, insets: () => insets, home, resetKey: () => preset.id, fitSignal: () => 0, still: () => calm.current,
+  });
+  const orbit = $derived(camera.orbit);
+  const project = $derived(projector(orbit, size));
+  const turning = createTurning({ box: () => box, camera, onTap: () => false });
+  const PLACES = [
+    { name: "La esquina", go: () => camera.showWhole(home()) },
+    { name: "El frente", go: () => camera.showWhole({ yawDeg: 0, pitchDeg: 16 }) },
+    { name: "El fuego", go: () => {
+      const { x, y, widthM, depthM, floorZ, heightM } = room;
+      const all = footprint(preset);
+      camera.go(frame(corners({ x0: x, x1: x + widthM, z0: y, z1: y + depthM }, floorZ, floorZ + heightM), size, x + widthM / 2 > (all.x0 + all.x1) / 2 ? 28 : -28, 36, insets));
+    } },
+    { name: "Arriba", go: () => camera.showWhole({ yawDeg: 0, pitchDeg: 89 }) },
+  ];
+
+  /* --------------------------------------------------------- the picture */
+
+  const picture = createPicture(() => canvas, createSection);
+  $effect(() => { if (width) picture.stage?.resize(size); });
+  $effect(() => {
+    if (!picture.stage || !picture.scene || !width) return;
+    picture.scene.see(orbit, size);
+    picture.stage.look(orbit);
+  });
+  $effect(() => {
+    picture.scene?.show({
+      preset, storeys, cutWalls, jet, fireKw, night, phone,
+      hose: { path, diameterIn: hoseIn, flow: water },
+      crew: { nozzle, art: art && art.spec === artSpecOf(nozzle) ? art.art : null, tape: null, at: crew.at, hands: crew.hands, headingDeg: aimDeg, aimDeg: crew.pitchDeg, diameterIn: hoseIn },
+      smoke: showSmoke ? smoke : null,
+      still: calm.current,
+    });
+  });
+
+  /* -------------------------------------------------------- what it says */
+
+  /** Doors and windows, as buttons where they are; over the cut of a wall that is cut. */
+  const openings = $derived.by(() => {
+    const eye = eyeOf(orbit);
+    return storeys.flatMap((s) => s.openings.map((o) => {
+      const at = pointOnWall(s.wall, (o.tStart + o.tEnd) / 2);
+      const middle = (o.sillM + o.soffitM) / 2;
+      return { o, wallId: s.wall.id, p: project({ x: at.x, y: s.floorM + (cutWalls && hides(s, eye) ? Math.min(CUT_M, middle) : middle), z: at.y }) };
+    })).filter(({ p }) => p.depthM > 1);
+  });
+  /** The drawn hose where it goes over a place of the plan. */
+  const onHose = (p: Point2D) => [...path, ...missing].reduce((a, b) => (Math.hypot(b.x - p.x, b.z - p.y) < Math.hypot(a.x - p.x, a.z - p.y) ? b : a));
+  const CROSSES = { "intact-wall": "Cruza un muro", "closed-door": "Puerta cerrada", "window-barrier": "Cruza una ventana" } as const;
+  /** What is wrong first; each goes up until it covers no button and none before it. */
+  const tags = $derived.by(() => {
+    const said: { text: string; kind: "" | "light" | "warn"; at: Vec3; upM: number }[] = [
+      ...route.crossings.slice(0, 3).map((c) => ({ text: CROSSES[c.kind], kind: "warn" as const, at: onHose(c.point), upM: 1.4 })),
+      ...(missing.length ? [{ text: `Faltan ${u.l(route.shortageM, 1)} ${u.length}`, kind: "warn" as const, at: missing[missing.length >> 1], upM: 0.6 }] : []),
+      { text: flows ? `Pitón · ${u.q(flowGpm, 0)} ${u.flow}` : "Pitón", kind: "", at: crew.at, upM: 2.15 },
+      ...(showSmoke ? [{ text: `Humo desde ${u.l(smoke.fromM, 1)} ${u.length} · ${Math.round(smoke.tempC)} °C`, kind: "light" as const, at: { x: room.x + room.widthM / 2, y: room.floorZ, z: room.y + room.depthM / 2 }, upM: room.heightM + 0.3 }] : []),
+    ];
+    const placed: { text: string; kind: "" | "light" | "warn"; x: number; y: number; half: number }[] = [];
+    const taken = openings.map(({ p }) => ({ x: p.x, y: p.y, half: phone ? 11 : 14, tall: phone ? 11 : 14 }));
+    for (const { text, kind, at, upM } of said) {
+      const p = project({ ...at, y: at.y + upM });
+      const half = tagWidth(text) / 2;
+      if (p.depthM < 1 || p.x < 0 || p.x > width || p.y < 0 || p.y > height) continue;
+      const x = Math.max(half + 4, Math.min(width - half - 4, p.x));
+      let y = Math.min(height - 17, p.y - 13);
+      for (let on; (on = taken.find((q) => Math.abs(q.x - x) < q.half + half + 3 && Math.abs(q.y - y) < q.tall + 14)); ) y = on.y - on.tall - 15;
+      placed.push({ text, kind, x, y: Math.max(17, y), half });
+      taken.push({ x, y, half, tall: 13 });
+    }
+    return placed;
+  });
+  const poly = (points: readonly ScreenPoint[]) => points.filter((p) => p.depthM > 0.5).map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join("");
 </script>
 
+<svelte:window onpointermove={turning.move} onpointerup={turning.up} onpointercancel={turning.up} />
+
 <div class="view3d">
-  <div class="cam-bar">
-    <div class="cam-group" role="group" aria-label="Ángulos de cámara 3D">
-      <button type="button" class="cbtn" onclick={() => setView("iso")}>Isométrica</button>
-      <button type="button" class="cbtn" onclick={() => setView("front")}>Frente</button>
-      <button type="button" class="cbtn" onclick={() => setView("fire")}>Cuarto en fuego</button>
-      <button type="button" class="cbtn" onclick={() => setView("top")}>Cenital</button>
+  <div class="bar">
+    <div class="group" role="group" aria-label="Mirar desde">
+      {#each PLACES as { name, go } (name)}<button type="button" class="cbtn" onclick={go}>{name}</button>{/each}
     </div>
-    <div class="cam-group">
-      <button type="button" class="cbtn" class:on={cutaway} onclick={() => (cutaway = !cutaway)}>
-        {cutaway ? "Muros: corte" : "Muros: sólidos"}
-      </button>
-      <button type="button" class="cbtn" class:on={showSmoke} onclick={() => (showSmoke = !showSmoke)}>
-        Capa humo
-      </button>
-      <button type="button" class="cbtn sq" aria-label="Acercar cámara 3D" onclick={() => (distanceM = Math.max(13, distanceM - 3))}>+</button>
-      <button type="button" class="cbtn sq" aria-label="Alejar cámara 3D" onclick={() => (distanceM = Math.min(44, distanceM + 3))}>−</button>
+    <div class="group">
+      <button type="button" class="cbtn" class:on={cutWalls} aria-pressed={cutWalls} onclick={() => (cutWalls = !cutWalls)}>Muros cortados</button>
+      <button type="button" class="cbtn" class:on={showSmoke} aria-pressed={showSmoke} onclick={() => (showSmoke = !showSmoke)}>Humo</button>
+      <button type="button" class="cbtn sq" aria-label="Acercar" onclick={() => camera.zoom(1 / 1.25)}>+</button>
+      <button type="button" class="cbtn sq" aria-label="Alejar" onclick={() => camera.zoom(1.25)}>−</button>
     </div>
   </div>
 
-  <div class="stage-wrap" bind:clientWidth={wrapW} bind:clientHeight={wrapH}>
-    <canvas
-      bind:this={canvasEl}
-      class="canvas3d"
+  <div class="scene on-street" class:phone>
+    <!-- The picture; what can be touched on it are the buttons drawn over it. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="view"
+      class:grabbing={turning.grabbing}
+      class:away={picture.away}
+      role="application"
+      aria-label="El edificio en 3D: arrastra para girar, dos dedos o la rueda acercan"
       tabindex="0"
-      aria-label="Vista 3D en corte del edificio, manguera, chorro y capa de humo. Arrastra o usa las flechas para rotar la cámara."
-      onpointerdown={onDown}
-      onpointermove={onMove}
-      onpointerup={onUp}
-      onpointercancel={onUp}
-      onwheel={onWheel}
-      onkeydown={(e) => {
-        if (e.key === "ArrowLeft") { e.preventDefault(); yawDeg = ((yawDeg - 10 + 540) % 360) - 180; }
-        else if (e.key === "ArrowRight") { e.preventDefault(); yawDeg = ((yawDeg + 10 + 540) % 360) - 180; }
-        else if (e.key === "ArrowUp") { e.preventDefault(); pitchDeg = Math.min(82, pitchDeg + 6); }
-        else if (e.key === "ArrowDown") { e.preventDefault(); pitchDeg = Math.max(12, pitchDeg - 6); }
-      }}
-    ></canvas>
+      bind:this={box}
+      bind:clientWidth={width}
+      bind:clientHeight={height}
+      onpointerdown={turning.down}
+      onkeydown={turning.key}
+      oncontextmenu={(e) => e.preventDefault()}
+    >
+      {#key picture.attempt}<canvas bind:this={canvas} aria-hidden="true"></canvas>{/key}
+      {#if width && !picture.trouble}
+        <svg {width} {height}>
+          {#if missing.length}<path class="missing under" d={poly(missing.map(project))} /><path class="missing" d={poly(missing.map(project))} />{/if}
+          {#each openings as { o, wallId, p } (o.id)}
+            <g
+              class="opening"
+              class:shut={!o.open}
+              data-own
+              role="button"
+              tabindex="0"
+              aria-label={`${o.open ? "Cerrar" : "Abrir"}: ${o.label}`}
+              transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
+              onclick={() => onToggle(wallId, o.id)}
+              onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(wallId, o.id); } }}
+            >
+              <title>{o.open ? "Cerrar" : "Abrir"}: {o.label}</title>
+              <circle class="hit" r="22" />
+              <circle class="body" r={phone ? 9.5 : 12} />
+              <text y={phone ? 4.5 : 5.5}>{o.kind === "door" ? "P" : "V"}</text>
+            </g>
+          {/each}
+          {#each tags as t (t.text)}<StreetTag x={t.x} y={t.y} text={t.text} kind={t.kind} />{/each}
+        </svg>
+      {/if}
+    </div>
+    {#if picture.trouble}<Sorry trouble={picture.trouble} onRetry={picture.retry} back={{ text: "Volver a Planta 2D", go: onPlan }} />{/if}
   </div>
 
-  <p class="hint3d">
-    Arrastra para orbitar 360° · rueda o <b>+ / −</b> para acercar · misma geometría (x, y, z) y puertas que en <b>Planta 2D</b>.
+  <p class="hint">
+    Arrastra para girar · dos dedos o la rueda acercan · toca <b>P</b> o <b>V</b> para abrir o cerrar una puerta o una ventana.
   </p>
 </div>
 
 <style>
-  .view3d {
-    display: grid;
-    gap: 8px;
-  }
-  .cam-bar {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .cam-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
+  .view3d { display: grid; gap: 8px; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+  .group { display: flex; flex-wrap: wrap; gap: 4px; }
   .cbtn {
     min-height: 44px;
     padding: 0 10px;
@@ -701,40 +263,25 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .cbtn.sq {
-    min-width: 44px;
-    padding: 0;
-    font-size: 16px;
-  }
-  .cbtn.on {
-    border-color: var(--accent);
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .stage-wrap {
-    width: 100%;
-    height: clamp(300px, 52vh, 490px);
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    border: 1px solid var(--line-strong);
-    background: #0b1220;
-  }
-  .canvas3d {
-    width: 100%;
-    height: 100%;
-    display: block;
-    cursor: grab;
-    touch-action: none;
-  }
-  .canvas3d:active {
-    cursor: grabbing;
-  }
-  .hint3d {
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .hint3d b {
-    color: var(--ink);
-  }
+  .cbtn.sq { min-width: 44px; padding: 0; font-size: 16px; }
+  .cbtn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .scene { position: relative; height: min(clamp(320px, 58vh, 620px), 100vw); border-radius: var(--radius-sm); overflow: hidden; background: var(--street-sky); }
+  .view { position: absolute; inset: 0; overflow: hidden; touch-action: none; overscroll-behavior: contain; cursor: grab; outline: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .view.grabbing { cursor: grabbing; }
+  .view:focus-visible::after { content: ""; position: absolute; inset: 3px; border: 3px solid var(--street-water); border-radius: 4px; pointer-events: none; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .away canvas { visibility: hidden; }
+  svg { position: absolute; inset: 0; pointer-events: none; }
+  .missing { fill: none; stroke: var(--street-warn); stroke-width: 5; stroke-dasharray: 11 8; }
+  .missing.under { stroke: var(--ink); stroke-width: 8; stroke-dasharray: none; opacity: 0.55; }
+  .opening { cursor: pointer; outline: none; pointer-events: auto; }
+  .opening .hit { fill: transparent; }
+  .opening .body { fill: var(--surface); stroke: var(--ink); stroke-width: 2.5; }
+  .opening text { fill: var(--ink); font-size: 15px; font-weight: 700; text-anchor: middle; }
+  .phone .opening text { font-size: 12px; }
+  .opening.shut .body { fill: var(--ink); stroke: var(--surface); }
+  .opening.shut text { fill: var(--surface); }
+  .opening:hover .body, .opening:focus-visible .body { stroke: var(--street-water); stroke-width: 4; }
+  .hint { margin: 0; font-size: 12px; color: var(--muted); }
+  .hint b { color: var(--ink); }
 </style>

@@ -5,7 +5,7 @@ import { DOCUMENT_VERSION, parseDocument, pathKey, portableDocument, terminals, 
 import * as branch from "../src/model/commands/branch.ts";
 import * as edit from "../src/model/commands/edit.ts";
 import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/model/selection.ts";
-import { solveScenario } from "../src/hydraulics/solve.ts";
+import { solveScenario, solveScenarioTree } from "../src/hydraulics/solve.ts";
 import { branchesOf, NewerVersionError, parseScenario, ScenarioError, withElementIds } from "../src/hydraulics/scenario.ts";
 
 // ARCHITECTURE.md §5.2: documents migrate before validation, and every part of
@@ -136,6 +136,22 @@ test("legacy defaults are resolved by the parser", () => {
   assert.equal(scenario.wye.device, "wye");
   assert.equal(scenario.nozzle.design, "fog");
   assert.equal(scenario.nozzle.aimDeg, 32);
+});
+
+test("a drawing annotation never changes a number", () => {
+  const redrawn = (segment) => ({
+    ...segment,
+    sections: segment.sections.map((s, i) => ({ ...s, runM: s.lengthM / 3, headingDeg: 40 * i - 75, lengthFree: true })),
+    nozzle: { ...segment.nozzle, aimDeg: 61, pattern: 0.4 },
+    ...(segment.wye ? { wye: { ...segment.wye, branches: segment.wye.branches.map(redrawn) } } : {}),
+    ...(segment.discharges ? { discharges: segment.discharges.map(redrawn) } : {}),
+  });
+  for (const { name, raw } of fixtures) {
+    const { scenario } = parseDocument(raw);
+    const other = parseScenario(JSON.parse(JSON.stringify({ ...redrawn(scenario), floorHeightM: 4 })));
+    assert.equal(other.sections[0]?.headingDeg ?? -75, -75, name);
+    assert.deepEqual(solveScenarioTree(other), solveScenarioTree(scenario), name);
+  }
 });
 
 test("selection resolves by id, not by position", () => {

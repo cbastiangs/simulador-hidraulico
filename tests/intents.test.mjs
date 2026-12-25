@@ -5,6 +5,7 @@ import test from "node:test";
 import { parseScenario } from "../src/hydraulics/scenario.ts";
 import { parseDocument } from "../src/model/document.ts";
 import { ApparatusParseError, apparatusProblem, parseApparatus } from "../src/model/commands/apparatus.ts";
+import * as edit from "../src/model/commands/edit.ts";
 import { runExerciseIntent } from "../src/model/commands/exercise.ts";
 import { lineTo } from "../src/model/line.ts";
 import { spotsFor } from "../src/model/commands/pieces.ts";
@@ -37,6 +38,24 @@ test("line intents resolve a stable hose id and preserve every other id", () => 
   }));
   assert.equal(outcome.scenario.sections[0].lengthM, 42);
   assert.deepEqual(outcome.scenario.sections.map((section) => section.id), before);
+});
+
+test("a hose keeps the direction it was given, and only that hose", () => {
+  const scenario = preset("linea-basica.json");
+  const id = scenario.sections[0].id;
+  const turn = (from, headingDeg) => ok(runIntent(from, { kind: "set-heading", line: [], sectionId: id, headingDeg })).scenario;
+  const turned = turn(scenario, 190);
+  assert.equal(turned.sections[0].headingDeg, -170, "past half a turn it is the other way round");
+  assert.deepEqual({ ...turned.sections[0], headingDeg: undefined }, { ...scenario.sections[0], headingDeg: undefined });
+  assert.equal("headingDeg" in turn(turned, null).sections[0], false, "back to automatic");
+
+  const moved = ok(runIntent(turned, { kind: "move-coupling", line: [], sectionId: id, runM: 12, elevationM: 0 })).scenario;
+  assert.equal(moved.sections[0].headingDeg, -170, "a move in the side view leaves the direction alone");
+  const back = ok(runIntent(turned, { kind: "move-coupling", line: [], sectionId: id, runM: 5, elevationM: 0, headingDeg: null })).scenario;
+  assert.equal("headingDeg" in back.sections[0], false, "a move can give the direction back to the drawing");
+  const view = lineTo(moved, []);
+  assert.deepEqual(edit.splitSection(view.line, 0).sections.map((s) => s.headingDeg), [-170, -170, ...view.line.sections.slice(1).map((s) => s.headingDeg)]);
+  assert.equal(edit.insertSection(view.line, 0).sections[0].headingDeg, undefined, "a new hose has none of its own");
 });
 
 test("a line intent on a stale path fails with a reason", () => {

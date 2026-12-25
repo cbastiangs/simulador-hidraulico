@@ -121,3 +121,19 @@ test("components do not take whole-scenario callbacks", async () => {
     );
   }
 });
+
+// ARCHITECTURE.md D10: the 3D renderer is as heavy as half the app. It stays in
+// its own folder, and only a lazily loaded component may lead to it.
+test("three.js is imported only under src/lib/street3d/, and nothing opens it at the start", async () => {
+  const root = new URL("../src/", import.meta.url);
+  for (const name of await filesIn(root, [".ts", ".svelte"])) {
+    const source = await readFile(new URL(name, root), "utf8");
+    const drawer = name.startsWith(`lib${sep}street3d${sep}`);
+    for (const match of source.matchAll(SPECIFIER)) {
+      const specifier = match[1] ?? match[2] ?? match[3];
+      if (/^three(?:\/|$)/.test(specifier)) assert.ok(drawer, `${name} imports three.js; draw through src/lib/street3d/`);
+      const lazily = match[2] !== undefined;
+      if (name.startsWith("routes") && /Street3D\.svelte$|\/street3d\//.test(specifier)) assert.ok(lazily, `${name} loads the 3D street with the page`);
+    }
+  }
+});

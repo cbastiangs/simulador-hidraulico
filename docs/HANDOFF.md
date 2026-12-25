@@ -79,20 +79,19 @@ Notes that are not in `UX.md`:
   the phone it gets 20 %, against 38 %; what it loses is sky, because the width
   sets the scale.
 
-**3D and three.js.** The owner expects 2D and 3D to coexist one day, as two
-drawings of the same engine and state (2026-12-22, `ROADMAP.md` §5). Trying
-three.js on one nozzle close-up is proposed, not approved: it is a new dependency.
+**3D and three.js.** Merged on 2026-12-25, after the owner tried it on a phone. It is a
+second drawing of the lay (`UX.md` §11, `ARCHITECTURE.md` D9 and D10). `Tendida` stays the
+main view: perspective loses the 1:1 comparison of reach and buildings.
 
-- `Corte 3D` exists, drawn on a 2D canvas with no library, but it shows a sample
-  building.
-- Perspective loses the 1:1 comparison of reach and buildings the owner likes, so
-  2D stays the place for that.
-- A section stores length, end height and run, with no left or right. A 3D lay
-  needs that in the document first, which is a schema change.
-- three.js 0.188.0 is about 190 KB gzipped, against 380 KB for all the app's
-  JavaScript today (measured from the build).
-- `src/lib/geometry/world.ts` already works in metres, apart from the drawing,
-  so a later 3D view can reuse its positions.
+- What changes on the street now has to be drawn in both views.
+- 3D with three.js 0.188.0 adds 184 KB gzipped to the app's 375 KB of JavaScript. It loads
+  when 3D opens, or in the background for use offline.
+- Open: the patterns. In both views `Medio` and `Neblina` are the arc of `Directo`, shorter
+  and paler, where a nozzle makes a cone. A trial with moving drops is next.
+- Open: spare hose folds so tightly that it looks like a spring.
+- Not reproduced: 3D once did not open on the development server. The built app opened it in
+  every one of 57 tries.
+- To check: shadows after adding a valve or changing the nozzle's model.
 
 ## How to work with the owner
 
@@ -231,6 +230,5 @@ now follows each hint and checks every figure the texts give. Still open:
 
 ## Do not start without a yes
 
-Taking anything more from greenfield, pushing `master`, a plan or 3D view of the real
-lay (it changes the document schema), and the cue for a lay that continues off
-screen (`UX.md` backlog, group C).
+Taking anything more from greenfield (`feat/greenfield-upgrade-2` is not audited), pushing
+`master`, a plan of the real lay, and the cue for a lay that continues off screen (`UX.md` backlog, group C).

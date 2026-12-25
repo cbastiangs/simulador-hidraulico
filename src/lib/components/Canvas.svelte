@@ -1,7 +1,7 @@
 <script lang="ts">
   import { u } from "$lib/display-units.svelte.ts";
   import { tick, untrack } from "svelte";
-  import { joints, resolvedNozzle, type LineData, type Scenario } from "$hydraulics/scenario.ts";
+  import { joints, type LineData, type Scenario } from "$hydraulics/scenario.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import type { readingsById } from "$hydraulics/solve.ts";
   import type { LineView } from "../../model/line.ts";
@@ -26,12 +26,13 @@
   import WyeDrawing from "./WyeDrawing.svelte";
   import XRayOverlay from "./XRayOverlay.svelte";
   import { hglProfile, type PinnedSnapshot } from "../../model/selectors/xray.ts";
-  import { PIECES, isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
-  import { nozzleExitVelocityMps } from "$hydraulics/velocity.ts";
-  import { reachTableFor, streamReach } from "$hydraulics/reach.ts";
-  import { streamWeakness } from "$lib/canvas/stream.ts";
+  import { isAdding, removalFor, spotsFor, type PieceId, type Spot } from "$lib/format/pieces.ts";
+  import { reachTableFor } from "$hydraulics/reach.ts";
+  import { jetFrom } from "$lib/canvas/jet.ts";
+  import { signText } from "$lib/format/signs.ts";
+  import { floorTag, lengthText, standsAt } from "$lib/format/place.ts";
   import { createWaterMotion, type WaterMotion } from "$lib/water-motion.ts";
-  import { isUnderRated, pumpLimitMessage, reachLabel } from "$lib/readings.ts";
+  import { reachLabel } from "$lib/readings.ts";
   import { viewPrefs } from "../../state/prefs.svelte.ts";
   import { createCanvasGestures, TAP_PX } from "$lib/canvas/gestures.svelte.ts";
   import { createCanvasCamera } from "$lib/canvas/camera.svelte.ts";
@@ -39,14 +40,16 @@
   import CanvasHose from "$lib/canvas/CanvasHose.svelte";
   import Firefighter from "$lib/canvas/Firefighter.svelte";
   import Street from "$lib/canvas/Street.svelte";
+  import StreetNotes from "$lib/canvas/StreetNotes.svelte";
   import StreetSign from "$lib/canvas/StreetSign.svelte";
+  import StreetTag from "$lib/canvas/StreetTag.svelte";
   import StreetTruck from "$lib/canvas/StreetTruck.svelte";
   import type { Site } from "$lib/canvas/scenery.ts";
   import { placeSigns, signSize, type SignRow } from "$lib/canvas/signs.ts";
+  import { tagWidth } from "$lib/canvas/tag.svelte.ts";
   import { HANDS, TRUCK_BACK_M, TRUCK_HEIGHT_M, TRUCK_LENGTH_M, TRUCK_OUTLET_X, outletHeightM } from "$lib/canvas/street-equipment.ts";
   import { placeReachLabels, type Box, type ReachStream } from "$lib/canvas/labels.ts";
   import {
-    GALLONS_PER_PARTICLE,
     branchHoseLayout,
     buildDrawing,
     layBounds,
@@ -473,13 +476,13 @@
   /** Beside the nozzle's building, how many floors up it is (a computer only: a phone has the panel). */
   const floorBar = $derived.by(() => {
     const n = layout.nodes[last];
-    const text = floorTag(n?.elevationM ?? 0);
+    const text = floorTag(n?.elevationM ?? 0, floorM);
     if (phone || dragging !== null || !text || n.elevationM < 0.5) return null;
     const site = sites.find((one) => n.distanceM >= one.fromM && n.distanceM <= one.toM);
     const x = layout.xAt(Math.max(n.distanceM + 2.4, (site?.toM ?? 0) + 1.8));
     const levels = Array.from({ length: Math.floor(n.elevationM / floorM + 0.01) }, (_, i) => layout.yAt((i + 1) * floorM) + seat);
     const y = n.y + seat;
-    const place = (label: string, at: number) => ({ text: label, x: x + (16 + label.length * 4.15 + 9) * k, y: at + 17 * k });
+    const place = (label: string, at: number) => ({ text: label, x: x + (16 + tagWidth(label) / 2) * k, y: at + 17 * k });
     const half = Math.floor(levels.length / 2);
     return {
       d: `M ${x} ${streetY - 2 * k} V ${y} M ${x - 5 * k} ${y} h ${10 * k}${levels.map((l) => `M ${x - 5 * k} ${l} h ${10 * k}`).join("")}`,
@@ -790,17 +793,6 @@
     }
   }
 
-  /** A number without a pointless ",0": 9 m, 4.5 m. */
-  const plain = (m: number) => u.l(m).replace(/\.0+$/, "");
-  /** "Piso 4", or the floor below it when it stands between two; null under the street. */
-  const floorTag = (m: number) => {
-    const n = Math.round((m / floorM) * 1000) / 1000;
-    return n < 0 ? null : Number.isInteger(n) ? `Piso ${n + 1}` : `Sobre piso ${Math.floor(n) + 1}`;
-  };
-  const heightText = (m: number) => {
-    const tag = floorTag(m);
-    return tag === null ? `A ${plain(m)} ${u.length}` : m === 0 ? tag : `${tag}, a ${plain(m)} ${u.length}`;
-  };
   const sizeLabel = (d: number) => `${d.toString().replace(".5", "½").replace(".75", "¾")}″`;
   /**
    * How a particle is drawn (UX.md §10.10): a streak 45 % of its spacing long,
@@ -824,11 +816,7 @@
   }
   const waterPhase = createWaterMotion();
 
-  // The stream out of the nozzle (MODEL.md §3.14, UX.md §10.10): an arc in
-  // world metres at the selected aim, returning to nozzle height, and
-  // drops along it at the jet's exit speed (§3.7). A drop is 1/10 of a hose
-  // particle, so a handline shows a dozen or more along its arc.
-  const GALLONS_PER_DROP = GALLONS_PER_PARTICLE / 10;
+  // The stream out of the nozzle (canvas/jet.ts), in this drawing's own units.
   const nozzleTestAngle = (n: Scenario["nozzle"]) =>
     reachTableFor(n)?.testAngleDeg;
   const selectedTestAngle = $derived(nozzleTestAngle(scenario.nozzle));
@@ -842,13 +830,12 @@
     const nozzle = nozzleReading(line);
     const flowGpm = nozzle ? nozzle.flowGpm : r.flowGpm;
     const psi = (nozzle ? nozzle.pressurePsi : r.nozzlePressurePsi) ?? 0;
-    const reach = streamReach(line.line.nozzle, flowGpm, psi);
+    const { seconds, gapM, ...jet } = jetFrom(line.line.nozzle, flowGpm, psi);
     const unitsPerM = PX_PER_M / nozzleK;
-    const seconds = flowGpm > 0 ? (60 * GALLONS_PER_DROP) / flowGpm : 0;
     const drops: WaterMotion = {
       scope: resetKey,
       stream: `${streamKey(line, line.line.sections.length)}|jet`,
-      gapPx: nozzleExitVelocityMps(psi) * seconds * unitsPerM,
+      gapPx: gapM * unitsPerM,
       seconds,
       offsetPx: 0,
       reduced: reducedMotion,
@@ -856,8 +843,7 @@
     const { aimDeg } = line.line.nozzle;
     const heightM = line.line.sections.at(-1)?.endElevationM ?? 0;
     return {
-      ...reach,
-      weakness: streamWeakness(line.line.nozzle, psi),
+      ...jet,
       unitsPerM,
       screen: k / nozzleK,
       drops,
@@ -941,39 +927,20 @@
   const SIGN_SIZE = $derived(phone ? 21 : 26);
   /** Post between a sign and its hose. */
   const SIGN_RISE = $derived(phone ? 25 : 46);
-  const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
   function signsOf(line: LineView, r: SeriesResult, lay: WorldLayout, at: { x: number; y: number }[], key: string, name: string, from: number): Sign[] {
     const edited = key === editedKey;
     const end = lay.nodes.length - 1;
     return lay.nodes.flatMap((n, i) => {
       if (i < from) return [];
-      const psi = n.pressurePsi !== null && Number.isFinite(n.pressurePsi) ? n.pressurePsi : null;
-      const rows: SignRow[] = [];
-      let warn = false;
-      const wrong = (text: string) => {
-        rows.push({ text });
-        warn = true;
-      };
-      if (i === end) {
-        const nozzle = line.line.nozzle;
-        const flowGpm = nozzleFlowGpm(line, r);
-        const flows = flowGpm > 0 && psi !== null;
-        if (!flows) {
-          const text = capital(flowLabel(r, nozzle));
-          if (r.state === "isolated" || r.state === "nozzle-closed" || r.pump?.status === "stopped") rows.push({ text });
-          else wrong(text);
-        } else if (isUnderRated(nozzle, r.state, psi)) {
-          // Two worded signs leave no room for the rest on a phone: with several lines the card and the list give the flow.
-          if (phone && otherLines.length) warn = true;
-          else wrong(`Da ${u.q(flowGpm, 0)} ${u.flow}, no ${u.q(resolvedNozzle(line.line.sections, nozzle).ratedFlowGpm, 0)}`);
-        }
-      }
-      if (i === 0 && r.pump?.pressurePsi === null) wrong(pumpLimitMessage(r.pump, u, true));
-      if (psi !== null && psi < 0) wrong("Presión negativa");
-      if (edited && missing.some((j) => j.index === i)) wrong(missing[0].downIn! > missing[0].upIn! ? "Falta ampliación" : "Falta reducción");
+      const text = signText({
+        at: i === end ? "nozzle" : i === 0 ? "pump" : "joint",
+        line: line.line, result: r, psi: n.pressurePsi, flowGpm: nozzleFlowGpm(line, r),
+        missing: edited ? missing.find((j) => j.index === i) : undefined,
+        brief: phone && otherLines.length > 0,
+      }, u);
       const on = edited && (i === 0 ? selection?.kind === "pump" : i === end ? selection?.kind === "nozzle" : selection?.kind === "joint" && selectedJointIndex === i);
-      return [{ line: key, index: i, mark: at[i], value: psi === null ? "—" : u.p(psi, 0), rows, warn, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
+      return [{ line: key, index: i, mark: at[i], ...text, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
     });
   }
   const signs = $derived([
@@ -1059,13 +1026,18 @@
       // The nozzle drawings are 47 to 66 units long: the tip, near enough to seat a label.
       const hands = handsAt(node);
       const tip = { x: hands.x + 56 * nozzleK * Math.cos(tilt), y: hands.y - 56 * nozzleK * Math.sin(tilt) };
-      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => t.length * 8.9 + (color ? 30 : 16)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
+      return [{ key, node, tip, color, texts, fitted: jet.fitted, widths: texts.map((t) => tagWidth(t, !!color)), reach: jet.reachM * PX_PER_M, rise: jet.riseScaleM * PX_PER_M * vScale }];
     }),
   );
   /** Each stream's reach label, placed together (canvas/labels.ts); one with no clear place is left to the reach button and its panel. */
   const reachLabels = $derived.by(() => {
     const top = Math.min(...streams.map((st) => st.node.y));
-    // The edited line's reach sits on its own measure at nozzle height; a phone, where the landing is out of view, keeps it in the corner.
+    const sx = (x: number) => x * zoom - camX;
+    const sy = (y: number) => y * zoom - camY;
+    const nozzles = streams.map((st): Box => ({
+      x1: sx(Math.min(st.node.x, st.tip.x)) - 8, x2: sx(Math.max(st.node.x, st.tip.x)) + 8,
+      y1: sy(st.tip.y) - 8, y2: sy(st.node.y) + 8,
+    }));    // The edited line's reach sits on its own measure at nozzle height; a phone, where the landing is out of view, keeps it in the corner.
     const own = streams.find((st) => st.key === editedKey);
     const ownSpot = (() => {
       if (!own || armed) return null;
@@ -1074,17 +1046,12 @@
       const to = Math.min(viewWidth - 8, (own.tip.x + own.reach) * zoom - camX - 8);
       const at = phone ? { x: viewWidth - w / 2 - 8, y: 21 } : to - from >= w + 16 ? { x: (from + to) / 2, y: own.tip.y * zoom - camY } : null;
       if (!at || at.y < 16 || at.y > viewHeight - 16) return null;
-      return gaugeBoxes.some((b) => at.x - w / 2 < b.x2 && at.x + w / 2 > b.x1 && at.y - 13 < b.y2 && at.y + 13 > b.y1) ? null : at;
+      // Clear of the signs and of the other lines' nozzles.
+      return [...gaugeBoxes, ...nozzles.filter((_, i) => streams[i] !== own)].some((b) => at.x - w / 2 < b.x2 && at.x + w / 2 > b.x1 && at.y - 13 < b.y2 && at.y + 13 > b.y1) ? null : at;
     })();
-    const sx = (x: number) => x * zoom - camX;
-    const sy = (y: number) => y * zoom - camY;
     const free = ownSpot ? streams.filter((st) => st !== own) : streams;
     const arcs = free.map((st): ReachStream => ({
       key: st.key, widths: st.widths, x: sx(st.tip.x), y: sy(st.tip.y), reach: st.reach * zoom, rise: st.rise * zoom, above: st.node.y <= top + 1,
-    }));
-    const nozzles = streams.map((st): Box => ({
-      x1: sx(Math.min(st.node.x, st.tip.x)) - 8, x2: sx(Math.max(st.node.x, st.tip.x)) + 8,
-      y1: sy(st.tip.y) - 8, y2: sy(st.node.y) + 8,
     }));
     const inside: Box = { x1: 4, x2: viewWidth - 4, y1: 15, y2: viewHeight - 3 };
     const taken: Box[] = ownSpot && own ? [{ x1: ownSpot.x - own.widths[0] / 2, x2: ownSpot.x + own.widths[0] / 2, y1: ownSpot.y - 13, y2: ownSpot.y + 13 }] : [];
@@ -1124,17 +1091,6 @@
     return branchHoseLayout({ layout: o.layout, view: o.view, result: o.result, from: o.from, k, hoses: readings.hoses });
   }
 
-  function flowLabel(r: SeriesResult, nozzle: Scenario["nozzle"]) {
-    if (r.pump?.status === "empty") return `tanque vacío · 0 ${u.flow}`;
-    if (r.pump?.pressurePsi === null) return `— ${u.flow}`;
-    if (r.state === "unbalanced") return "sin caudal exacto";
-    if (r.flowGpm > 0) return `${u.q(r.flowGpm, r.flowGpm < 1 ? 1 : 0)} ${u.flow}`;
-    if (r.state === "isolated") return "línea aislada";
-    if (!nozzle.open && nozzle.design !== "open-end") return "pitón cerrado";
-    if (r.state === "no-pressure") return "presión insuficiente";
-    return "sin caudal";
-  }
-
   // Floating overlays are clamped to the visible canvas in screen space, then
   // mapped back into stage coordinates (§10.8, UX-05). The old translate(-50%)
   // let a bar clip past x = 0.
@@ -1158,7 +1114,6 @@
   // Tap-then-tap only; dragging a piece is deferred (ROADMAP §10e). A piece
   // goes back after one placement; the eraser stays picked until put back.
   let armed = $state<PieceId | null>(null);
-  const armedPiece = $derived(PIECES.find((p) => p.id === armed));
   async function pick(piece: PieceId | null) {
     if (piece) onDeselect();
     armed = piece;
@@ -1305,7 +1260,7 @@
 />
 
 <div class="canvas" class:phone style:--k={k}>
-  <div class="drawing">
+  <div class="drawing on-street">
   <div
     class="scroller"
     class:grabbing={gestures.grabbing}
@@ -1681,18 +1636,9 @@
         {@render stop(marks[last], selection?.kind === "nozzle", selection?.kind === "nozzle" || dragging === last, dragging === last)}
         {#if floorBar}
           <path class="floor-bar" d={floorBar.d} stroke-width={2.2 * k} />
-          {#each floorBar.tags as t (t.text)}{@render tag(t.x, t.y, t.text, "")}{/each}
+          {#each floorBar.tags as t (t.text)}<StreetTag {...t} {k} />{/each}
         {/if}
-        {#each reachLabels as l (l.key)}{@render tag(l.x, l.y, l.text, "water", l.color)}{/each}
-        <!-- Something written on the street: a small plain sign, constant in size. -->
-        {#snippet tag(x: number, y: number, text: string, kind: "" | "water" | "held" | "light" | "warn", dot: string | null = null)}
-          {@const w = text.length * 8.9 + 18 + (dot ? 14 : 0)}
-          <g class={`tag ${kind}`} transform={`translate(${x} ${y}) scale(${k})`}>
-            <rect x={-w / 2} y="-13" width={w} height="26" rx="3" />
-            {#if dot}<circle cx={-w / 2 + 12} cy="0" r="4" fill={dot} />{/if}
-            <text x={dot ? 7 : 0} y="6">{text}</text>
-          </g>
-        {/snippet}
+        {#each reachLabels as l (l.key)}<StreetTag x={l.x} y={l.y} text={l.text} kind="water" dot={l.color} {k} />{/each}
         <!-- The signs, over the water, with their posts on the hose. -->
         {#snippet eachSign(post: boolean)}
           {#each signs as s, i (`${s.line}|${s.index}`)}
@@ -1711,14 +1657,14 @@
         {#if dragging !== null && dragging > 0}
           {@const at = marks[dragging]}
           {@const n = layout.nodes[dragging]}
-          {@const text = heightText(n.elevationM)}
-          {@const half = text.length * 4.45 + 9}
+          {@const text = standsAt(n.elevationM, floorM, u)}
+          {@const half = tagWidth(text) / 2}
           <!-- On a phone the finger covers what is under the grip: it goes over the sign. -->
           {@const y = phone && signSpots[dragging] ? signSpots[dragging].y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
           {@const x = (camX + Math.max(half + 6, Math.min(viewWidth - half - 6, at.x * zoom - camX + 26 + half))) / zoom}
-          {@render tag(x, y, text, "held")}
-          {#if constrained}{@render tag(x, y + (phone ? -30 : 30) * k, "Límite de manguera", "warn")}
-          {:else if !phone}{@render tag(x, y + 30 * k, `Manguera ${plain(scenario.sections[dragging - 1].lengthM)} ${u.length}`, "light")}{/if}
+          <StreetTag {x} {y} {text} kind="held" {k} />
+          {#if constrained}<StreetTag {x} y={y + (phone ? -30 : 30) * k} text="Límite de manguera" kind="warn" {k} />
+          {:else if !phone}<StreetTag {x} y={y + 30 * k} text={`Manguera ${lengthText(scenario.sections[dragging - 1].lengthM, u)}`} kind="light" {k} />{/if}
         {/if}
 
         <!-- Where the picked piece can go (model/commands/pieces.ts), over everything. -->
@@ -1775,16 +1721,7 @@
     </div>
   </div>
   </div>
-  <!-- The picked piece, then the last message, stacked at the top of the drawing. -->
-  <div class="notes">
-    {#if armedPiece}
-      <div class="armed" role="status">
-        <span>{armedPiece.name}: toca un punto marcado</span>
-        <button type="button" onclick={() => (armed = null)}>Cancelar</button>
-      </div>
-    {/if}
-    {#if toast}<div class="toast" role="status">{toast}</div>{/if}
-  </div>
+  <StreetNotes {armed} {toast} onCancel={() => (armed = null)} />
 </div>
 
 {#if menu}
@@ -1793,27 +1730,7 @@
 
 <style>
   .canvas { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-  /* The street's own colours and lettering (UX.md §5), by day and by night, for everything drawn on it. */
-  .drawing {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    --bg: var(--street-sky);
-    --surface: var(--street-sign);
-    --ink: var(--street-ink);
-    --muted: color-mix(in srgb, var(--street-ink) 70%, var(--street-sign));
-    --line: color-mix(in srgb, var(--street-ink) 30%, var(--street-sign));
-    --line-strong: color-mix(in srgb, var(--street-ink) 55%, var(--street-sign));
-    --band: color-mix(in srgb, var(--street-ink) 8%, var(--street-sign));
-    --hose: var(--street-hose);
-    --water: var(--street-water);
-    --accent: var(--street-ink);
-    --accent-soft: color-mix(in srgb, var(--street-ink) 12%, var(--street-sign));
-    color: var(--ink);
-    font-family: var(--font-street);
-  }
+  .drawing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   .scroller {
     position: relative;
     flex: 1;
@@ -1837,24 +1754,13 @@
   .spot-leader { stroke: var(--accent); stroke-dasharray: 3 3; pointer-events: none; }
   @keyframes spot { 50% { transform: scale(1.15); } }
   @media (prefers-reduced-motion: reduce) { .spot .spot-ring { animation: none; } }
-  .armed { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 3px 3px 3px 12px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); color: var(--street-ink); font-family: var(--font-street); font-size: 17px; font-weight: 600; }
-  .armed button { min-height: 44px; padding: 0 15px; border: 3px solid var(--street-ink); border-radius: 22px; background: var(--street-sign); color: inherit; font-family: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .stage { position: relative; will-change: transform; }
   .stage.glide { transition: transform 0.25s ease; }
   svg { display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .street-text, .ruler text, .caption, .tag text { font-family: var(--font-street); }
+  .ruler text { font-family: var(--font-street); }
   .ruler { pointer-events: none; }
   .ruler path { stroke: #fff; stroke-opacity: 0.85; }
   .ruler text { fill: #fff; font-size: calc(14px * var(--k)); font-weight: 600; text-anchor: middle; }
-  .tag { pointer-events: none; }
-  .tag rect { fill: var(--surface); }
-  .tag text { fill: var(--ink); font-size: 17px; font-weight: 700; text-anchor: middle; }
-  .tag.water text { fill: var(--water); }
-  .tag.light text { font-weight: 500; }
-  .tag.held rect { fill: var(--ink); }
-  .tag.held text { fill: var(--surface); }
-  .tag.warn rect { fill: var(--street-warn); stroke: var(--ink); stroke-width: 2; }
-  .tag.warn text { fill: var(--street-on-warn); }
   .floor-bar { fill: none; stroke: var(--ink); pointer-events: none; }
   .post { stroke: var(--ink); pointer-events: none; }
   .was { fill: none; stroke: var(--ink); pointer-events: none; }
@@ -1889,8 +1795,6 @@
   .stack-badge text { fill: var(--bg); font-size: 12px; font-weight: 700; text-anchor: middle; }
   .stack-badge:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
   .peek-tag { position: absolute; z-index: 6; padding: 4px 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-  .notes { position: absolute; z-index: 8; top: 10px; left: 12px; right: 12px; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-  .toast { padding: 7px 12px; border-radius: 4px; background: var(--street-ink); color: var(--street-sign); font-family: var(--font-street); font-size: 17px; font-weight: 600; pointer-events: none; }
   @media (prefers-reduced-motion: reduce) { .stage.glide { transition: none; } }
   .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
   .hit:focus-visible { stroke: var(--accent); stroke-opacity: 0.2; }

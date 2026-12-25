@@ -856,7 +856,9 @@ another, with no special layout yet.
 
 ### Two screens for now (owner, 2026-12-24)
 
-`Tendida` and `Panel de bomba` are the app until the rest is as good as they are.
+`Tendida` and `Panel de bomba` are the app until the rest is as good as they are. `3D` is a
+third tab but not a third screen: it is `Tendida` drawn in space (§11). `Tendida` stays, and
+is what opens (owner, 2026-12-25). `street-3d` in `availability.ts` takes the tab away.
 `Simulacros`, `Golpe de ariete`, `Escena y Fuego` and `Redes y torre` have no tab, menu
 entry, manual page or picker tab. `Simulacros por QR` goes with the drills: its small
 code holds a drill's link, never a lay's, which is several times too long. Nothing is deleted: `src/lib/availability.ts` lists them,
@@ -2937,3 +2939,143 @@ redone with the drawer (2026-12-23).
 - **Persist `Escena y Fuego` in `AppDocument` v5** (schema sign-off): share
   links and `Mis líneas` save only the hydraulic lay, not the building, vents,
   route or `η`.
+
+## 11. The street in 3D
+
+*Built 2026-12-24. The owner tried it on a phone and approved merging it beside the 2D view
+(2026-12-25). How the nozzle's patterns look is still open, in both views.*
+
+**What it is.** A second drawing of `Tendida`: the same lay, results, drawer, cards, signs
+and selection, seen from a corner of the same Lima street. It computes nothing. The side
+view stays the place to compare lengths and heights 1:1.
+
+**The rule: the side view is the 3D street unrolled.** Runs, heights and hose lengths are
+the document's and mean the same in both. 3D adds only the way each hose goes on the
+ground (`headingDeg`, ARCHITECTURE.md D9).
+
+**The person's task.** See where the lines of a lay go, which building each climbs, how
+far apart the crews are and which way their streams point; then place a hose to the side,
+which the side view cannot show.
+
+| Step | What they see |
+|---|---|
+| 1. The app opens in `Tendida`, as always | `3D` in the header, between `Tendida` and `Panel de bomba` |
+| 2. Tap `3D` | The street they had, seen from its corner, with the whole lay in view and the same part open |
+| 3. Drag | The street turns; the signs stay on their couplings, upright and readable |
+| 4. Tap a hose, coupling, nozzle or the pump | The same part opens in the drawer |
+| 5. Drag the open part's grip | It moves over the ground: distance and direction. The arrow beside it changes the height |
+| 6. Tap `Tendida` | The same lay from the side, with the same part open |
+
+It is a tab in the header and not a pair of buttons on the street, because nothing floats
+over the drawing (§6). A tab also says which of the three they are on.
+
+**Where things go when nobody has said** (`lib/geometry/lay3d.ts`):
+
+- The truck stands by the kerb on its right. A line on the ground runs along the street, so
+  from the front it is the side view. Each further line on the ground takes the next lane
+  towards the middle of the road.
+- A line that climbs goes to the houses on the truck's right, up the front wall and onto the
+  roof its crew works from. The roof is at the height the document says, to the centimetre.
+  A line too short to reach the houses brings its house forward.
+- Two crews at one height share a roof, the shorter line in front. A higher roof stands
+  behind a lower one, so no crew is hidden.
+- Below the street, the crew stands in an open pit, well back from its edge so it is seen.
+- A hose that someone turned keeps its direction, and the automatic ones after it go on the
+  same way. `Automática` in the drawer gives the choice back.
+- Hose that is left over lies in folds on the ground, at its real length. The folds use the
+  room there is beside it, so they cross no house and no other hose.
+- A house in the way of the lay is not drawn there: its lot is empty, as in 2D.
+
+**The camera.**
+
+| Gesture | Mouse | Touch |
+|---|---|---|
+| Turn and tilt | drag | one finger |
+| Move along the street | right button, or Shift and drag | two fingers |
+| Closer, further | wheel (at the pointer) | pinch |
+| Whole lay | `Ver todo`, double click on the street, `0` | `Ver todo`, double tap |
+| Open a part | click | tap |
+| Move a part | drag its dot; it opens | open it, then drag its grip |
+| More actions | right click on the part | hold 0.5 s |
+
+A mouse shows what it is on, so it takes any dot at once. A finger covers what it touches:
+one that starts on a closed part turns the view, so nothing is edited by accident. Two
+fingers always zoom, wherever they land.
+
+`Tab` goes over the pump, couplings, nozzles and hoses, and Enter opens one. On the open
+part ← → change its distance, ↑ ↓ its height, and Shift with ← → its direction. On the
+street itself the arrows turn it and `+` and `−` zoom.
+
+`Vista` has four places to look from, under `Mirar desde`: `La esquina`, `El frente` (the
+side view's own place), `Arriba` and `El pitón`. The camera moves only when the person
+moves it, asks for a place, or opens another lay. With reduced motion it changes at once.
+
+**What is drawn.**
+
+- **The street of the side view:** the same houses at the same metres, the same colours, day
+  and night. The rows between the camera and the road are cut just over the ground, like a
+  model: walls, rooms and doors, fainter the further they are from the road. The street is
+  always in view.
+- **The road is the ruler:** a mark every 5 m and a number every 10 m from the pump, in the
+  person's units, readable from the side they look from.
+- **Hoses** at their real width, and never thinner than on a phone's side view. Each has the
+  thin outline of §5, and the open one the dark edge. Water moves in them at its real speed.
+- **The stream** is the one of MODEL.md §3.14, turned to where the nozzle points.
+- **Signs, marks, warnings and lit spots** are the side view's own, over the picture and
+  always upright. While the view turns, each sign goes with its coupling; when it stops they
+  make room for each other. Reach is written on its stream, and left out when no place is free.
+- **What a house hides** of the lay shows through it, faint. The street hides nothing for good.
+- Truck and crew at real size. From far away couplings, wyes and nozzles grow with the hose
+  they are on, the nozzles up to 2.3 times, so they can be seen and tapped.
+
+**In the drawer** a coupling, nozzle or bifurco gains `Dirección` under `Distancia`, only in
+3D: ‹, the angle, ›, with the side under the name (`recto`, `a la derecha`, `a la izquierda`),
+and `Automática` once it was changed. Steps of 5°. So nobody has to drag. `Vista` drops what
+has no meaning in 3D (`Rayos X`, `Altura al doble`, `Equipo grande`).
+
+**Primary and secondary.** Primary: the lay, its signs and the open part. Secondary: turning
+the view and the four places. The city is background, never information.
+
+**States.**
+
+| State | What happens |
+|---|---|
+| Loading | The street's sky with `Abriendo la vista 3D…`; the drawer keeps working |
+| No hoses | The truck with no hoses is the same screen in both, with its buttons to start |
+| Blocked move (`Largo fijo` reached) | The hose stops at its length and the held sign says `Límite de manguera`, as in 2D |
+| Cancel | Esc puts a dragged part back, disarms a piece, then closes the open part, in that order |
+| Undo | One drag is one step. Turning the view is not an edit |
+| The browser cannot draw 3D | `Este navegador no puede dibujar la vista 3D.` with `Volver a Tendida` |
+| The graphics card is lost | It comes back by itself; after 5 s without it, `La vista 3D se detuvo.` with `Reintentar` and `Volver a Tendida` |
+| The 3D part did not download | `No se pudo abrir la vista 3D.` with `Reintentar` and `Volver a Tendida` |
+| Reduced motion | The water has no moving drops, and the view changes place at once |
+
+**Phone (390 px).** The street is taller than the side view's, and it opens looking more
+along the road, from behind the truck, where a long lay fits a narrow picture. The followed
+line's reach is in the corner, as in 2D. The drawer scrolls under it. **Computer (1024 px and
+more):** from the corner, with the drawer on the right. A landscape phone too.
+
+### The building (`Corte 3D`)
+
+*Still hidden with the rest of `Escena y Fuego` (§6, "Two screens for now").* `Corte 3D` is
+the sample building of `Planta 2D` in space. It uses the street's renderer, truck, crew,
+hose, water, camera and gestures, so there is one 3D drawing to look after, and what is
+learned in one view works in the other. It works out nothing: the route, what it crosses,
+where the stream ends, the smoke and the fire come from `Planta 2D` and the fire room.
+
+- **You see in.** Walls between the eye and the rooms are cut at 1 m, and which ones they
+  are changes as the building turns. `Muros cortados` leaves them whole. The rest of the
+  block is cut lower and fainter, and is empty where the building stands.
+- **The hose goes the way it can:** in at the door, round each corner, up the stairs, on
+  their steps. What a wall hides of it shows through, faint.
+- **`P` and `V`** are the doors and windows, round because they change something and filled
+  when shut. A tap opens or shuts one, the same as on the plan. `Tab` and Enter do it too.
+- **What is wrong is said where it is,** in amber: `Puerta cerrada`, `Cruza un muro`,
+  `Cruza una ventana`, or `Faltan 3.9 m` over a dashed line where the hose does not reach.
+  With any of them no water flows, because no hose gets there that way.
+- **Smoke** fills the fire room from the height the model gives up to the ceiling, redder
+  as it gets hotter. Its sign says both numbers, and `Humo` takes it away. Flames are as
+  tall as the fire is strong; under 20 kW there are none.
+- **Places:** `La esquina`, `El frente`, `El fuego` and `Arriba`, then `+` and `−`.
+- **States** are the street's: no 3D in this browser, a lost graphics card (`Reintentar`)
+  and reduced motion. The way out is `Volver a Planta 2D`.
