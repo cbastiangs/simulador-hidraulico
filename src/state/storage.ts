@@ -94,6 +94,14 @@ export function writeJson(key: JsonStorageKey, value: unknown, storage?: Storage
   write(key, JSON.stringify(value), storage);
 }
 
+/** Runs when another tab changes what is kept under a key; the answer stops it. */
+export function onOtherTab(key: StorageKey, run: () => void): () => void {
+  // A null key is a browser that was emptied.
+  const heard = (event: StorageEvent) => void ((event.key === null || event.key === STORAGE_KEYS[key].key) && run());
+  addEventListener("storage", heard);
+  return () => removeEventListener("storage", heard);
+}
+
 export function readWorking(storage?: StorageAdapter): AppDocument | null {
   const text = read("working", storage);
   return text === null || text === "" ? null : parseDocument(decode("working", text));

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { DOCUMENT_VERSION } from "../src/model/document.ts";
+import { changeLibrary } from "../src/lib/library.ts";
 import { parseLibraryRows, serializeLibraryRows } from "../src/model/library.ts";
 import {
   STORAGE_KEYS,
@@ -198,4 +199,17 @@ test("parseLibraryRows quarantines bad rows while keeping valid lays and preserv
 
   // Non-array container still throws so callers refuse to overwrite
   assert.throws(() => parseLibraryRows({ not: "an array" }));
+});
+
+test("a saved lay is added to the list as it is stored, so two tabs keep each other's", () => {
+  const store = memory();
+  const lay = (name) => ({ id: name, name, updatedAt: "2026-12-25T00:00:00Z", scenario: working.value });
+  const add = (name) => changeLibrary((list) => ({ ...list, rows: [lay(name), ...list.rows] }), store);
+  const names = () => JSON.parse(store.getItem(STORAGE_KEYS.library.key)).map((row) => row.name);
+  add("A");
+  add("B");
+  assert.deepEqual(names(), ["B", "A"]);
+  store.setItem(STORAGE_KEYS.library.key, "[not json");
+  assert.throws(() => add("C"), StorageError);
+  assert.equal(store.getItem(STORAGE_KEYS.library.key), "[not json");
 });

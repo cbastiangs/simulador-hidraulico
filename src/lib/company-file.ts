@@ -7,7 +7,7 @@ import {
   serializeStationPack,
   STATION_PACK_SCHEMA,
 } from "../model/station-pack.ts";
-import { downloadJson, readLibraryDetailed, writeLibrary } from "./library.ts";
+import { changeLibrary, downloadJson, readLibraryDetailed } from "./library.ts";
 
 /** What went wrong, in words for the screen. */
 export class CompanyFileError extends Error {}
@@ -51,12 +51,9 @@ export function addCompanyFile(text: string): AppDocument[] {
   // Files saved before 2026-12-24 carry the company's name.
   const from = stationName === DEFAULT_NAME ? "" : `${stationName} · `;
   try {
-    const existing = readLibraryDetailed();
     const updatedAt = new Date().toISOString();
-    writeLibrary(
-      [...lays.map((doc, i) => ({ id: `pack-${Date.now()}-${i}`, name: `${from}${doc.scenario.name}`, updatedAt, scenario: doc })), ...existing.rows],
-      existing.quarantined,
-    );
+    const added = lays.map((doc, i) => ({ id: `pack-${Date.now()}-${i}`, name: `${from}${doc.scenario.name}`, updatedAt, scenario: doc }));
+    changeLibrary((list) => ({ ...list, rows: [...added, ...list.rows] }));
   } catch {
     throw new CompanyFileError("No se pudieron guardar en «Mis tendidas»: el navegador no lo permite o no tiene espacio.");
   }

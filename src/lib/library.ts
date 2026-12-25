@@ -6,14 +6,14 @@ import {
   type QuarantinedRow,
   type SavedLay,
 } from "../model/library.ts";
-import { readJson, writeJson } from "../state/storage.ts";
+import { readJson, writeJson, type StorageAdapter } from "../state/storage.ts";
 
 export { readWorking as workingLay, saveWorking } from "../state/storage.ts";
 export type { LibrarySnapshot, QuarantinedRow, SavedLay };
 
 /** Parse persisted saved-library rows individually, quarantining bad rows without losing valid ones. */
-export function readLibraryDetailed(): LibrarySnapshot {
-  const raw = readJson<unknown>("library");
+export function readLibraryDetailed(storage?: StorageAdapter): LibrarySnapshot {
+  const raw = readJson<unknown>("library", storage);
   return parseLibraryRows(raw);
 }
 
@@ -22,12 +22,15 @@ export function readLibrary(): SavedLay[] {
   return readLibraryDetailed().rows;
 }
 
-/** Writes valid saved lays while preserving any quarantined raw entries unless explicitly cleared. */
-export function writeLibrary(
-  rows: readonly SavedLay[],
-  preservedQuarantined: readonly QuarantinedRow[] = [],
-) {
-  writeJson("library", serializeLibraryRows(rows, preservedQuarantined));
+/**
+ * Changes the saved lays as they are stored at this moment, not as they were
+ * when a screen opened, so two tabs never lose each other's copies. Throws,
+ * with nothing changed, when the list cannot be read or kept.
+ */
+export function changeLibrary(change: (list: LibrarySnapshot) => LibrarySnapshot, storage?: StorageAdapter): LibrarySnapshot {
+  const next = change(readLibraryDetailed(storage));
+  writeJson("library", serializeLibraryRows(next.rows, next.quarantined), storage);
+  return next;
 }
 
 export function downloadJson(text: string, name: string) {

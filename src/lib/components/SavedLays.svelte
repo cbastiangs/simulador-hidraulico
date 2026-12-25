@@ -1,22 +1,26 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { AppDocument } from "../../model/document.ts";
-  import { readLibraryDetailed, writeLibrary, downloadScenario, downloadQuarantinedRows, type LibrarySnapshot, type QuarantinedRow, type SavedLay } from "$lib/library.ts";
+  import { changeLibrary, readLibraryDetailed, downloadScenario, downloadQuarantinedRows, type LibrarySnapshot, type QuarantinedRow, type SavedLay } from "$lib/library.ts";
   import { layPicture } from "$lib/lay-picture.ts";
+  import { onOtherTab } from "../../state/storage.ts";
   import Icon from "./drawer/Icon.svelte";
   import LayPicture from "./LayPicture.svelte";
 
   // `Mis tendidas` (UX.md §6): saving, opening and tidying named copies, in the
-  // picker's last tab. Mounted when the tab opens, so it always reads fresh.
+  // picker's last tab. It reads the list as it opens, and again when another tab
+  // of the browser changes it.
   let { scenario, onOpen }: { scenario: AppDocument; onOpen: (doc: AppDocument) => void } = $props();
 
   function read(): LibrarySnapshot | null {
     try { return readLibraryDetailed(); } catch { return null; }
   }
-  const found = read();
-  const ready = found !== null;
-  let rows = $state.raw<SavedLay[]>(found?.rows ?? []);
-  let quarantined = $state.raw<QuarantinedRow[]>(found?.quarantined ?? []);
+  /** Null when it cannot be read: then nothing is written over it. */
+  let found = $state.raw(read());
+  const ready = $derived(found !== null);
+  const rows = $derived<SavedLay[]>(found?.rows ?? []);
+  const quarantined = $derived<QuarantinedRow[]>(found?.quarantined ?? []);
+  $effect(() => onOtherTab("library", () => (found = read())));
   // svelte-ignore state_referenced_locally
   let name = $state(scenario.scenario.name);
   let message = $state("");
@@ -35,11 +39,9 @@
     list.querySelector<HTMLElement>(selector)?.focus();
   };
 
-  function store(next: SavedLay[], text: string, keep: QuarantinedRow[] = quarantined) {
+  function store(change: (list: LibrarySnapshot) => LibrarySnapshot, text: string) {
     try {
-      writeLibrary(next, keep);
-      rows = next;
-      quarantined = keep;
+      found = changeLibrary(change);
       message = text;
       failed = false;
       return true;
@@ -53,17 +55,18 @@
     const clean = title.trim();
     if (!clean) return;
     removed = null;
-    store([{ id: newId(), name: clean, updatedAt: new Date().toISOString(), scenario: named(doc, clean) }, ...rows], text);
+    const row = { id: newId(), name: clean, updatedAt: new Date().toISOString(), scenario: named(doc, clean) };
+    store((list) => ({ ...list, rows: [row, ...list.rows] }), text);
   }
   function rename(row: SavedLay, title: string) {
     const clean = title.trim();
-    if (clean && clean !== row.name) store(rows.map((r) => (r.id === row.id ? { ...r, name: clean, scenario: named(r.scenario, clean), updatedAt: new Date().toISOString() } : r)), "Nombre cambiado.");
+    if (clean && clean !== row.name) store((list) => ({ ...list, rows: list.rows.map((r) => (r.id === row.id ? { ...r, name: clean, scenario: named(r.scenario, clean), updatedAt: new Date().toISOString() } : r)) }), "Nombre cambiado.");
     renaming = false;
     void focus(`[data-more="${row.id}"]`);
   }
   function remove(row: SavedLay) {
     const index = rows.indexOf(row);
-    if (!store(rows.filter((r) => r !== row), "")) return;
+    if (!store((list) => ({ ...list, rows: list.rows.filter((r) => r.id !== row.id) }), "")) return;
     removed = { row, index };
     openId = null;
     void focus("[data-undo]");
@@ -71,7 +74,7 @@
   function restore() {
     if (!removed) return;
     const { row, index } = removed;
-    if (!store(rows.toSpliced(index, 0, row), "")) return;
+    if (!store((list) => ({ ...list, rows: list.rows.toSpliced(index, 0, row) }), "")) return;
     removed = null;
     void focus(`[data-more="${row.id}"]`);
   }
@@ -106,7 +109,7 @@
     <p class="st-warn" role="alert"><Icon name="warn" /> {quarantined.length === 1 ? "Una tendida guardada no se pudo leer. Sigue guardada aparte." : `${quarantined.length} tendidas guardadas no se pudieron leer. Siguen guardadas aparte.`}</p>
     <div class="actions">
       <button type="button" class="st-pill" onclick={() => downloadQuarantinedRows(quarantined)}>Descargar respaldo</button>
-      <button type="button" class="st-pill" onclick={() => store(rows, "Descartadas.", [])}>Descartar</button>
+      <button type="button" class="st-pill" onclick={() => store(({ rows }) => ({ rows, quarantined: [] }), "Descartadas.")}>Descartar</button>
     </div>
   </div>
 {/if}
