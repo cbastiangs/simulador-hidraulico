@@ -1,19 +1,16 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { u } from "$lib/display-units.svelte.ts";
   import { HOSE_SIZES, type MethodId } from "$hydraulics/references.ts";
   import type { ScenarioSection } from "$hydraulics/scenario.ts";
   import { calibrateHoseC } from "../../model/selectors/planning.ts";
+  import Icon from "./drawer/Icon.svelte";
+  import Stepper from "./drawer/Stepper.svelte";
 
-  // Station Hose Flow-Test Calibrator (Act I.5).
-  // Computes real measured C from a crew's flow test and applies it to the
-  // selected hose section without modifying the catalog.
-  let {
-    section,
-    riseM,
-    methodId,
-    onApplyC,
-    onResetHose,
-  }: {
+  // `Fricción C`, open (UX.md §6): the hose's C by hand, or worked out from a
+  // flow test at the station. The readings start empty, so no result is ever
+  // offered that nobody measured. Mounted anew for each hose and unit.
+  let { section, riseM, methodId, onApplyC, onResetHose }: {
     section: ScenarioSection;
     riseM: number;
     methodId: MethodId;
@@ -21,256 +18,85 @@
     onResetHose: (hoseSizeId: string) => void;
   } = $props();
 
-  const matchingCatalog = $derived(
-    HOSE_SIZES.find((h) => h.id === section.hoseSizeId) ??
-      HOSE_SIZES.find((h) => Math.abs(h.nominalDiameterIn - section.diameterIn) < 0.05),
+  const MIN = 0.01, MAX = 200;
+  const table = $derived(
+    HOSE_SIZES.find((h) => h.id === section.hoseSizeId) ?? HOSE_SIZES.find((h) => Math.abs(h.nominalDiameterIn - section.diameterIn) < 0.05),
   );
-  const referenceC = $derived(matchingCatalog?.frictionCoefficient);
+  const c = $derived(section.frictionCoefficient);
+  function step(d: 1 | -1) {
+    const by = c >= 10 ? 1 : c >= 1 ? 0.1 : 0.01;
+    onApplyC(Math.min(MAX, Math.max(MIN, Math.round((c + d * by) * 100) / 100)));
+  }
 
-  // Flow-test inputs seeded once from the selected section, editable freely.
-  let testPumpPsi = $state(140);
-  let testEndPsi = $state(100);
-  let testFlowGpm = $state(150);
-  let testLengthM = $state(30);
-  let testElevationM = $state(0);
-  let directC = $state(15.5);
-
-  let seededId = $state<string | undefined>(undefined);
-  $effect(() => {
-    if (section.id === seededId) return;
-    seededId = section.id;
-    testLengthM = section.lengthM;
-    testElevationM = riseM;
-    directC = section.frictionCoefficient;
+  // As typed, in the units on screen.
+  let pump = $state<number | null>(null);
+  let end = $state<number | null>(null);
+  let flow = $state<number | null>(null);
+  let length = $state<number | null>(untrack(() => Number(u.l(section.lengthM, 1))));
+  let rise = $state<number | null>(untrack(() => Number(u.l(riseM, 1))));
+  const test = $derived(
+    pump === null || end === null || flow === null || length === null || rise === null
+      ? null
+      : calibrateHoseC({ pumpPsi: u.from(pump, "psi"), endPsi: u.from(end, "psi"), flowGpm: u.from(flow, "gpm"), lengthM: u.from(length, "m"), elevationM: u.from(rise, "m"), methodId, referenceC: table?.frictionCoefficient }),
+  );
+  /** Three figures: the station's gauges give no more. */
+  const measured = $derived(test?.ok ? Number(test.measuredC.toPrecision(3)) : null);
+  const against = $derived.by(() => {
+    if (!test?.ok || test.deltaPct === null) return "";
+    const pct = Math.round(test.deltaPct);
+    return pct === 0 ? ", igual que la tabla" : `, ${Math.abs(pct)} % ${pct > 0 ? "más" : "menos"} que la tabla`;
   });
-
-  const calibration = $derived(
-    calibrateHoseC({
-      pumpPsi: testPumpPsi,
-      endPsi: testEndPsi,
-      flowGpm: testFlowGpm,
-      lengthM: testLengthM,
-      elevationM: testElevationM,
-      methodId,
-      referenceC,
-    }),
+  const problem = $derived(
+    !test ? "" : test.ok
+      ? measured! < MIN || measured! > MAX ? `Da C ${measured}, que ninguna manguera tiene. Revisa los números.` : ""
+      : test.reason === "no-friction-drop"
+        ? `La presión en la bomba debe ser mayor que la del final${rise ? ", contando la altura" : ""}.`
+        : "El caudal y el largo deben ser mayores que cero.",
   );
 </script>
 
-<section class="calibrator" aria-label="Calibrar C con una prueba de caudal">
-  <div class="cal-body">
-    <p class="cal-note">
-      La tabla genérica (C = {referenceC ?? section.frictionCoefficient}) es un promedio de entrenamiento.
-      Si tu estación midió su manguera en prueba de caudal, calcula aquí su <strong>C real</strong>.
-    </p>
+{#snippet reading(label: string, hint: string, unit: string, get: () => number | null, set: (v: number | null) => void)}
+  <label class="row">
+    <span>{label}{#if hint}<small>{hint}</small>{/if}</span>
+    <span class="field"><input type="number" inputmode="decimal" step="any" bind:value={get, set} /><i>{unit}</i></span>
+  </label>
+{/snippet}
 
-    <div class="cal-grid">
-      <label>
-        <span>P bomba ({u.pressure})</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min="0"
-          step="1"
-          value={Number(u.p(testPumpPsi, 1))}
-          oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testPumpPsi = u.from(v, "psi"); }}
-        />
-      </label>
-      <label>
-        <span>P pitón / final ({u.pressure})</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min="0"
-          step="1"
-          value={Number(u.p(testEndPsi, 1))}
-          oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testEndPsi = u.from(v, "psi"); }}
-        />
-      </label>
-      <label>
-        <span>Caudal medido ({u.flow})</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min="1"
-          step="5"
-          value={Number(u.q(testFlowGpm, 0))}
-          oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testFlowGpm = u.from(v, "gpm"); }}
-        />
-      </label>
-      <label>
-        <span>Largo probado ({u.length})</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          min="1"
-          step="1"
-          value={Number(u.l(testLengthM, 1))}
-          oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testLengthM = u.from(v, "m"); }}
-        />
-      </label>
-      <label>
-        <span>Desnivel ({u.length})</span>
-        <input
-          type="number"
-          inputmode="decimal"
-          step="0.5"
-          value={Number(u.l(testElevationM, 1))}
-          oninput={(e) => { const v = e.currentTarget.valueAsNumber; if (Number.isFinite(v)) testElevationM = u.from(v, "m"); }}
-        />
-      </label>
-    </div>
-
-    {#if calibration.ok}
-      <div class="cal-result" role="status">
-        <div class="cal-main">
-          <span>C medido</span>
-          <strong>{calibration.measuredC}</strong>
-        </div>
-        <div class="cal-sub">
-          Fricción: {u.p(calibration.frictionLossPsi, 1)} {u.pressure}
-          {#if calibration.deltaPct !== null}
-            · {calibration.deltaPct >= 0 ? `+${calibration.deltaPct.toFixed(0)} %` : `${calibration.deltaPct.toFixed(0)} %`} vs tabla ({referenceC})
-          {/if}
-        </div>
-        <button type="button" class="apply-c" onclick={() => onApplyC(calibration.measuredC)}>
-          Aplicar C = {calibration.measuredC} a este tramo
-        </button>
+<div class="row">
+  <span>Valor{#if table}<small>la tabla dice {table.frictionCoefficient}</small>{/if}</span>
+  <Stepper label="Fricción C" text={String(c)} value={c} atMin={c <= MIN} atMax={c >= MAX} onstep={step} ontype={(v) => v > 0 && onApplyC(Math.min(MAX, Math.max(MIN, v)))} />
+</div>
+{#if section.hoseSizeId === null && table}
+  <button type="button" class="st-pill" onclick={() => onResetHose(table.id)}>Volver a {table.frictionCoefficient}</button>
+{/if}
+<section aria-label="Calcular C con una prueba">
+  <h4>Con una prueba en tu estación</h4>
+  {@render reading("Bomba", "", u.pressure, () => pump, (v) => (pump = v))}
+  {@render reading("Final", "donde termina la manguera", u.pressure, () => end, (v) => (end = v))}
+  {@render reading("Caudal", "", u.flow, () => flow, (v) => (flow = v))}
+  {@render reading("Largo", "", u.length, () => length, (v) => (length = v))}
+  {@render reading("Desnivel", "sobre la bomba", u.length, () => rise, (v) => (rise = v))}
+  <div class="result" role="status">
+    {#if problem}<p class="st-warn"><Icon name="warn" size={20} />{problem}</p>
+    {:else if test?.ok}
+      <div class="row">
+        <span><b>C {measured}</b><small>{u.p(test.frictionLossPsi, 0)} {u.pressure} de fricción{against}</small></span>
+        <button type="button" class="st-pill on" disabled={measured === c} onclick={() => onApplyC(measured!)}>{measured === c ? "En uso" : `Usar ${measured}`}</button>
       </div>
-    {:else}
-      <p class="cal-err" role="status">
-        {calibration.reason === "no-friction-drop"
-          ? "La presión de bomba debe superar la presión final más el desnivel para calcular fricción."
-          : "Revisa los valores de prueba: caudal y largo deben ser mayores que cero."}
-      </p>
-    {/if}
-
-    <div class="direct-row">
-      <label>
-        <span>O ingresa C directo</span>
-        <input type="number" inputmode="decimal" min="0.01" max="200" step="0.1" bind:value={directC} />
-      </label>
-      <button type="button" class="mini" onclick={() => { if (Number.isFinite(directC) && directC > 0) onApplyC(directC); }}>
-        Fijar C
-      </button>
-    </div>
-
-    {#if section.hoseSizeId === null && matchingCatalog}
-      <button type="button" class="reset-c" onclick={() => onResetHose(matchingCatalog.id)}>
-        Volver al C de tabla ({matchingCatalog.frictionCoefficient})
-      </button>
-    {/if}
+    {:else}<p>{pump === null || end === null || flow === null ? "Escribe las dos presiones y el caudal que mediste." : "Escribe el largo y el desnivel."}</p>{/if}
   </div>
 </section>
 
 <style>
-  .calibrator {
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface-2);
-    padding: 4px 10px;
-  }
-  .cal-body {
-    display: grid;
-    gap: 10px;
-    padding: 4px 0 10px;
-  }
-  .cal-note {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--muted);
-    line-height: 1.4;
-  }
-  .cal-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  label {
-    display: grid;
-    gap: 4px;
-    font-size: 12px;
-    color: var(--muted);
-    font-weight: 600;
-  }
-  input {
-    width: 100%;
-    min-height: 44px;
-    box-sizing: border-box;
-    padding: 0 8px;
-    border-radius: 7px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink);
-    font: inherit;
-    font-family: var(--font-mono);
-    font-size: 14px;
-  }
-  .cal-result {
-    display: grid;
-    gap: 6px;
-    padding: 10px;
-    border-radius: 8px;
-    background: var(--surface);
-    border: 1px solid var(--line-strong);
-  }
-  .cal-main {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .cal-main strong {
-    font-family: var(--font-mono);
-    font-size: 20px;
-    color: var(--ink);
-  }
-  .cal-sub {
-    font-size: 12px;
-    color: var(--muted);
-    font-family: var(--font-mono);
-  }
-  .apply-c {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 7px;
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-  .cal-err {
-    margin: 0;
-    padding: 8px 10px;
-    border-radius: 7px;
-    background: rgba(245, 158, 11, 0.14);
-    color: var(--warn);
-    font-size: 12.5px;
-    font-weight: 600;
-  }
-  .direct-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px;
-    align-items: end;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-  }
-  .mini, .reset-c {
-    min-height: 44px;
-    padding: 0 12px;
-    border-radius: 7px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink);
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 650;
-    cursor: pointer;
-  }
-  .reset-c { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 50px; font-weight: 500; }
+  .row > span:first-child { min-width: 0; }
+  small { display: block; margin-top: 1px; font-size: 14px; line-height: 1.15; font-weight: 500; }
+  h4 { margin: 8px 0 2px; padding-top: 9px; border-top: 2.5px solid var(--street-ink); font-size: 14px; font-weight: 600; }
+  .field { flex: none; display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; }
+  input { box-sizing: border-box; width: 76px; height: 44px; padding: 0 4px; border: 2.5px solid var(--street-ink); border-radius: 4px; background: var(--street-sign); font-size: 17px; font-weight: 700; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  i { min-width: 30px; font-style: normal; }
+  p { margin: 8px 0 4px; font-size: 14px; line-height: 1.3; font-weight: 500; }
+  .result { margin-top: 6px; }
+  b { font-size: 21px; }
 </style>

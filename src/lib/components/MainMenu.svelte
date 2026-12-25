@@ -8,7 +8,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. An entry with › opens a page here; the others close it and run.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, news, unread, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
     full: boolean;
@@ -30,16 +30,19 @@
     layText: Snippet<["copy" | "paste"]>;
     /** `Manual`, a page of `Ayuda`. */
     manual: Snippet;
+    /** `Novedades`, a page of `Ayuda`; marked until opened when there is something unread. */
+    news: Snippet;
+    unread: boolean;
     /** The page it opens at. */
-    start?: "main" | "copy" | "manual";
+    start?: "main" | "copy" | "manual" | "news";
     name: string;
     onName: (name: string) => void;
     saveStatus: string;
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "manual" | "name">("main");
-  const parent = $derived(page === "paste" || page === "copy" ? "share" : page === "manual" ? "help" : "main");
+  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "manual" | "news" | "name">("main");
+  const parent = $derived(page === "paste" || page === "copy" ? "share" : page === "manual" || page === "news" ? "help" : "main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -62,7 +65,7 @@
     requestAnimationFrame(entry.run);
   }
   const BACK = { main: "Volver al menú", share: "Volver a Compartir", help: "Volver a Ayuda" };
-  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", manual: "Manual", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", manual: "Manual", news: "Novedades", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -70,8 +73,8 @@
     <span class="text">{e.label}{#if typeof e.off === "string" && e.off}<small>{e.off}</small>{/if}</span>{#if e.live}<span class="live">en marcha</span>{/if}
   </button>
 {/snippet}
-{#snippet deeper(label: string, to: typeof page)}
-  <button type="button" class="st-menu" onclick={() => (page = to)}>{label} <Icon name="right" size={18} /></button>
+{#snippet deeper(label: string, to: typeof page, mark = false)}
+  <button type="button" class="st-menu" onclick={() => (page = to)}><span class="grow">{label}</span>{#if mark}<span class="live">nuevo</span>{/if} <Icon name="right" size={18} /></button>
 {/snippet}
 
 <dialog class="st" class:full bind:this={dialog} aria-labelledby="menu-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
@@ -95,7 +98,7 @@
       <h3>La app</h3>
       {@render deeper("Tabla de bomba", "table")}
       {@render deeper("Ajustes", "settings")}
-      {@render deeper("Ayuda", "help")}
+      {@render deeper("Ayuda", "help", unread)}
     {:else if page === "share"}
       <h3>Enviar</h3>
       {#each send as e (e.label)}{@render item(e)}{/each}
@@ -111,10 +114,13 @@
       {@render pumpTable()}
     {:else if page === "settings"}
       {@render settings()}
+    {:else if page === "news"}
+      {@render news()}
     {:else if page === "manual"}
       {@render manual()}
     {:else if page === "help"}
       {@render deeper("Manual y glosario", "manual")}
+      {@render deeper("Novedades", "news", unread)}
       {#each help as e (e.label)}{@render item(e)}{/each}
       <a class="st-menu" href={resolve("/acerca-de")}>Métodos y fuentes</a>
       <div class="older"><Offline /><NinuSignature /></div>
@@ -139,6 +145,7 @@
   h3 { margin: 12px 0 0; padding-top: 10px; border-top: 2.5px solid var(--street-ink); font-size: 14px; font-weight: 600; }
   .full h3 { margin-top: 7px; padding-top: 8px; }
   .full .st-menu { min-height: 45px; }
+  .grow { flex: 1; }
   .text small { display: block; font-size: 14px; font-weight: 500; }
   .st-menu:disabled { opacity: 0.55; }
   .live { padding: 3px 9px; border-radius: 12px; background: var(--street-ink); color: var(--street-sign); font-size: 14px; }

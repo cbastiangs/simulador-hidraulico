@@ -4,16 +4,22 @@
 // account and audience parts. UX.md §8.6 says how the app shows the catalog.
 //
 // A Release is:
-//   { id, date, published_at, items: [{ kind, text, href? }] }
+//   { id, date, published_at, items: [{ kind, text, href?, title?, image? }] }
 // id is padded YYYY.MM.DD (or ".N", N >= 2, for a second release that day),
 // date is YYYY-MM-DD, published_at is an ISO UTC string or null (null = draft,
 // never shown in the app).
+//
+// An item with a title is a highlight; image is its picture, a file name in
+// static/novedades/. Pictures are small, at most three a release, and only the
+// newest three releases keep them: git never forgets a file.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const RELEASES_PATH = "data/releases.json";
 export const PACKAGE_PATH = "package.json";
+export const PICTURES_PATH = "static/novedades";
+export const PICTURE_LIMITS = { perRelease: 3, releases: 3, bytes: 40_000, titleLength: 60 };
 
 const ID_RE = /^(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -78,9 +84,36 @@ export function validateItem(item, where = "item") {
       throw new Error(`${where}: href must be an internal path starting with a single "/", without spaces.`);
     }
   }
-  const extra = Object.keys(item).filter((key) => !["kind", "text", "href"].includes(key));
+  if (item.title !== undefined && (typeof item.title !== "string" || item.title.trim() === "" || /[\r\n]/.test(item.title) || item.title.length > PICTURE_LIMITS.titleLength)) {
+    throw new Error(`${where}: title must be one line of at most ${PICTURE_LIMITS.titleLength} characters.`);
+  }
+  if (item.image !== undefined) {
+    if (typeof item.image !== "string" || !/^[a-z0-9][a-z0-9.-]*\.webp$/.test(item.image)) throw new Error(`${where}: image must be a .webp file name in ${PICTURES_PATH}/, in lower case.`);
+    if (item.title === undefined) throw new Error(`${where}: an item with an image needs a title.`);
+  }
+  const extra = Object.keys(item).filter((key) => !["kind", "text", "href", "title", "image"].includes(key));
   if (extra.length > 0) throw new Error(`${where}: unknown field ${extra.join(", ")}.`);
   return item;
+}
+
+export const picturesOf = (release) => release.items.flatMap((item) => (item.image === undefined ? [] : [item.image]));
+
+/** Every picture named must be there and small. */
+export function checkPictures(root, release) {
+  for (const name of picturesOf(release)) {
+    let size;
+    try { size = statSync(join(root, PICTURES_PATH, name)).size; }
+    catch { throw new Error(`Release ${release.id}: ${PICTURES_PATH}/${name} is missing.`); }
+    if (size > PICTURE_LIMITS.bytes) throw new Error(`Release ${release.id}: ${PICTURES_PATH}/${name} is ${Math.round(size / 1000)} kB; the limit is ${PICTURE_LIMITS.bytes / 1000} kB.`);
+  }
+}
+
+/** The catalog with pictures only on its newest releases, and the files nothing names any more. */
+export function dropOldPictures(catalog) {
+  const keep = new Set(catalog.map((release) => release.id).sort(compareIds).slice(-PICTURE_LIMITS.releases));
+  const next = catalog.map((release) => (keep.has(release.id) || !picturesOf(release).length ? release : { ...release, items: release.items.map(({ image, ...item }) => item) }));
+  const used = new Set(next.flatMap(picturesOf));
+  return { catalog: next, unused: [...new Set(catalog.flatMap(picturesOf))].filter((name) => !used.has(name)) };
 }
 
 export function validateRelease(release, where = "release") {
@@ -93,6 +126,7 @@ export function validateRelease(release, where = "release") {
   }
   if (!Array.isArray(release.items)) throw new Error(`${where} ${release.id}: items must be an array.`);
   release.items.forEach((item, i) => validateItem(item, `${where} ${release.id} item ${i}`));
+  if (picturesOf(release).length > PICTURE_LIMITS.perRelease) throw new Error(`${where} ${release.id}: at most ${PICTURE_LIMITS.perRelease} images.`);
   return release;
 }
 
@@ -226,8 +260,10 @@ export function publish(root, { now = new Date() } = {}) {
   const newest = catalog.filter((release) => release !== draft).map((release) => release.id).sort(compareIds).at(-1);
   if (newest && compareIds(draft.id, newest) <= 0) throw new Error(`Draft ${draft.id} is not newer than published ${newest}.`);
 
+  checkPictures(root, draft);
+
   const published = { ...draft, published_at: now.toISOString() };
-  const next = catalog.map((release) => (release === draft ? published : release));
+  const { catalog: next, unused } = dropOldPictures(catalog.map((release) => (release === draft ? published : release)));
   validateCatalog(next);
 
   const version = packageVersionFor(published.id);
@@ -240,7 +276,8 @@ export function publish(root, { now = new Date() } = {}) {
     version,
     stale: draft.date !== todayUtc(now),
     commands: [
-      `git add ${RELEASES_PATH} ${PACKAGE_PATH}`,
+      ...(unused.length ? [`git rm ${unused.map((name) => `${PICTURES_PATH}/${name}`).join(" ")}`] : []),
+      `git add ${RELEASES_PATH} ${PACKAGE_PATH}${picturesOf(published).length ? ` ${PICTURES_PATH}` : ""}`,
       `git commit -m "chore(release): publish ${published.id}"`,
       `git tag v${published.id} HEAD   # right after that commit, on it`,
     ],

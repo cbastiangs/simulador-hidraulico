@@ -821,6 +821,13 @@ topics that match, opened. It explains the amber triangle and `Ideal`. The topic
 features stay in the code and come back with them; a screen's own help opens the manual at
 its section.
 
+**`Fricción C`** opens in the hose (owner, 2026-12-25, from a drawing;
+`HoseCalibrator.svelte`): the value with − and +, what the table says and `Volver a 24`
+when it was changed, then `Con una prueba en tu estación`. The two pressures and the flow
+start empty and no result shows until they are filled in: the old one opened with invented
+readings and offered to apply them. Length and height start from the hose. The result has
+three figures, which is all a station's gauges give, and that is the value applied.
+
 **Abbreviations are the CGBVP manual's** (owner, 2026-12-24): `PB` pump, `PP` nozzle, `PF`
 friction, `PE` height, `PS` fittings (manual p. 31, `PB = PP + PF ± PE + PS`), in every formula
 on screen. The ones from courses in English (PDP, NP, FL, EP, AL) appear only in the
@@ -1172,15 +1179,31 @@ React Joyride needs React.
 in each published version: "Nuevo" or "Corregido" per line, a date and the
 version id. It is not a developer changelog; commits stay in English.
 
-**When.** Once, the first time the app opens on a build with releases the
-person has not read: a dialog, "Novedades de esta versión", with at most
-the three newest unread versions and "Entendido". Closing it counts as read.
-A first visit (the tour not yet seen, whether it starts or a link only
-offers it) marks everything read and shows nothing: a new user meets the
-app, not its history. The tour always wins over the dialog. The full list
-is in **Ayuda → Novedades**. The About page also shows the version and
-published release notes. Read state is one value in this browser (`novedades.seen.v1`); a
-failed storage read or write only means the dialog may show again.
+**When** (owner, 2026-12-25; it was a dialog that opened by itself). The first time the
+app opens on a build with releases the person has not read, the bar at the bottom says
+`El simulador cambió.` with `Ver novedades`. It comes before `Abrimos tu tendida
+anterior`, never over a shared link's message or the tour, and counts as read once shown;
+`Ayuda` and `Novedades` in the menu say `nuevo` until the page is opened or the app is
+closed. A first visit marks everything read and says nothing: a new user meets the app,
+not its history. The About page also lists the published notes. Read state is one value in
+this browser (`novedades.seen.v1`); a failed read or write only means the bar may show
+again.
+
+**The page** (owner, 2026-12-25, from a drawing) is in `Ayuda`. The newest version is
+open: first its **highlights**, about five, each with its tag (`Nuevo` solid blue,
+`Corregido` outlined), a short bold title, one sentence and, for up to three of them, a
+picture; the rest are under `Más cambios`. Older versions are closed rows; their notes keep
+their published text, with the tag at the start.
+
+**Pictures** are for a screen whose look changed; most versions have none (owner,
+2026-12-25). They are captures of the app made while preparing a release: 724 × 264 px `.webp`,
+light theme, about 15 kB, in `static/novedades/`, so they work offline. `pnpm release
+--publish` refuses a missing one, one over 40 kB or a fourth, and takes the pictures off
+releases older than the newest three. Commit only the final ones: git keeps every version
+of a file. A highlight is an item with a `title`; `image` is optional.
+
+**A new version ready to use** is the same bar: `Hay una versión nueva.` with `Actualizar`
+and a way to close it. It waits while another message is there.
 
 **Going forward only.** The catalog starts empty on 2026-11-02; earlier work
 is not announced.
@@ -2559,7 +2582,8 @@ means reading instruments and correcting equipment—not picking a radio button.
 
 ### Station Hose Calibration, Target-Flow Planning & Standpipe Showcase (Act I.5, 2026-12-18)
 
-- **Hose Flow-Test Calibrator (`HoseCalibrator.svelte`):** Inside the hose
+- **Hose Flow-Test Calibrator (`HoseCalibrator.svelte`; its screen was replaced
+  2026-12-25, §6 `Fricción C`):** Inside the hose
   section inspector, a collapsible calibrator takes a station's real flow-test
   readings (`P_bomba`, `P_pitón`, `Q`, `L`, `desnivel`), solves the hose's
   measured friction coefficient `C = FL / ((Q/100)² · (L_ft/100))`, reports its

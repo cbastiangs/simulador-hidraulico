@@ -5,7 +5,8 @@ import { readText, writeText } from "../state/storage.ts";
 // `pnpm release` maintains. Drafts (published_at null) are never shown.
 // Whether a person has read them lives in this browser only.
 
-export type ReleaseItem = { kind: "new" | "fix"; text: string; href?: string };
+/** With a title it is a highlight, shown first; `image` is its picture in static/novedades/. */
+export type ReleaseItem = { kind: "new" | "fix"; text: string; href?: string; title?: string; image?: string };
 export type Release = { id: string; date: string; published_at: string | null; items: ReleaseItem[] };
 
 const SEEN = "releasesSeen";
@@ -53,8 +54,8 @@ export function unreadOnOpen(firstVisit: boolean): Release[] {
   return releases.filter((r) => seen === null || compareIds(r.id, seen) > 0).slice(0, SUMMARY_LIMIT);
 }
 
-/** "2 nov 2026": the release's calendar date, read as a date (no time zone shift). */
+/** "2 de noviembre de 2026": the release's calendar date, read as a date (no time zone shift). */
 export function releaseDate(r: Release): string {
   const [y, m, d] = r.date.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString("es-PE", { day: "numeric", month: "long", year: "numeric" });
 }

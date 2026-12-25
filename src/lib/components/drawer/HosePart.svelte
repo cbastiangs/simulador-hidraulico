@@ -84,7 +84,7 @@
   <button type="button" class="st-link" aria-expanded={calibrating} onclick={() => (calibrating = !calibrating)}>{s.frictionCoefficient}, {s.hoseSizeId ? "publicado" : "a mano"} <Icon name={calibrating ? "up" : "down"} size={18} /></button>
 </Row>
 {#if calibrating}
-  <Row {up} edge><div class="wide older"><HoseCalibrator section={s} riseM={rise} methodId={scenario.methodId} onApplyC={(c) => onIntent({ kind: "set-section-c", ...at, frictionCoefficient: c })} onResetHose={setHose} /></div></Row>
+  <Row {up} edge><div class="wide">{#key [s.id, u.pressure, u.flow, u.length].join()}<HoseCalibrator section={s} riseM={rise} methodId={scenario.methodId} onApplyC={(c) => onIntent({ kind: "set-section-c", ...at, frictionCoefficient: c })} onResetHose={setHose} />{/key}</div></Row>
 {/if}
 <Row {up} edge height={54}>
   <button type="button" class="st-pill" disabled={split !== null} title={split ?? undefined} onclick={() => onIntent({ kind: "action", id: "hose.split", target, line: view.path, requiredPsi: null })}>Dividir en dos</button>

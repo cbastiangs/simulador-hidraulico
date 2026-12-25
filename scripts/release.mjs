@@ -34,7 +34,7 @@ function loadCommits() {
 }
 
 function printItems(items) {
-  for (const item of items) console.log(`    [${item.kind}] ${item.text}${item.href ? ` -> ${item.href}` : ""}`);
+  for (const item of items) console.log(`    [${item.kind}] ${item.title ? `${item.title}: ` : ""}${item.text}${item.href ? ` -> ${item.href}` : ""}${item.image ? ` (${item.image})` : ""}`);
 }
 
 function printUncovered(uncovered) {

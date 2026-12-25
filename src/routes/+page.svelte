@@ -431,11 +431,13 @@
   // `Vista` (UX.md §6): changes no number; remembered per browser.
   const showGauges = $derived(viewPrefs.showGauges);
   const trueScale = $derived(viewPrefs.trueScale);
-  // Novedades (UX.md §8.6): once after an update, or from the menu.
-  let novedadesOpen = $state(false);
+  // Novedades (UX.md §8.6): said once after an update, and marked in the menu until read.
   let unread = $state<Release[]>([]);
-  function openNovedades() { unread = []; novedadesOpen = true; }
-  function closeNovedades() { novedadesOpen = false; unread = []; markSeen(); }
+  function readNews() { unread = []; markSeen(); }
+  function sayNews() {
+    say("El simulador cambió.", { label: "Ver novedades", run: () => { notice = ""; noticeAction = null; menuStart = "news"; menuOpen = true; } });
+    markSeen();
+  }
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
   const referenceNetwork = $derived(comparing && network ? solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing) : null);
   const comparisonResult = $derived(comparing ? referenceNetwork ? pathReading(referenceNetwork.root, view.path) : solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing).root.result : null);
@@ -464,7 +466,7 @@
 
   let menuOpen = $state(false);
   /** The menu opens at its first page, or at the text the browser would not copy. */
-  let menuStart = $state<"main" | "copy" | "manual">("main");
+  let menuStart = $state<"main" | "copy" | "manual" | "news">("main");
   function openPicker(group?: PickerGroup) {
     picker.show(group ?? (activeSpecial ? "special" : activeDocument.exercise ? "practices" : "examples"));
   }
@@ -589,9 +591,10 @@
       unread = unreadOnOpen(!tourSeen());
       // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
       if (drillAsked) return;
-      if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
+      // What is new comes before it: the example is always in `Abrir o guardar`.
+      if (!linked && unread.length > 0) sayNews();
+      else if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
-      else if (unread.length > 0) novedadesOpen = true;
     });
     const changed = () => openLink(true);
     addEventListener("hashchange", changed);
@@ -874,7 +877,6 @@
     reset: { label: "Reiniciar esta tendida", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
     help: [
       { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
-      { label: "Novedades", run: openNovedades },
     ],
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
@@ -1200,8 +1202,9 @@
 {/snippet}
 {#snippet layText(mode: "copy" | "paste")}<ScenarioText {mode} text={textCopy} onOpen={openPasted} />{/snippet}
 {#snippet pumpTable()}<PumpTable line={lineScenario} {idealPsi} />{/snippet}
+{#snippet news()}<Novedades {unread} onRead={readNews} />{/snippet}
 {#snippet manual()}<FieldManual at={menuStart === "manual" ? manualSection : null} />{/snippet}
-<MainMenu {settings} {pumpTable} {layText} {manual} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+<MainMenu {settings} {pumpTable} {layText} {manual} {news} unread={unread.length > 0} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1219,7 +1222,7 @@
   onOpenSaved={(s) => loadShared(s, true)}
 />
 {#if notice}
-  <div class="notice st" class:beside={wide && split} role="status" bind:this={noticeBox}>
+  <div class="st st-bar" class:beside={wide && split} role="status" bind:this={noticeBox}>
     <span>{notice}</span>
     {#if noticeAction}<button type="button" class="st-pill" onclick={noticeAction.run}>{noticeAction.label}</button>{/if}
   </div>
@@ -1232,7 +1235,6 @@
 {/key}
 {/if}
 
-<Novedades open={novedadesOpen} {unread} onClose={closeNovedades} />
 {#if drillsDialog.Component}
   <drillsDialog.Component
     open={drillsOpen}
@@ -1264,7 +1266,7 @@
   />
 {/if}
 
-<UpdateBanner />
+<UpdateBanner beside={wide && split} wait={!!notice} />
 
 <style>
   /* Layout by width: docs/UX.md §6. */
@@ -1449,12 +1451,6 @@
   }
   .plt-btn:hover { color: #fff; border-color: var(--accent); }
   /* A brief message: a filled sign at the bottom, clear of the header and the drawer. */
-  .notice { position: fixed; left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: min(640px, calc(100vw - 40px)); min-height: 56px; padding: 6px 16px; border: 2.5px solid var(--street-sign); border-radius: 6px; background: var(--street-ink); color: var(--street-sign); font-weight: 600; }
-  .notice.beside { max-width: min(640px, calc(100vw - 376px)); }
-  .notice:has(button) { padding-right: 7px; }
-  .notice span { min-width: 0; overflow-wrap: anywhere; }
-  .notice .st-pill { flex: none; border-color: var(--street-sign); background: none; }
-  @media (max-width: 639px) { .notice { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: none; } }
 
   .lazy-note, .lazy-err {
     margin: 0;

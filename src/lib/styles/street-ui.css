@@ -50,7 +50,15 @@
 .st-menu { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; padding: 0; border: 0; background: none; font-size: 21px; font-weight: 600; text-align: left; text-decoration: none; color: inherit; }
 .st-warn { display: flex; align-items: flex-start; gap: 6px; }
 .st-warn > svg { flex: none; margin-top: -1px; }
+/* The dark bar at the bottom: a short message and what to do about it. */
+.st-bar { position: fixed; left: 20px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: min(640px, calc(100vw - 40px)); min-height: 56px; padding: 6px 16px; border: 2.5px solid var(--street-sign); border-radius: 6px; background: var(--street-ink); color: var(--street-sign); font-weight: 600; }
+.st-bar.beside { max-width: min(640px, calc(100vw - 376px)); }
+.st-bar:has(button) { padding-right: 7px; }
+.st-bar span { min-width: 0; overflow-wrap: anywhere; }
+.st-bar .st-pill { border-color: var(--street-sign); background: none; }
+@media (max-width: 639px) { .st-bar { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: none; } }
 .st-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (hover: hover) {
+  .st.st-bar :is(.st-pill, .st-icon):hover:not(:disabled) { background: color-mix(in srgb, var(--street-sign) 18%, var(--street-ink)) !important; }
   .st :is(.st-round, .st-pill:not(.on, .fix), .st-icon, .st-menu):hover:not(:disabled) { background: color-mix(in srgb, var(--street-ink) 10%, var(--street-sign)); }
 }

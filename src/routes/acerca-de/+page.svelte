@@ -123,7 +123,7 @@
             <summary>{release.id} · {releaseDate(release)}</summary>
             <ul>
               {#each release.items as item}
-                <li>{item.text}{#if item.href} <a href={item.href}>Ver detalle</a>{/if}</li>
+                <li>{#if item.title}<strong>{item.title}.</strong> {/if}{item.text}{#if item.href} <a href={item.href}>Ver detalle</a>{/if}</li>
               {/each}
             </ul>
           </details>
