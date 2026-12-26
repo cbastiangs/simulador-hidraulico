@@ -88,9 +88,6 @@ const DEVICE_OF: Partial<Record<PieceId, WyeDevice>> = { wye: "wye", trifurca: "
 
 export const isAdding = (piece: PieceId) => piece !== "eraser";
 
-const sectionsFull = (tree: Scenario): branch.BranchReason | null =>
-  branch.totalSections(tree) >= branch.BRANCH_LIMITS.sections ? "section-limit" : null;
-
 /** The line's hoses between wyes: the first and one-past-last section of the run holding section `i`. */
 function runOf(view: LineView, i: number) {
   const wyes = view.junctions.map((j) => j.joint);
@@ -115,7 +112,7 @@ export function spotsFor(piece: PieceId, view: LineView, tree: Scenario): SpotOp
   const hose = HOSE_OF[piece];
   const device = DEVICE_OF[piece];
   if (hose) {
-    const full = sectionsFull(tree);
+    const full = branch.sectionLimit(tree);
     for (let j = 0; j <= n; j++) out.push({ spot: { kind: "joint", index: j }, label: { kind: "add-hose", position: jointPosition(view, j) }, blocked: full });
     for (const jn of junctions) {
       const behind = jn.outlets.filter((o) => !o.active);

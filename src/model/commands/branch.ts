@@ -254,6 +254,10 @@ function maxWyeDepth(segment: ScenarioSegment): number {
 
 export const totalSections = (scenario: Scenario) => flattenSegments(scenario).reduce((sum, { segment }) => sum + segment.sections.length, 0);
 
+/** Why the lay can't take one more hose, or null. */
+export const sectionLimit = (tree: Scenario): BranchReason | null =>
+  totalSections(tree) >= BRANCH_LIMITS.sections ? "section-limit" : null;
+
 /** The segment holding the line's coupling `joint` (1 … its hoses), and its index in it. */
 function jointOwner(view: LineView, joint: number): { path: BranchPath; at: number } | null {
   if (joint < 1) return null;

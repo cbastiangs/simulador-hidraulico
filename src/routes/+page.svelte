@@ -33,9 +33,10 @@
   import Novedades from "$lib/components/Novedades.svelte";
   import { markSeen, unreadOnOpen, type Release } from "$lib/novedades.ts";
   import { tankMinutes } from "$hydraulics/tank.ts";
-  import { downloadScenario } from "$lib/library.ts";
+  import { downloadJson, downloadScenario } from "$lib/library.ts";
   import ReadingCards from "$lib/components/ReadingCards.svelte";
   import Results from "$lib/components/results/Results.svelte";
+  import SaveRow from "$lib/components/strip/SaveRow.svelte";
   import Strip from "$lib/components/strip/Strip.svelte";
   import { GuideRun } from "$lib/guide-run.svelte.ts";
   import { changeTags, changeText } from "$lib/format/xray.ts";
@@ -66,7 +67,7 @@
     type OperatingCliff,
     type PinnedSnapshot,
   } from "../model/selectors/xray.ts";
-  import { parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
+  import { layKey, parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
   import PracticeSummary from "$lib/components/PracticeSummary.svelte";
@@ -75,7 +76,8 @@
   import type { CanvasTools } from "$lib/canvas/tools.ts";
   import type { ExerciseIntent } from "../model/commands/exercise.ts";
   import { exerciseReasonText, intentReasonText } from "$lib/format/intents.ts";
-  import { getWorkspace, type SaveState } from "../state/workspace.svelte.ts";
+  import { getWorkspace, type SaveState, type SaveTrouble } from "../state/workspace.svelte.ts";
+  import { workingText } from "../state/storage.ts";
   import { setCompare, setTheme, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
   import { sceneSession, specialScenarioTitle, type SpecialScenarioId } from "../state/session.svelte.ts";
 
@@ -534,15 +536,15 @@
     notice = "";
     noticeAction = null;
   }
-  /** A scenario from outside becomes what Reiniciar returns to; a paste is an undo step, a link opens fresh. */
-  function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null) {
+  /** A scenario from outside becomes what Reiniciar returns to, and is an undo step when it replaces another. */
+  function loadShared(next: AppDocument, undoable: boolean, preset: string | null = null, keep = true) {
     sceneSession.specialScenario = null;
     // A notice about the lay being replaced (e.g. "Tendida anterior") must not outlive it.
     clearTimeout(noticeTimer);
     notice = "";
     noticeAction = null;
     pauseClock();
-    workspace.load(next, undoable, preset);
+    workspace.load(next, undoable, preset, keep);
     practiceOpen = NFA_PRACTICE && !!next.exercise;
     selectedPath = [];
     opened += 1;
@@ -553,7 +555,7 @@
   /** The address asked for a drill, which is not offered: its notice is not covered by another. */
   let drillAsked = false;
   /** Opens the lay a link names; false when the address names none. */
-  async function openLink(undoable: boolean) {
+  async function openLink() {
     const fragment = location.hash;
     if (!fragment) return false;
     const drillMatch = fragment.match(/^#simulacro=([a-z0-9-]+)$/i);
@@ -576,11 +578,16 @@
     try {
       const next = await share.fromFragment(fragment);
       if (!next) return false;
-      loadShared(next, undoable);
+      // The person's own lay is opened first, so that the link's replaces it as one step that can be undone.
+      // It also stays the stored one until the link's is edited: closing the page loses nothing.
+      const mine = workspace.ready || boot();
+      const same = mine && layKey(next) === layKey(activeDocument);
+      loadShared(next, mine, null, !mine);
       opened = true;
       // A first visit by a link is offered the tour rather than shown it over the lay it was sent (UX.md §8.4).
       // The header names the lay, so the notice does not repeat it.
-      if (tourSeen()) say("Tendida abierta desde el enlace");
+      if (mine && !same) say("Tendida abierta desde el enlace", { label: "Volver a la mía", run: () => { notice = ""; noticeAction = null; undo(); } });
+      else if (tourSeen()) say("Tendida abierta desde el enlace");
       else say("Tendida abierta desde el enlace. ¿Primera vez aquí?", TOUR_OFFER);
     } catch (error) {
       say(error instanceof share.ShareError ? error.message : "No se pudo abrir el enlace.");
@@ -596,16 +603,17 @@
     noticeAction = null;
     touring = true;
   }
+  /** Opens the lay left here last time, and starts saving; whether there was one. */
+  function boot(): boolean {
+    const restored = workspace.restore();
+    workspace.finishBoot();
+    return restored;
+  }
   $effect(() => {
     untrack(async () => {
       const wasReady = workspace.ready;
-      const linked = await openLink(false);
-      let restored = false;
-      if (!workspace.ready) {
-        // A first visit opens the linked lay first; the probe still protects corrupt bytes.
-        restored = workspace.restore(!linked);
-        workspace.finishBoot();
-      }
+      const linked = await openLink();
+      const restored = !workspace.ready && boot();
       // A first visit gets the tour (or its offer), never the history of changes.
       unread = unreadOnOpen(!tourSeen());
       // A reopened lay is named, with the way back to the starting example (UX.md "Guided scenarios").
@@ -615,7 +623,7 @@
       else if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
       if (!wasReady && !linked && !restored && !tourSeen()) startTour();
     });
-    const changed = () => openLink(true);
+    const changed = () => openLink();
     addEventListener("hashchange", changed);
     return () => removeEventListener("hashchange", changed);
   });
@@ -909,8 +917,18 @@
   const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * (inSpace ? 0.78 : 0.44), viewportHeight * (inSpace ? 0.37 : 0.4)))));
   // While typing on a phone the keyboard takes half the window; the cards give way.
   const typing = $derived(phone && keyboardBottom > 100);
-  const layStrip = $derived(showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
-  const panelStrip = $derived(panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
+  // The lay is not being kept: said on both screens until it is, or until it is hidden (UX.md §10.13).
+  let troubleHidden = $state<SaveTrouble | null>(null);
+  const downloadUnreadable = () => {
+    try {
+      downloadJson(workingText() ?? "", "tendida-anterior.json");
+    } catch {
+      say("Este navegador no deja leerla.");
+    }
+  };
+  const trouble = $derived(workspace.saveTrouble === troubleHidden ? null : workspace.saveTrouble);
+  const layStrip = $derived(!!trouble || showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
+  const panelStrip = $derived(!!trouble || panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
 </script>
 
 <svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
@@ -941,9 +959,13 @@
   <DischargeComparison values={dischargeValues} baseline={baselineValues} canCapture={scenario.discharges?.[1]?.open === false} onCapture={captureDischargeBaseline} pump={scenario.source.pump} status={pumpResult.pump?.status} />
 {/snippet}
 
+{#snippet saving()}
+  {#if trouble}<SaveRow {trouble} onDownload={downloadUnreadable} onForget={() => workspace.forgetUnreadable()} onSave={() => downloadScenario(activeDocument)} onHide={() => (troubleHidden = trouble)} />{/if}
+{/snippet}
+
 <!-- The guide, the comparison and near limits: joined under the cards on a computer, atop the list on a phone. -->
 {#snippet strip(withGuide: boolean, limits: readonly OperatingCliff[])}
-  <Strip guide={withGuide ? guide : null} run={guideRun} {compare} {limits} stacked={phone} extra={dischargePractice ? discharges : undefined} onSaveAgain={updatePinA} onStopComparing={clearPinA} onLimit={showLimit} />
+  <Strip saving={trouble ? saving : undefined} guide={withGuide ? guide : null} run={guideRun} first={layView ? 0 : 1} {compare} {limits} stacked={phone} extra={dischargePractice ? discharges : undefined} onSaveAgain={updatePinA} onStopComparing={clearPinA} onLimit={showLimit} />
 {/snippet}
 
 {#snippet notices()}

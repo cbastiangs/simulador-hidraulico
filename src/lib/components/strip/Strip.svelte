@@ -11,9 +11,13 @@
   // What there is to say about the lay (UX.md §6), a row each: its guide, the
   // comparison, and a limit that is close. Joined under the cards on a
   // computer; at the top of the list on a phone.
-  let { guide = null, run = null, compare = null, limits = [], stacked = false, extra, onSaveAgain, onStopComparing, onLimit }: {
+  let { saving, guide = null, run = null, first = 0, compare = null, limits = [], stacked = false, extra, onSaveAgain, onStopComparing, onLimit }: {
+    /** The open lay is not being kept. */
+    saving?: Snippet;
     guide?: Guide | null;
     run?: GuideRun | null;
+    /** The guide's first page on this screen. */
+    first?: number;
     compare?: { with: string; text: string } | null;
     limits?: readonly OperatingCliff[];
     /** A phone: the text above its buttons. */
@@ -27,7 +31,8 @@
 </script>
 
 <section class="strip st" class:stacked aria-label="Guía, comparación y límites">
-  {#if guide && run}<GuideRow {guide} {run} {stacked} />{/if}
+  {@render saving?.()}
+  {#if guide && run}<GuideRow {guide} {run} {first} {stacked} />{/if}
   {@render extra?.()}
   {#if compare}
     <div class="line">

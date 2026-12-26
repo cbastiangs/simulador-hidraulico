@@ -8,7 +8,13 @@
 
   // A lay's guide, one step at a time (UX.md §6). With a question the guess
   // comes first and the answer waits for the last page ("Predict first").
-  let { guide, run, stacked = false }: { guide: Guide; run: GuideRun; stacked?: boolean } = $props();
+  let { guide, run, first = 0, stacked = false }: {
+    guide: Guide;
+    run: GuideRun;
+    /** The first page shown on this screen. */
+    first?: number;
+    stacked?: boolean;
+  } = $props();
 
   const pages = $derived(guidePages(guide));
   const page = $derived(pages[Math.min(run.page, pages.length - 1)]);
@@ -23,7 +29,7 @@
     if (!root) return;
     // The pressed button may be gone; the keyboard goes on from the new page.
     if (root.contains(document.activeElement) && !(document.activeElement as HTMLButtonElement).disabled) return;
-    for (const next of ["[data-next]:not(:disabled)", ".choices button:not(:disabled)", "[data-back]"]) {
+    for (const next of ["[data-next]:not(:disabled)", ".choices button:not(:disabled)", "[data-back]:not(:disabled)"]) {
       const button = root.querySelector<HTMLElement>(next);
       if (button) return button.focus();
     }
@@ -34,7 +40,7 @@
   <button type="button" class="st-icon" aria-label="Ocultar la guía" onclick={() => (run.hidden = true)}><Icon name="close" size={22} /></button>
 {/snippet}
 {#snippet arrows()}
-  <button type="button" class="st-round" data-back aria-label="Anterior" onclick={() => go(run.page - 1)}><Icon name="left" /></button>
+  <button type="button" class="st-round" data-back aria-label="Anterior" disabled={run.page <= first} onclick={() => go(run.page - 1)}><Icon name="left" /></button>
   <button type="button" class="st-round" data-next aria-label={pages[run.page + 1]?.kind === "result" ? "Ver el resultado" : "Paso siguiente"} disabled={run.page >= pages.length - 1} onclick={() => go(run.page + 1)}><Icon name="right" /></button>
 {/snippet}
 

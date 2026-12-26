@@ -202,3 +202,19 @@ test("exercise intents add, clamp, assign and remove, with closed failures", () 
   const removed = runExerciseIntent(assigned.doc, { kind: "remove-exercise" });
   assert.equal(removed.doc.exercise, undefined);
 });
+
+test("no edit leaves more than the 100 hoses a lay may have", () => {
+  // Such a lay is refused by the parser, so it could be neither saved nor opened again.
+  const one = preset("linea-basica.json");
+  const hose = one.sections[0];
+  const full = parseScenario({ ...one, sections: Array.from({ length: 100 }, (_, i) => ({ ...hose, id: `h${i}`, hoseSizeId: hose.hoseSizeId })) });
+  const at = (id, target) => runIntent(full, { kind: "action", id, target, line: [], requiredPsi: null });
+  const section = { kind: "section", id: "h40" };
+  for (const [id, target] of [
+    ["hose.insert-before", section], ["hose.insert-after", section], ["hose.split", section],
+    ["joint.insert", { kind: "joint", id: "h40" }], ["pump.insert-at-outlet", { kind: "pump" }],
+  ]) assert.deepEqual(at(id, target), { ok: false, reason: "section-limit" }, id);
+  // Taking one out still works, and leaves room for another.
+  const less = ok(at("hose.join-next", section)).scenario;
+  assert.equal(ok(runIntent(less, { kind: "action", id: "hose.split", target: section, line: [], requiredPsi: null })).scenario.sections.length, 100);
+});

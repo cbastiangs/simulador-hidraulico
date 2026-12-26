@@ -23,7 +23,7 @@ import {
 import { drillById, type DrillDefinition } from "../model/drills.ts";
 import { intentKey, runIntent, type Intent, type IntentOutcome } from "../model/commands/intents.ts";
 import { exerciseIntentKey, runExerciseIntent, type ExerciseIntent, type ExerciseOutcome } from "../model/commands/exercise.ts";
-import { readWorking, saveWorking } from "./storage.ts";
+import { forgetWorking, readWorking, saveWorking, StorageError } from "./storage.ts";
 
 export type DispatchResult = {
   outcome: IntentOutcome;
@@ -37,6 +37,9 @@ export type SaveState =
   | "pending"
   | "restore-failed"
   | "save-failed";
+
+/** The open lay is not being kept: the one stored before cannot be read, or this browser refuses to save. */
+export type SaveTrouble = "unreadable" | "failed";
 
 export type PracticeGuesses = {
   areaGuessM2: number | null;
@@ -105,6 +108,7 @@ export class Workspace {
   private baselineDischarge = $state.raw<DischargeBaseline | null>(null);
   private bootReady = $state(false);
   private status = $state<SaveState>("restoring");
+  private problem = $state<SaveTrouble | null>(null);
 
   readonly guesses = $state<PracticeGuesses>(emptyGuesses());
 
@@ -154,6 +158,11 @@ export class Workspace {
     return this.status;
   }
 
+  /** Set while the open lay is not being kept; unlike `saveState`, it does not change with every edit. */
+  get saveTrouble(): SaveTrouble | null {
+    return this.problem;
+  }
+
   get practiceEpoch(): number {
     return this.epoch;
   }
@@ -195,15 +204,12 @@ export class Workspace {
     return idx === null ? null : (this.liveTimeline.frames[idx] ?? null);
   }
 
-  restore(useSaved = true): boolean {
+  /** Opens the lay left here last time; false when there is none that can be read. */
+  restore(): boolean {
     if (this.bootReady) return false;
     try {
       const saved = readWorking();
       if (!saved) return false;
-      if (!useSaved) {
-        this.status = "saved";
-        return false;
-      }
       this.active = saved;
       this.baseline = saved;
       this.preset = null;
@@ -212,11 +218,27 @@ export class Workspace {
       this.runState = startRun(saved.scenario.source.tank);
       this.status = "saved";
       return true;
-    } catch {
+    } catch (error) {
+      // A browser that keeps nothing has nothing to protect: the first save says so.
+      if (error instanceof StorageError && error.code === "access") return false;
       this.autosaveLocked = true;
       this.status = "restore-failed";
+      this.problem = "unreadable";
       return false;
     }
+  }
+
+  /** Gives up the stored lay that cannot be read, so the open one is kept from now on. */
+  forgetUnreadable(): void {
+    if (!this.autosaveLocked) return;
+    try {
+      forgetWorking();
+    } catch {
+      return;
+    }
+    this.autosaveLocked = false;
+    this.problem = null;
+    this.scheduleSave();
   }
 
   finishBoot(): void {
@@ -233,8 +255,10 @@ export class Workspace {
       this.dirty = false;
       this.lastSavedAt = Date.now();
       this.status = "saved";
+      this.problem = null;
     } catch {
       this.status = "save-failed";
+      this.problem = "failed";
     }
   }
 
@@ -289,7 +313,9 @@ export class Workspace {
     return outcome;
   }
 
-  load(next: AppDocument, undoable: boolean, presetId: string | null = null): void {
+  /** `keep` false: what is stored stays the lay that was open before, until this one is edited. */
+  load(next: AppDocument, undoable: boolean, presetId: string | null = null, keep = true): void {
+    if (!keep) this.persist();
     if (undoable) this.remember(true);
     else this.past = [];
     this.future = [];
@@ -306,7 +332,7 @@ export class Workspace {
     this.clearPractice(true);
     this.runState = startRun(next.scenario.source.tank);
     this.liveTimeline = emptyTimeline();
-    this.scheduleSave();
+    if (keep) this.scheduleSave();
   }
 
   undo(): "context" | "edit" | null {

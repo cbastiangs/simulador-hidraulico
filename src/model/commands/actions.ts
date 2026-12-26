@@ -1,5 +1,5 @@
 import type { LineData, Scenario } from "../../hydraulics/scenario.ts";
-import { insertWyeAtJoint, wyeLimit, type BranchReason } from "./branch.ts";
+import { insertWyeAtJoint, sectionLimit, wyeLimit, type BranchReason } from "./branch.ts";
 import * as edit from "./edit.ts";
 import { jointIndex, sectionIndex, type Selection } from "../selection.ts";
 import { anchorAt, type LineView } from "../line.ts";
@@ -164,7 +164,7 @@ export const ACTIONS: Action[] = [
     label: "insert-section-before",
     on: ["section"],
     menu: true,
-    blocked: (c) => blockedAt(c),
+    blocked: (c) => blockedAt(c, (c) => sectionLimit(c.tree)),
     run: (c) => runAt(c, (i) => insertAt(c, i)),
   },
   {
@@ -173,7 +173,7 @@ export const ACTIONS: Action[] = [
     label: "insert-section-after",
     on: ["section"],
     menu: true,
-    blocked: (c) => blockedAt(c),
+    blocked: (c) => blockedAt(c, (c) => sectionLimit(c.tree)),
     run: (c) => runAt(c, (i) => insertAt(c, i + 1)),
   },
   {
@@ -183,7 +183,7 @@ export const ACTIONS: Action[] = [
     on: ["section"],
     quick: true,
     menu: true,
-    blocked: (c) => blockedAt(c, (c, i) => (c.view.line.sections[i].lengthM < 2 ? "section-too-short" : null)),
+    blocked: (c) => blockedAt(c, (c, i) => (c.view.line.sections[i].lengthM < 2 ? "section-too-short" : sectionLimit(c.tree))),
     run: (c) =>
       runAt(c, (i) => ({
         line: edit.splitSection(c.view.line, i),
@@ -235,7 +235,7 @@ export const ACTIONS: Action[] = [
     label: "insert-section-at-joint",
     on: ["joint"],
     menu: true,
-    blocked: (c) => blockedAt(c),
+    blocked: (c) => blockedAt(c, (c) => sectionLimit(c.tree)),
     run: (c) => runAt(c, (i) => insertAt(c, i)),
   },
   {
@@ -323,7 +323,7 @@ export const ACTIONS: Action[] = [
     label: "insert-section-at-outlet",
     on: ["pump"],
     menu: true,
-    blocked: (c) => (c.view.line.sections.length ? null : "line-needs-a-section"),
+    blocked: (c) => (c.view.line.sections.length ? sectionLimit(c.tree) : "line-needs-a-section"),
     run: (c) => insertAt(c, 0),
   },
   {

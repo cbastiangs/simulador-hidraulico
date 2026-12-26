@@ -179,8 +179,20 @@ function piecesBlocked(piece: PieceId, spot: Spot, view: LineView, tree: Scenari
   return spotsFor(piece, view, tree).find((option) => same(option.spot, spot))?.blocked ?? null;
 }
 
-/** Runs one edit against a parsed scenario. Pure: no persistence, no view state. */
+/**
+ * Runs one edit against a parsed scenario. Pure: no persistence, no view state.
+ * Whatever the edit, none leaves more hoses than a lay may have: such a lay
+ * could not be saved or opened again.
+ */
 export function runIntent(scenario: Scenario, intent: Intent): IntentOutcome {
+  const outcome = runEdit(scenario, intent);
+  if (outcome.ok && outcome.scenario && branch.totalSections(outcome.scenario) > Math.max(branch.BRANCH_LIMITS.sections, branch.totalSections(scenario))) {
+    return failed("section-limit");
+  }
+  return outcome;
+}
+
+function runEdit(scenario: Scenario, intent: Intent): IntentOutcome {
   switch (intent.kind) {
     case "action": {
       const view = viewOf(scenario, intent.line);

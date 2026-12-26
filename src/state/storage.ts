@@ -107,6 +107,13 @@ export function readWorking(storage?: StorageAdapter): AppDocument | null {
   return text === null || text === "" ? null : parseDocument(decode("working", text));
 }
 
+/** The stored lay as it is, for one that cannot be read. */
+export const workingText = (storage?: StorageAdapter): string | null => read("working", storage);
+
+export function forgetWorking(storage?: StorageAdapter): void {
+  write("working", "", storage);
+}
+
 export function saveWorking(doc: AppDocument, storage?: StorageAdapter): void {
   writeJson("working", portableDocument(parseDocument(doc)), storage);
 }

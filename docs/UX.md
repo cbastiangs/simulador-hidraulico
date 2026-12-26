@@ -579,7 +579,7 @@ and dropped: the pump was edited in two places and line settings in three.
   the scenario travels (the lay, method, floor height, fittings mode),
   never Ajustes › Vista. A link carries the document in the URL's
   fragment (`src/lib/share.ts`), so it reaches no server and works
-  offline. Opening one loads it with a fresh history, says so in a
+  offline. Opening one is one undo step over the lay that was open, says so in a
   notice, and clears the address, which would go stale with the first
   edit. "Pegar escenario…" opens a box that takes the copied text or a
   link, and says in Spanish why it won't open. Where the browser keeps
@@ -1879,7 +1879,17 @@ steps. Refilling also sets the scenario's starting level to capacity.
 
 Escenario offers Mis líneas, autosave status and JSON file import/export.
 Named local copies can be opened, renamed, duplicated and deleted; deletion
-offers undo. A share link takes precedence over the last local working lay.
+offers undo. A share link opens over the last working lay as one step that can be
+undone, and its notice offers `Volver a la mía` (owner, 2026-12-26). The last
+working lay stays the stored one until the link's is edited, so closing the page
+loses nothing.
+
+**Not being kept** (2026-12-26). While the open lay is not being saved, both
+screens say so in the first row under the cards, with the way to keep it:
+`Guardar en un archivo` when the browser refuses, `Descargarla` or `Olvidarla`
+when the lay stored before cannot be read. The row goes once saving works, or
+with its ×. No edit goes past the 100 hoses a lay may have: such a lay could not
+be saved or opened.
 Storage failure is visible and leaves file export available. These are
 browser-local saves, not accounts or cloud storage. Teaching presets show
 one question and one suggested action in the line panel (superseded
