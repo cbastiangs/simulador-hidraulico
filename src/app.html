@@ -14,6 +14,29 @@
         var t = localStorage.getItem("view.theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch {}
+      // A file of the first load that never comes, or takes too long: the splash says so.
+      // After it, each part that is fetched when it opens answers for itself.
+      (function () {
+        var root = document.documentElement;
+        function open() { return document.querySelector(".app, .about-page"); }
+        // The page's own styles come first in the head, up to the last one named by its number;
+        // the rest are of parts that open later. A lost one of those is taken out, so its part fetches it again.
+        function needed(link) {
+          var links = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
+          return links.slice(links.indexOf(link)).some(function (l) { return /\/\d+\.[^/]+\.css$/.test(l.href); });
+        }
+        function missing(e) {
+          var from = e.target;
+          if (!from || from.tagName !== "LINK" || from.rel !== "stylesheet") return;
+          if (needed(from)) root.dataset.load = "failed";
+          else from.remove();
+        }
+        addEventListener("error", missing, true);
+        addEventListener("load", function () { removeEventListener("error", missing, true); });
+        // A script: the app may still open without it.
+        addEventListener("unhandledrejection", function () { if (!open()) root.dataset.load = root.dataset.load || "stuck"; });
+        setTimeout(function () { if (!open()) root.dataset.load = root.dataset.load || "slow"; }, 12000);
+      })();
     </script>
     <style>
       /* Splash until the app mounts (+layout.ts: no server render). Colours from app.css tokens. */
@@ -37,7 +60,12 @@
       html[data-theme="dark"] #splash strong { color: #eaf0f6; }
       html[data-theme="dark"] #splash .bar { background: #2a3542; }
       html[data-theme="dark"] #splash .bar::after { background: #4c9aff; }
-      body:has(.app, .about-page) #splash { display: none; }
+      #splash p { margin: 0; }
+      #splash button { height: 44px; padding: 0 20px; border: 2px solid currentColor; border-radius: 22px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+      #splash :is(.slow, .failed, button) { display: none; }
+      html[data-load="slow"] #splash :is(.slow, button), html:is([data-load="failed"], [data-load="stuck"]) #splash :is(.failed, button) { display: block; }
+      html[data-load] #splash .loading, html:is([data-load="failed"], [data-load="stuck"]) #splash .bar { display: none; }
+      html:not([data-load="failed"]) body:has(.app, .about-page) #splash { display: none; }
     </style>
     %sveltekit.head%
   </head>
@@ -45,7 +73,10 @@
     <div id="splash" role="status">
       <strong>Simulador hidráulico</strong>
       <div class="bar"></div>
-      <span>Cargando…</span>
+      <p class="loading">Cargando…</p>
+      <p class="slow">Está tardando más de lo normal.</p>
+      <p class="failed">No cargó completo. Revisa tu conexión.</p>
+      <button type="button" onclick="location.reload()">Volver a cargar</button>
       <noscript>Activa JavaScript para usar el simulador.</noscript>
     </div>
     <div style="display: contents">%sveltekit.body%</div>
