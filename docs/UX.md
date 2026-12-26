@@ -1138,54 +1138,47 @@ actions; "inspector" = the side column (desktop) or the sheet at full.
 | | calculation, concepts | below the canvas | sheet, full |
 | Help | reference and welcome tour | Ayuda (?) | Ayuda (?) |
 
-### 8.4 Welcome tour (owner, 2026-10-18; replaces the 2026-10-15 steps)
+### 8.4 Welcome tour (owner, 2026-12-26; replaces the 2026-10-18 steps)
+
+**What it is.** One short story done by hand, not a description of the
+screen: the nozzle goes up, it runs short of pressure, the pump makes up for
+it, and a wider hose wastes less. What each part of the screen is for is a
+different need and gets its own entry in `Ayuda` (`Conoce la pantalla`, not
+built): it points at things on the open lay, never appears by itself, and uses
+the same card and ring.
 
 **When.** First visit only, remembered per browser (a failed storage read
-shows it again, never breaks the page). It starts on the default Turbojet reach example. A shared link or a pasted scenario never starts it: the
-notice offers `Ver recorrido` instead, and
-the tour then runs on that lay. Reopen it from **Ayuda (?) → Ver recorrido**
-at any width. The invitation is a modal dialog. Empezar closes it and starts
-the hands-on steps. Ahora no or Escape returns to the editor.
+shows it again, never breaks the page), on the default example. It begins with
+an invitation, which goes away by itself if the person starts changing the lay.
+A shared link or a pasted lay never starts it: the notice offers `Ver
+recorrido`, and the tour then runs on that lay. `Ayuda › Ver recorrido` starts
+at the first step, with no invitation.
 
-**Generic steps.** Every step points at a kind of thing (the pump, a
-nozzle, a coupling, a hose, the pressure bar), never at a preset's piece,
-so the tour works on any lay. A step whose target the lay lacks (no
-coupling, an open end with no bale) is skipped. Each step frames its target
-first ("Ver todo" for the lay, the selection otherwise) and, on a phone,
-keeps it above the sheet. What the person does during the tour is ordinary
-editing: undo steps, nothing restored at the end. "Saltar" and Esc end it
-at any step; ending it counts as seen.
+| # | Ring on | Card | Goes on when | `Siguiente` before that |
+|---|---|---|---|---|
+| 0 | nothing | "¿Primera vez aquí? Mueve un pitón, corrige la presión y cambia una manguera. Un minuto." | `Empezar` / `Ahora no` | — |
+| 1 | the street | "Esta es tu tendida" | `Siguiente` | — |
+| 2 | the nozzle's handle | "Sube el pitón. Arrástralo hacia arriba, hasta el piso 4." | it is a floor higher and the hand let go | raises it three floors |
+| 3 | `Ideal` | "Le falta presión": what the nozzle had and has now | the pump gives what it needs | puts the ideal pressure |
+| 4 | a 1½″ hose, then its diameter | "Ahora la manguera", then "Ponla de 1¾″" | a hose is wider | opens it, then changes it |
+| 5 | the lay's name and ☰ | "Ya sabes lo principal": how much friction fell | `Listo` | — |
 
-| # | Points at | Text (Spanish UI) | Moves on |
-|---|---|---|---|
-| 0 | nothing (a card) | "Simulador hidráulico: cambias el tendido y la bomba; el caudal lo calcula la física. Un minuto." · Empezar / Ahora no | a button |
-| 1 | the canvas, whole lay | "El tendido, de lado: bomba → mangueras → pitones. Las líneas grises son los pisos." | Siguiente |
-| 2 | nothing (a card in the empty building, so the lay and the view buttons stay in sight) | Phone: "Un dedo arrastra el dibujo; dos dedos lo acercan o alejan (pellizco). «Ver todo» lo muestra completo." Wide: "Arrastra el fondo para moverlo; la rueda del ratón acerca o aleja. «Ver todo» lo muestra completo." (owner, 2026-10-18: the tour had no navigation) | Siguiente; the person may try it first |
-| 3 | the pump (panel head; phone: the strip) | "La presión de la bomba: súbela o bájala. «Ideal» marca la que pide el pitón; tócala para ponerla." | Siguiente |
-| 4 | Wide: the nozzle's drawn lever, tinted in the accent colour. Phone: the nozzle, then, once selected, the sheet's "Abierta" button (the drawn lever is too small to aim at, §8.1) | Wide: "Haz clic en la manija, la palanca sobre el pitón, para cerrarlo." Phone: "Toca el pitón para seleccionarlo." then "Ahora toca «Abierta», en el panel, para cerrar la manija." (owner, 2026-10-18: say where to act and highlight that control) | the nozzle closes |
-| 5 | the pump's flow | Branched: "Bajó el caudal total, y la otra línea recibe un poco más: comparten la bomba. Ábrelo otra vez." Single line: "Sin caudal no hay fricción. Ábrelo otra vez." | the nozzle opens |
-| 6 | a coupling's handle (else the nozzle's) | "Arrastra esta pieza a otro piso: subir cuesta presión." | a move |
-| 7 | a hose | "Toca una manguera para cambiar diámetro o largo. Mantén pulsado (clic derecho) para más." | a hose is selected |
-| 8 | the pressure bar (phone: the closed sheet; wide: the dock or the results' bar) | "En qué se gasta la presión: pitón, fricción, altura." | Siguiente |
-| 9 | Highlight Ayuda (?) at every width | "Abre Ayuda (?) para repetir el recorrido o consultar métodos y fuentes. En Escenario puedes elegir ejemplos y prácticas." | Listo |
+- **`Siguiente` is on every step.** Passed over undone, the app does the step,
+  since the next card speaks of its result. These are ordinary edits, with
+  their undo steps. × or Escape ends the tour and counts as seen; Escape closes
+  an open part first.
+- **Any lay.** A step rings a kind of thing, found by its `data-tour` mark. It
+  is left out when the lay lacks it: no `Ideal` with several lines, no 1½″ hose
+  with water in it, no nozzle. 1¾″ is the step up because it has the 1½″
+  couplings, so it never asks for an adapter. The numbers are read from the lay.
+- **Nothing is dimmed or locked,** so the numbers are seen changing. The card
+  stays at the bottom left; on a phone it spans the bottom, or sits under the
+  list when the phone is on its side, and the list ends above it.
+- It waits, out of sight, while `3D`, `Panel de bomba` or the keyboard is over
+  the street. Opening another lay ends it. The lay's own guide waits for it.
 
-Steps 4, 6 and 7 re-frame the lay first ("Ver todo"), since the person may
-have panned or zoomed in step 2.
-
-**Look.** One popover by the target with the step count ("3 de 8"), Saltar
-and, on information steps, Siguiente; the rest of the screen dims except the
-target, which stays usable. Under `prefers-reduced-motion` nothing slides.
-
-**Built (2026-10-18)** in `src/lib/components/Tour.svelte`; targets carry
-`data-tour` marks (`canvas`, `pump`, `nozzle`, `manija`, `coupling`, `hose`,
-`budget`, `escenario`), so a redesign moves a mark, not the tour. Walked at
-390 and 1024 px, every step done by hand.
-
-**Library.** [Driver.js](https://driverjs.com) (MIT, no dependencies,
-pinned exactly): it highlights any element, SVG included, and the app moves
-it on from its own events; `refresh()` follows the camera. Not Intro.js
-(AGPL or a paid licence, and the licence question is open, ROADMAP §11 item 4);
-React Joyride needs React.
+**Built** in `src/lib/components/Tour.svelte` (card and rings) and
+`src/lib/tour-steps.ts` (what it says and when it goes on), without a library.
 
 ### 8.6 Novedades (owner, 2026-11-02)
 

@@ -56,7 +56,7 @@
   const remove = () => removal.spot && onIntent({ kind: "place", piece: "eraser", spot: removal.spot, line: view.path });
 </script>
 
-<Row {up} edge height={58}>
+<Row {up} edge height={58} tour="hose-size">
   <span class="label">Diámetro</span>
   <Stops id="section-hose-size" label="Diámetro de la manguera" width={177}
     options={[...COMMON.map((id) => ({ value: id, text: hoseSizeName(HOSE_SIZES.find((h) => h.id === id)!), on: isSize(id) })), { value: "", text: common ? "Otro" : sizeLabel(s.diameterIn), on: !common, name: "Otro diámetro" }]}

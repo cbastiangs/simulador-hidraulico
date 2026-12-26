@@ -53,7 +53,7 @@ function nozzleContactSheet(): Plugin {
   };
 }
 
-// The bundle carries third-party code (Svelte, driver.js, three.js) whose licences
+// The bundle carries third-party code (Svelte, three.js) whose licences
 // require their notice in every copy; Vite writes them all to this file, and
 // the «Acerca de» page links to it.
 const license = { fileName: "third-party-licenses.txt" };

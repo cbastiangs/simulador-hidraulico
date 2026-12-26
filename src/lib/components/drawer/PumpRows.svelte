@@ -57,7 +57,7 @@
   <button type="button" class="name" aria-expanded={open} onclick={onOpen}>Bomba</button>
   {#if inline}{@render pressure()}{/if}
   {#if ideal !== null}
-    <button type="button" class="st-pill ideal" class:portrait class:on={atIdeal} class:fix={low} aria-pressed={atIdeal} aria-label={`Presión ideal ${u.p(ideal, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ", poner"}`} onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: ideal })}>
+    <button type="button" class="st-pill ideal" data-tour="ideal" class:portrait class:on={atIdeal} class:fix={low} aria-pressed={atIdeal} aria-label={`Presión ideal ${u.p(ideal, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ", poner"}`} onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: ideal })}>
       {#if low}<Icon name="warn" size={18} />{/if}<span>Ideal</span><Digits text={u.p(ideal, 0)} />
     </button>
   {/if}

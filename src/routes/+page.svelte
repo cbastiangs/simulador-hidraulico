@@ -38,6 +38,7 @@
   import Results from "$lib/components/results/Results.svelte";
   import SaveRow from "$lib/components/strip/SaveRow.svelte";
   import Strip from "$lib/components/strip/Strip.svelte";
+  import type { TourHands, TourView } from "$lib/tour-steps.ts";
   import { GuideRun } from "$lib/guide-run.svelte.ts";
   import { changeTags, changeText } from "$lib/format/xray.ts";
   import { offers } from "$lib/availability.ts";
@@ -498,6 +499,7 @@
     sceneSession.specialScenario = null;
     workspace.restartPractice();
     pauseClock();
+    endTour();
     applyDocument(wrapScenario(withElementIds(blankLine(scenario))));
     workspace.resetRun();
     selectedPath = [];
@@ -508,6 +510,7 @@
     sceneSession.specialScenario = null;
     workspace.restartPractice();
     pauseClock();
+    endTour();
     applyDocument(base);
     workspace.resetRun();
     selectedPath = [];
@@ -544,6 +547,7 @@
     notice = "";
     noticeAction = null;
     pauseClock();
+    endTour();
     workspace.load(next, undoable, preset, keep);
     practiceOpen = NFA_PRACTICE && !!next.exercise;
     selectedPath = [];
@@ -551,7 +555,7 @@
     loads += 1;
     deselect();
   }
-  const TOUR_OFFER = { label: "Ver recorrido", run: startTour };
+  const TOUR_OFFER = { label: "Ver recorrido", run: () => startTour() };
   /** The address asked for a drill, which is not offered: its notice is not covered by another. */
   let drillAsked = false;
   /** Opens the lay a link names; false when the address names none. */
@@ -598,9 +602,22 @@
   }
   // The welcome tour (UX.md §8.4): on a first visit, unless a link opened a lay.
   let touring = $state(false);
-  function startTour() {
+  /** The tour's card is this tall; a phone's list ends above it. */
+  let tourTall = $state(0);
+  /** Its story is about one lay: opening another ends it. */
+  function endTour() {
+    touring = false;
+    tourTall = 0;
+  }
+  let tourInvites = $state(false);
+  function startTour(invite = false) {
+    tourInvites = invite;
     notice = "";
     noticeAction = null;
+    sceneSession.specialScenario = null;
+    showLay(false);
+    deselect();
+    fitSignal += 1;
     touring = true;
   }
   /** Opens the lay left here last time, and starts saving; whether there was one. */
@@ -621,7 +638,7 @@
       // What is new comes before it: the example is always in `Abrir o guardar`.
       if (!linked && unread.length > 0) sayNews();
       else if (restored) say("Abrimos tu tendida anterior", { label: "Volver al ejemplo", run: () => { notice = ""; noticeAction = null; choosePreset(DEFAULT_PRESET); } });
-      if (!wasReady && !linked && !restored && !tourSeen()) startTour();
+      if (!wasReady && !linked && !restored && !tourSeen()) startTour(true);
     });
     const changed = () => openLink();
     addEventListener("hashchange", changed);
@@ -738,6 +755,27 @@
   const idealPsi = $derived(idealPumpPsi(lineScenario, scenario, result, network !== null));
   const dischargePsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi);
   const lineLow = $derived(!network && lineScenario.sections.length > 0 && isUnderRated(lineScenario.nozzle, result.state, result.nozzlePressurePsi));
+  // What the welcome tour reads and does (UX.md §8.4).
+  const tourView: TourView = $derived({
+    hoses: lineScenario.sections.map((s) => ({ id: s.id!, hoseSizeId: s.hoseSizeId, diameterIn: s.diameterIn, lossPsi: readings.hoses.get(s.id!)?.frictionLossPsi ?? 0 })),
+    selection,
+    hasNozzle: lineScenario.nozzle.design !== "open-end",
+    nozzleHeightM: lineScenario.sections.at(-1)?.endElevationM ?? 0,
+    nozzlePsi: result.nozzlePressurePsi,
+    low: lineLow,
+    floorM: scenario.floorHeightM,
+    pumpPsi: dischargePsi,
+    idealPsi,
+  });
+  const tourHands: TourHands = {
+    raiseNozzle: (byM) => {
+      const last = lineScenario.sections.at(-1);
+      if (last) runIntent({ kind: "move-coupling", line: view.path, sectionId: last.id!, runM: runsOf(lineScenario.sections).at(-1)!, elevationM: last.endElevationM + byM });
+    },
+    setPump: (pressurePsi) => runIntent({ kind: "set-source-pressure", pressurePsi }),
+    open: (id) => select({ kind: "section", id }),
+    setHose: (sectionId, hoseSizeId) => runIntent({ kind: "set-section-hose", line: view.path, sectionId, hoseSizeId }),
+  };
   /** Opens a part of the panel; an outlet's line becomes the drawn one, so the cards read it. */
   function openPanel(part: PanelPart | null) {
     workspaceView = "pump-panel";
@@ -874,7 +912,8 @@
     void opened;
     return guide ? new GuideRun() : null;
   });
-  const showGuide = $derived(!!guideRun && !guideRun.hidden);
+  // The welcome tour speaks alone.
+  const showGuide = $derived(!!guideRun && !guideRun.hidden && !touring);
   /** On the panel only a guide under way: some of its steps are done there. */
   const panelGuide = $derived(showGuide && guideRun!.page > 0);
 
@@ -905,7 +944,7 @@
     ],
     reset: { label: "Reiniciar esta tendida", run: resetPreset, off: canReset ? "" : "Está como se abrió" },
     help: [
-      { label: "Ver recorrido", run: () => { sceneSession.specialScenario = null; workspaceView = "lay"; void tick().then(startTour); } },
+      { label: "Ver recorrido", run: () => startTour() },
     ],
   });
   const layView = $derived(!activeSpecial && workspaceView === "lay");
@@ -1125,7 +1164,7 @@
   />
 {/snippet}
 
-<div class="app" class:split class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`}>
+<div class="app" class:split class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`} style:--tour={`${tourTall}px`} class:touring={touring && tourTall > 0}>
   {#if split}
     <div class="stage" class:tall={!layView} class:joined={!phone && (layView ? layStrip : panelStrip)}>
       {@render header(phone && !landscape)}
@@ -1306,7 +1345,7 @@
     {#if noticeAction}<button type="button" class="st-pill" onclick={noticeAction.run}>{noticeAction.label}</button>{/if}
   </div>
 {/if}
-<Tour running={touring} {phone} {scenario} {selection} onFit={() => (fitSignal += 1)} onDeselect={deselect} onEnd={() => (touring = false)} />
+{#if touring}<Tour now={tourView} hands={tourHands} invite={tourInvites} covered={!layView || inSpace || typing || !lineScenario.sections.length} bind:tall={tourTall} onDeselect={deselect} onEnd={endTour} />{/if}
 
 {#if storageReady && NFA_PRACTICE}
   {#key practiceEpoch}
@@ -1345,7 +1384,7 @@
   />
 {/if}
 
-<UpdateBanner beside={wide && split} wait={!!notice} />
+<UpdateBanner beside={wide && split} wait={!!notice || touring} />
 
 <style>
   /* Layout by width: docs/UX.md §6. */
@@ -1376,6 +1415,8 @@
   .portrait .stage { flex: none; }
   .portrait .street { flex: none; height: var(--street-height); border-block: 3px solid var(--street-ink); }
   .portrait .drawer-wrap { flex: 1; }
+  /* The list ends above the welcome tour's card. */
+  .touring:is(.portrait, .landscape) .drawer-wrap { padding-bottom: calc(var(--tour) + 16px); }
   /* On its side: the drawer goes to the right. */
   .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }

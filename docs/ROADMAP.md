@@ -660,7 +660,7 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
    views).
 8. **UX-05 and UX-06** (`UX.md` §10.7): the toolbar past the canvas edge
    at 1024 px; the pressure bar's faint labels.
-9. ✅ **Welcome tour** (`UX.md` §8.4; built 2026-10-18 with Driver.js, on the Bifurcada default).
+9. ✅ **Welcome tour** (`UX.md` §8.4; built 2026-10-18; a new one, done by hand and without Driver.js, 2026-12-26).
 10. ✅ **Pressure split back in view** (owner, 2026-12-23): built as the bar that closes the
     street, always visible and on trial, instead of the option below (`UX.md` §6, "The
     results"). What was asked first: an overlay you can switch on. The bar
