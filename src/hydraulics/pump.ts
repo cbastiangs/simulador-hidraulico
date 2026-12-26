@@ -160,8 +160,9 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
   }
   const d = demand(x), supplied = dischargeAt(d.flowGpm);
   if (supplied === null) return answer("outside-curve", null, null, domainLimit);
+  // The search closes on a jump of the lay's flow from either side, and only one side has the reason.
   if (!d.balanced || Math.abs(supplied-x) > 1e-6)
-    return { ...answer("unbalanced", null, null), balanceIssue: d.issue };
+    return { ...answer("unbalanced", null, null), balanceIssue: d.issue ?? demand(lo).issue ?? demand(hi).issue };
   return answer(p.mode === "rpm" ? "rpm" : "limited", x, d.flowGpm);
 }
 

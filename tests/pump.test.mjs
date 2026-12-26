@@ -78,6 +78,16 @@ test('CX at 3200 rpm reports the shared wye allowance gap and recovers with 7 m 
   near(higher.totalFlowGpm, 337.22, 0.01);
 });
 
+test('a lay whose flow jumps past the pump curve says why, whichever side of the jump the search ends on', () => {
+  // The hose collapses below `jump` psi and takes 900 gpm above it; at 900 gpm the CX gives 206 psi, less than every jump here.
+  const issue = { code: 'high-point', segmentId: null, residualPsi: -1 };
+  for (let jump = 207; jump < 224; jump += 0.37) {
+    const op = solvePump(config('rpm'), 0, (psi) => (psi < jump ? { flowGpm: 0, balanced: false, issue } : { flowGpm: 900, balanced: true }));
+    assert.equal(op.status, 'unbalanced');
+    assert.deepEqual(op.balanceIssue, issue, `jump at ${jump} psi`);
+  }
+});
+
 test('independent discharges conserve total flow without a wye loss at the manifold',()=>{
   // Two 500 gpm @ 202 psi openings, with no hose loss: at the CX chart's
   // (1000,202) node each delivers 500. CGBVP would charge 5 psi for a wye,
