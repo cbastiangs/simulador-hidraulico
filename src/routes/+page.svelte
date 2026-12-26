@@ -18,6 +18,7 @@
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import Settings from "$lib/components/Settings.svelte";
   import PumpTable from "$lib/components/PumpTable.svelte";
+  import { isTyping } from "$lib/typing.ts";
   import { addCompanyFile, CompanyFileError, isCompanyFile, saveAllLays } from "$lib/company-file.ts";
   import ScenarioText from "$lib/components/ScenarioText.svelte";
   import Tour, { tourSeen } from "$lib/components/Tour.svelte";
@@ -332,10 +333,9 @@
   }
 
   function onKey(event: KeyboardEvent) {
-    const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
-    // Esc clears the selection, unless it is closing a menu.
-    if (event.key === "Escape" && !document.querySelector("[role=menu]")) return workspaceView === "pump-panel" ? void (panelPart = null) : deselect();
+    if (isTyping(event) || document.querySelector("dialog[open]")) return;
+    // Esc clears the selection, unless something is open over the street or the list: that closes first, and by itself.
+    if (event.key === "Escape" && !document.querySelector("[role=menu], [data-over]")) return workspaceView === "pump-panel" ? void (panelPart = null) : deselect();
     if (workspaceView !== "pump-panel" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (event.key === "[") { event.preventDefault(); stepPart(-1); return; }
       if (event.key === "]") { event.preventDefault(); stepPart(1); return; }
@@ -666,9 +666,11 @@
       const text = await file.text();
       const raw: unknown = JSON.parse(text);
       if (isCompanyFile(raw)) {
-        const lays = addCompanyFile(text);
+        const { lays, added } = addCompanyFile(text);
         loadShared(lays[0], true);
-        say(lays.length === 1 ? "Una tendida guardada en «Mis tendidas»" : `${lays.length} tendidas guardadas en «Mis tendidas»; esta es la primera`, { label: "Ver todas", run: () => { notice = ""; noticeAction = null; openPicker("saved"); } });
+        say(added === 0 ? (lays.length === 1 ? "Archivo abierto: la tendida ya estaba en «Mis tendidas»" : "Archivo abierto: sus tendidas ya estaban en «Mis tendidas»; esta es la primera")
+          : added < lays.length ? `${added === 1 ? "Una tendida guardada" : `${added} tendidas guardadas`} en «Mis tendidas»; las demás ya estaban`
+          : lays.length === 1 ? "Una tendida guardada en «Mis tendidas»" : `${lays.length} tendidas guardadas en «Mis tendidas»; esta es la primera`, { label: "Ver todas", run: () => { notice = ""; noticeAction = null; openPicker("saved"); } });
       } else {
         const next = parseDocument(raw);
         loadShared(next, true); say(`Archivo abierto: ${next.scenario.name}`);

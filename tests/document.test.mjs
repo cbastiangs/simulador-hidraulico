@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { DOCUMENT_VERSION, parseDocument, pathKey, portableDocument, terminals, withScenario } from "../src/model/document.ts";
+import { DOCUMENT_VERSION, layKey, parseDocument, pathKey, portableDocument, terminals, withScenario } from "../src/model/document.ts";
 import * as branch from "../src/model/commands/branch.ts";
 import * as edit from "../src/model/commands/edit.ts";
 import { jointIndex, sectionIndex, selectionExists, selectionIndex } from "../src/model/selection.ts";
@@ -298,4 +298,12 @@ test("each practice's marked prediction matches the solved change", () => {
     const ratio = flow(after) / flow(document.scenario);
     assert.ok(inAnswer(ratio), `${file}: flow ratio ${ratio.toFixed(2)} is outside the marked choice`);
   }
+});
+
+test("one lay has one key, whatever the order its fields were written in", () => {
+  const doc = parseDocument(guided());
+  const turned = (v) => (Array.isArray(v) ? v.map(turned) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v);
+  assert.notEqual(JSON.stringify(turned(doc)), JSON.stringify(doc));
+  assert.equal(layKey(turned(doc)), layKey(doc));
+  assert.notEqual(layKey({ ...doc, scenario: { ...doc.scenario, name: "Otra" } }), layKey(doc));
 });

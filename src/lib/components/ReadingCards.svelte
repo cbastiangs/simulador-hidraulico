@@ -111,7 +111,8 @@
     <button type="button" class:on={c.on} class:warn={c.warn} disabled={!c.open} onclick={c.open}>
       <span class="name"><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={short ? 15 : 18} />{/if}{#if c.change && !compact}<b class="change">{c.change}</b>{/if}</span>
       <strong><Digits text={c.value} /><em>{c.unit}</em></strong>
-      {#if c.change && short}<b class="change">{c.change}</b>{:else}<small>{c.sub}</small>{/if}
+      <!-- It breaks at a comma, never inside a figure or a name. -->
+      {#if c.change && short}<b class="change">{c.change}</b>{:else}<small>{#each c.sub.split(", ") as part, n (n)}{n ? ", " : ""}<span>{part}</span>{/each}</small>{/if}
       {#if compact && !short && c.change}<b class="change">{c.change}</b>{/if}
     </button>
   {/each}
@@ -127,7 +128,9 @@
   .name :global(svg) { flex: none; }
   strong { font-size: 41px; font-weight: 700; line-height: 1; }
   em { margin-left: 5px; font-size: 21px; font-style: normal; font-weight: 600; }
-  small { overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 500; }
+  /* Two lines stand beside the number, on its foot. */
+  small { align-self: last baseline; overflow: hidden; text-overflow: ellipsis; white-space: normal; font-size: 17px; font-weight: 500; }
+  small span { white-space: nowrap; }
   .change { flex: none; padding: 1px 6px 0; border-radius: 3px; background: var(--street-ink); color: var(--street-sign); font-size: 0.94em; font-weight: 700; line-height: 1.2; white-space: nowrap; }
   .name .change { margin-left: auto; }
   .on .change { background: var(--street-sign); color: var(--street-ink); }

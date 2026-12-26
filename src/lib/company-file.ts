@@ -1,4 +1,4 @@
-import type { AppDocument } from "../model/document.ts";
+import { layKey, type AppDocument } from "../model/document.ts";
 import {
   createStationPack,
   MAX_STATION_PACK_BYTES,
@@ -7,7 +7,7 @@ import {
   serializeStationPack,
   STATION_PACK_SCHEMA,
 } from "../model/station-pack.ts";
-import { changeLibrary, downloadJson, readLibraryDetailed } from "./library.ts";
+import { changeLibrary, downloadJson, readLibraryDetailed, type SavedLay } from "./library.ts";
 
 /** What went wrong, in words for the screen. */
 export class CompanyFileError extends Error {}
@@ -23,7 +23,7 @@ export function saveAllLays(active: AppDocument): { saved: number; total: number
     throw new CompanyFileError("No se guardó el archivo: no se pudo leer «Mis tendidas» en este navegador.");
   }
   // Saved copies of one lay go once.
-  const all = [...new Map([active, ...rows.map((r) => r.scenario)].map((doc) => [JSON.stringify(doc), doc])).values()];
+  const all = [...new Map([active, ...rows.map((r) => r.scenario)].map((doc) => [layKey(doc), doc])).values()];
   const pack = createStationPack({ stationName: DEFAULT_NAME, lays: all });
   const text = serializeStationPack(pack);
   if (text.length > MAX_STATION_PACK_BYTES) throw new CompanyFileError("No se guardó el archivo: juntas, tus tendidas pasan de 1 MB.");
@@ -34,8 +34,8 @@ export function saveAllLays(active: AppDocument): { saved: number; total: number
 export const isCompanyFile = (raw: unknown) =>
   !!raw && typeof raw === "object" && (raw as { schema?: unknown }).schema === STATION_PACK_SCHEMA;
 
-/** Adds a file's lays to `Mis tendidas`, before those already there; returns them. */
-export function addCompanyFile(text: string): AppDocument[] {
+/** Adds a file's lays to `Mis tendidas`, before those already there; one that is there with the same name is not doubled. */
+export function addCompanyFile(text: string): { lays: AppDocument[]; added: number } {
   const parsed = parseStationPack(text);
   if (!parsed.ok) {
     throw new CompanyFileError({
@@ -52,10 +52,16 @@ export function addCompanyFile(text: string): AppDocument[] {
   const from = stationName === DEFAULT_NAME ? "" : `${stationName} · `;
   try {
     const updatedAt = new Date().toISOString();
-    const added = lays.map((doc, i) => ({ id: `pack-${Date.now()}-${i}`, name: `${from}${doc.scenario.name}`, updatedAt, scenario: doc }));
-    changeLibrary((list) => ({ ...list, rows: [...added, ...list.rows] }));
+    const same = (row: SavedLay) => `${row.name}\n${layKey(row.scenario)}`;
+    let added: SavedLay[] = [];
+    const all = lays.map((doc, i) => ({ id: `pack-${Date.now()}-${i}`, name: `${from}${doc.scenario.name}`, updatedAt, scenario: doc }));
+    changeLibrary((list) => {
+      const known = new Set(list.rows.map(same));
+      added = all.filter((row) => !known.has(same(row)));
+      return { ...list, rows: [...added, ...list.rows] };
+    });
+    return { lays, added: added.length };
   } catch {
     throw new CompanyFileError("No se pudieron guardar en «Mis tendidas»: el navegador no lo permite o no tiene espacio.");
   }
-  return lays;
 }

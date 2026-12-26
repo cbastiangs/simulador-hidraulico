@@ -6,7 +6,7 @@
  * where, and its colours, are lima.ts's, shared with the street in 3D.
  */
 
-import { alongStreet, BLOCK_M, BLOCK_START, chance, FAR, HOUSE_FLOORS, LAMPLIGHT, mix, paint, SLATE, type House, type Paint } from "./lima.ts";
+import { BLOCK_M, blockOf, chance, FAR, HOUSE_FLOORS, LAMPLIGHT, mix, paint, RIDGE, SLATE, type House, type Paint } from "./lima.ts";
 
 const n = (v: number) => String(Math.round(v * 100) / 100);
 
@@ -114,29 +114,23 @@ function hill(p: Paint, cx: number, top: number, half: number) {
   return `<path d="M${cx - half} 0C${cx - half * 0.55} ${-top * 0.35} ${cx - half * 0.4} ${-top} ${cx} ${-top}S${cx + half * 0.6} ${-top * 0.3} ${cx + half * 1.1} 0Z" fill="${ground}"/>${g.svg()}${lights.svg()}<path d="M${cx} ${-top + 0.1}v-2.7M${cx - 0.95} ${-top - 1.75}h1.9" stroke="${p.night ? "#FFF1CC" : mix(ground, SLATE, 0.35)}" stroke-width=".28"/>`;
 }
 
-/** The far ridges span 180 m; every other stretch is mirrored, so they join without a step. */
-const RIDGE_START = -24;
-const RIDGE_M = 180;
 function ridges(p: Paint) {
   const far = p.night ? "#222E46" : mix(p.sky, "#8F9A98", 0.12);
   const near = p.night ? "#1F2A41" : mix(p.sky, "#8F9A98", 0.24);
   return `<path d="M-24 2V-23L-17 -26L-11 -25L-4 -29.5L2 -33L7 -32.5L13 -37L20 -42.5L25 -43L30 -47L34 -48L38 -45L44 -43.5L49 -39.5L55 -37L60 -37.5L66 -41L71 -45.5L76 -48L82 -53.5L86 -54.5L90 -52L95 -48.5L101 -47L106 -42.5L113 -40L119 -35.5L127 -34L134 -29.5L143 -28L156 -22V2Z" fill="${far}"/><path d="M-24 2V-17L-18 -20L-12 -24L-7 -25L-1 -29L4 -28L9 -24.5L15 -23.5L21 -19.5L28 -18L35 -14L44 -12L54 -7L62 -5V2Z" fill="${near}"/>`;
 }
 
-/** Everything that no lay changes: ridges, the hill and the blocks behind the houses, from `fromM` to `toM`. */
-export function backdrop(night: boolean, fromM: number, toM: number) {
+/** One stretch of ridges with its hill, and where it goes: every other one is mirrored, so they join without a step. */
+export function hills(night: boolean) {
   const p = paint(night);
-  let out = "";
-  const ridge = ridges(p);
-  const peak = hill(p, 86, 27, 40);
-  for (let i = Math.floor((fromM - RIDGE_START) / RIDGE_M); RIDGE_START + i * RIDGE_M < toM; i++) {
-    const place = i % 2 ? `translate(${2 * RIDGE_START + (i + 1) * RIDGE_M} 0) scale(-1 1)` : `translate(${i * RIDGE_M} 0)`;
-    out += `<g transform="${place}">${ridge}${peak}</g>`;
-  }
-  const blocks = farBlocks(p);
-  for (let i = Math.floor((fromM - BLOCK_START) / BLOCK_M); BLOCK_START + i * BLOCK_M < toM; i++) out += `<g transform="translate(${n(i * BLOCK_M)} 0)">${blocks}</g>`;
-  return out;
+  return ridges(p) + hill(p, 86, 27, 40);
 }
+export const hillsPlace = (i: number) =>
+  i % 2 ? `translate(${2 * RIDGE.startM + (i + 1) * RIDGE.lengthM} 0) scale(-1 1)` : `translate(${i * RIDGE.lengthM} 0)`;
+
+/** One block of the tall buildings behind the houses, and where it goes. */
+export const farBlock = (night: boolean) => farBlocks(paint(night));
+export const blockPlace = (i: number) => `translate(${n(i * BLOCK_M)} 0)`;
 
 /** A building a hose climbs: its walls in metres along the street and the floor it is worked from (street level = 1). */
 export type Site = { fromM: number; toM: number; floor: number };
@@ -198,14 +192,25 @@ function lamp(x: number, p: Paint, glowId: string) {
   return `<path d="M${n(x)} -.2V-7.7Q${n(x)} -8.3 ${n(x - 0.6)} -8.3H${n(x - 1.5)}" fill="none" stroke="${c}" stroke-width=".2"/>${p.night ? `<circle cx="${n(x - 1.7)}" cy="-7.9" r="6" fill="url(#${glowId})"/>` : ""}<rect x="${n(x - 2.3)}" y="-8.45" width="1" height=".3" rx=".12" fill="${p.night ? "#FFE3A6" : c}"/>`;
 }
 
-/** The houses, trees and lamps in front, making way for the buildings the lay uses. */
-export function streetFront(night: boolean, fromM: number, toM: number, sites: readonly Site[], floorM: number, glowId: string) {
+/** A house is always drawn the same. It is kept, because a hose moved over the street draws its block again at every step. */
+const drawnHouses = new Map<string, string>();
+function keptHouse(one: House, p: Paint) {
+  if (one.kind === "plain" && !one.roof) return house(one, p);
+  const key = `${one.x} ${p.night}`;
+  const kept = drawnHouses.get(key) ?? house(one, p);
+  drawnHouses.set(key, kept);
+  return kept;
+}
+
+/** One block of the houses, trees and lamps in front, making way for the buildings the lay uses. Nothing is drawn outside `fromM` to `toM`. */
+export function frontBlock(i: number, night: boolean, fromM: number, toM: number, sites: readonly Site[], glowId: string) {
   const p = paint(night);
-  const { houses, trees, lamps } = alongStreet(fromM, toM, sites);
-  return [
-    ...houses.map((one) => house(one, p)),
-    ...trees.map((t) => tree(t.x, t.height, p)),
-    ...lamps.map((x) => lamp(x, p, glowId)),
-    ...sites.map((s) => building(s, p, floorM)),
-  ].join("");
+  const { houses, trees, lamps } = blockOf(i, fromM, toM, sites);
+  return [...houses.map((one) => keptHouse(one, p)), ...trees.map((t) => tree(t.x, t.height, p)), ...lamps.map((x) => lamp(x, p, glowId))].join("");
+}
+
+/** The buildings the lay climbs, over the houses. */
+export function buildings(night: boolean, sites: readonly Site[], floorM: number) {
+  const p = paint(night);
+  return sites.map((s) => building(s, p, floorM)).join("");
 }

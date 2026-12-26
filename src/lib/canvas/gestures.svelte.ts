@@ -27,7 +27,10 @@ export type GestureDeps = {
   /** A handle press owns the touch; a press already dragging owns it too. */
   isHandle(target: Element): boolean;
   isBusy(): boolean;
-  cancelHold(): void;
+  /** A second finger came down: what the first one pressed is let go. False when it is already on its way, and stays in the hand. */
+  yields(): boolean;
+  /** Stops a gliding street where it is painted. */
+  freeze(): void;
   isHeld(): boolean;
   /** Nothing to select under the press: the sky, the ground, a floor. */
   isEmpty(target: Element): boolean;
@@ -38,6 +41,7 @@ export type GestureDeps = {
 };
 
 export function createCanvasGestures(deps: GestureDeps) {
+  /** Fingers down now, on a part or not. */
   const pointers = new Map<number, { x: number; y: number }>();
   let gesture:
     | { kind: "pan"; x: number; y: number; left: number; top: number; moved: boolean; empty: boolean; tapPx: number }
@@ -54,25 +58,32 @@ export function createCanvasGestures(deps: GestureDeps) {
   };
 
   function startGesture(empty: boolean, tapPx = TAP_PX) {
+    deps.freeze();
     if (pointers.size === 1) {
       const [p] = [...pointers.values()];
       const camera = deps.camera();
       gesture = { kind: "pan", x: p.x, y: p.y, left: camera.x, top: camera.y, moved: false, empty, tapPx };
     } else if (pointers.size === 2) {
-      deps.cancelHold();
       panned = true;
       const c = centre();
       gesture = { kind: "pinch", distance: c.distance, zoom: deps.zoom(), anchor: deps.anchorAt(c.x, c.y) };
     }
   }
 
-  function down(event: PointerEvent) {
-    const el = event.target as Element;
-    // Handles drag couplings; a press already dragging one owns the touch.
-    if (deps.isHandle(el) || deps.isBusy()) return;
+  /** Before any part sees it: two fingers are the street's, whatever they land on. */
+  function downFirst(event: PointerEvent) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (pointers.size === 0) panned = false;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size < 2 || !deps.yields()) return;
+    startGesture(false);
+    event.stopPropagation();
+  }
+
+  /** The first finger, once the part under it has had its say: a pressed part owns it. */
+  function down(event: PointerEvent) {
+    const el = event.target as Element;
+    if (pointers.size !== 1 || deps.isHandle(el) || deps.isBusy()) return;
     startGesture(deps.isEmpty(el), event.pointerType === "touch" ? TOUCH_TAP_PX : TAP_PX);
   }
 
@@ -112,10 +123,11 @@ export function createCanvasGestures(deps: GestureDeps) {
         deps.onTapEmpty();
       }
     }
+    const pinched = gesture?.kind === "pinch";
     gesture = null;
     grabbing = false;
     // One finger left of a pinch carries on panning from where it is.
-    if (pointers.size > 0) startGesture(false);
+    if (pinched && pointers.size > 0) startGesture(false);
   }
 
   function swallowClick(event: MouseEvent) {
@@ -147,6 +159,7 @@ export function createCanvasGestures(deps: GestureDeps) {
   }
 
   return {
+    downFirst,
     down,
     move,
     up,

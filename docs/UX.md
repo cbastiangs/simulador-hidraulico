@@ -521,6 +521,10 @@ without a screen, it laid out at the wrong size (no canvas width, neither
 phone nor wide) and snapped into place seconds later on a phone, once the
 scripts ran. `app.html` shows a splash (title, a bar, "Cargando…") until
 the app mounts; the first layout drawn is the measured one.
+A file that does not arrive is said, never left as "Cargando…" (2026-12-25): the splash
+offers `Volver a cargar`, also after 12 s without the app; a page that fails later has
+`+error.svelte`, and `error.html` stands in when not even that loads. A style of a part
+that opens later does not stop the app: the part fetches it again.
 
 **One panel (owner, 2026-10-16).** The matrix in §10 is the screen's
 schema: every row has **one home** in the panel, and every other place a
@@ -706,6 +710,8 @@ street on a phone. The drawer always has every control, so nobody has to drag.
   climb. The open part shows its settings in place. A branched lay shows the other
   line as a side stop under the bifurco; tapping it switches lines. It has no single
   `Ideal`.
+- **A coupling without the piece it needs says which**, on every line and in both views
+  (`Falta reducción`, `Falta ampliación`).
 - **Pressures stand on the hose as signs.** The open part's sign is filled.
 - **The grip.** The open part's dot becomes a round grip with four arrows, when that
   part can move. It looks smaller than 44 px, so its touch area must be 44 px. While
@@ -888,7 +894,8 @@ the separate `Mis líneas` window (§5 of the 2026-10-15 layout and §10.13).
 - **An example's name on the street is its name in the list.**
 - **`Mis tendidas`** (`Mis líneas` until 2026-12-24) saves the lay on screen with a name, and lists the copies. A tap opens
   one; ⋯ opens `Cambiar nombre`, `Duplicar`, `Exportar` and `Eliminar` under it. Deleting
-  leaves `Deshacer` in the row's place until the tab closes.
+  leaves `Deshacer` in the row's place until the tab closes. A file of several lays adds only
+  the ones that are not there yet with the same name.
 - **States.** *Empty:* one line on how to save. *A copy that cannot be read:* an amber
   line, with `Descargar respaldo` and `Descartar`; the rest still open. *The list cannot be
   read:* saving is off and nothing is overwritten. *No room to save:* an amber line, and
@@ -1059,6 +1066,10 @@ welcome tour is interactive.
 | Open / shut the bale | click the lever | tap the lever when drawn at 70 % size or more; smaller, a tap selects the nozzle and Manija is in the sheet (owner, 2026-10-18) |
 | More actions | right click | hold 0.5 s without moving |
 
+- **Two fingers are the street's, whatever they land on** (2026-12-25). The street is some
+  200 px tall on a phone and a part's target 44, so a pinch often starts on a part: the part
+  is let go, unless it is already on its way. For the same reason another line's part is
+  followed when the press moves or is lifted, not before.
 - **On a phone the canvas owns every touch inside it.** The page never
   scrolls from the canvas; pan and pinch are the canvas's own (pointer
   events, `touch-action: none`), not the browser's scroll.

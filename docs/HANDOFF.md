@@ -228,5 +228,8 @@ now follows each hint and checks every figure the texts give. Still open:
 
 ## Do not start without a yes
 
-Taking anything more from greenfield (`feat/greenfield-upgrade-2` is not audited), pushing
+Taking anything more from greenfield. Nine fixes of `feat/greenfield-upgrade-2` were taken by
+hand on 2026-12-25 (`c3d1133`, `93a0f47`, `f1fb1ce`, `03827e7`, `00b8f59`, `a873908`, `2689499`,
+`4fd6a59`, `eeaf683`); do not merge it whole (40 conflicts). Not looked at closely yet: its tour
+(`2cef58a`), truck form and `Métodos y fuentes`. Also pushing
 `master`, a plan of the real lay, and the cue for a lay that continues off screen (`UX.md` backlog, group C).

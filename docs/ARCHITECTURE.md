@@ -817,6 +817,8 @@ Layout model, camera, gesture machine and renderers.
 and fitting geometry, and overlay positions. `camera.svelte.ts` owns camera
 position, fit, zoom, lock and glide; `gestures.svelte.ts` owns pan, pinch
 and tap handling. `CanvasHose.svelte` renders the shared hose strokes.
+A lay can be kilometres long: `Street.svelte` draws the city in stretches, only where the view
+has been, and `signs.ts` weighs a sign against what is beside it (2026-12-25).
 `labels.ts` (2026-12-22) places the streams' reach labels together.
 `Canvas.svelte` binds the SVG, hit targets and editor intents.
 

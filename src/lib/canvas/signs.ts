@@ -58,17 +58,23 @@ export function placeSigns(posts: readonly SignPost[], rise: number, solid: read
   const boxAt = (p: SignPost, at: { x: number; y: number }): Box => ({ x1: at.x - p.w / 2, x2: at.x + p.w / 2, y1: at.y - p.h / 2, y2: at.y + p.h / 2 });
   /** Whether the post from this mark up to this plate runs behind another plate. */
   const behind = (mark: SignPost, plate: Box, other: Box) => mark.x > other.x1 && mark.x < other.x2 && other.y2 < mark.y && other.y1 > plate.y1;
-  const cost = (i: number, at: { x: number; y: number }, others: readonly { i: number; b: Box }[]) => {
+  /** Its post stays under it, so a plate never reaches further than its own width: a long lay only looks at what is beside each sign. */
+  const beside = (p: SignPost, from: number, to: number) => from < p.x + p.w && to > p.x - p.w;
+  const near = posts.map((p) => ({ solid: solid.filter((q) => beside(p, q.x1, q.x2)), hose: hose.filter((q) => beside(p, q.x, q.x)) }));
+  /** Counts up to `limit`: a spot that already costs more than the best one is no use. */
+  const cost = (i: number, at: { x: number; y: number }, others: readonly { i: number; b: Box }[], limit: number) => {
     const p = posts[i];
     const b = boxAt(p, at);
     let sum = Math.abs(at.x - p.x) + (p.y - rise - p.h / 2 - at.y) * 1.5;
+    if (b.y1 < minY) sum += p.keep ? 2e4 : p.first ? 6000 : 3000;
     for (const o of others) {
+      if (sum >= limit) return sum;
       if (overlaps(o.b, b, GAP - 0.5)) sum += 1e6;
       if (behind(p, b, o.b) || behind(posts[o.i], o.b, b)) sum += 1500;
     }
-    if (b.y1 < minY) sum += p.keep ? 2e4 : p.first ? 6000 : 3000;
-    sum += solid.filter((q) => overlaps(q, b)).length * 1e4;
-    return sum + Math.min(20, hose.filter((q) => q.x > b.x1 - 4 && q.x < b.x2 + 4 && q.y > b.y1 - 4 && q.y < b.y2 + 4).length) * 40;
+    sum += near[i].solid.filter((q) => overlaps(q, b)).length * 1e4;
+    if (sum >= limit) return sum;
+    return sum + Math.min(20, near[i].hose.filter((q) => q.x > b.x1 - 4 && q.x < b.x2 + 4 && q.y > b.y1 - 4 && q.y < b.y2 + 4).length) * 40;
   };
   let best: { x: number; y: number }[] = [];
   let bestSum = Infinity;
@@ -86,11 +92,12 @@ export function placeSigns(posts: readonly SignPost[], rise: number, solid: read
         .map((x) => Math.max(Math.min(p.x, minX + p.w / 2), Math.min(Math.max(p.x, maxX - p.w / 2), x)));
       const home = p.y - rise - p.h / 2;
       const ys = [home, ...taken.map(({ b }) => b.y1 - GAP - p.h / 2).filter((y) => y < home)];
+      const others = taken.filter(({ b }) => beside(p, b.x1, b.x2));
       let spot = { x: p.x, y: home };
       let least = Infinity;
       for (const y of ys)
         for (const x of xs) {
-          const c = cost(i, { x, y }, taken);
+          const c = cost(i, { x, y }, others, least);
           if (c < least) {
             least = c;
             spot = { x, y };

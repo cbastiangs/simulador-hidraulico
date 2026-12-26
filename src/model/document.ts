@@ -116,6 +116,12 @@ function parsePrediction(value: unknown): Prediction {
 /** Keep old hydraulic-only exports readable by the previous app. */
 export const portableDocument = (doc: AppDocument) => doc.exercise || doc.guide ? doc : doc.scenario;
 
+/** The same text for the same lay, whatever the order its fields were written in: edits and the parser do not write them alike. */
+export const layKey = (doc: AppDocument): string =>
+  JSON.stringify(doc, (_, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value,
+  );
+
 /** Removal/replacement clears assignments in the same edit; undo restores both. */
 export function withScenario(doc: AppDocument, scenario: ParsedScenario): AppDocument {
   if (!doc.exercise) return { ...doc, scenario };

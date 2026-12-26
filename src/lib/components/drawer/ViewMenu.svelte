@@ -30,7 +30,7 @@
   </div>
 {/snippet}
 
-<section class="popup" aria-labelledby="vista-title">
+<section class="popup" data-over aria-labelledby="vista-title">
   <header><h2 id="vista-title" tabindex="-1" bind:this={heading}>Vista</h2><button type="button" class="st-icon" aria-label="Cerrar Vista" onclick={onClose}><Icon name="close" size={24} /></button></header>
   <div class="vr">
     <span class="label">Acercar</span>

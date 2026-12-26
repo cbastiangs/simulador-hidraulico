@@ -64,23 +64,38 @@ export type Taken = { fromM: number; toM: number };
 
 /** What stands along the street from `fromM` to `toM`, making way for the lay: what is left of a house beside it keeps its colour. */
 export function alongStreet(fromM: number, toM: number, taken: readonly Taken[]) {
+  const blocks = stretchesBetween(BLOCK, fromM, toM).map((i) => blockOf(i, fromM, toM, taken));
+  return { houses: blocks.flatMap((b) => b.houses), trees: blocks.flatMap((b) => b.trees), lamps: blocks.flatMap((b) => b.lamps) };
+}
+
+/** Block `i` of the street, 0 the one at the pump: a lay kilometres long needs only the ones in view. */
+export function blockOf(i: number, fromM: number, toM: number, taken: readonly Taken[]) {
   const houses: House[] = [];
   const trees: { x: number; height: number }[] = [];
   const lamps: number[] = [];
   const inTheWay = (x: number, w: number) => taken.some((s) => x + w > s.fromM + 0.4 && x < s.toM - 0.4);
-  for (let shift = Math.floor((fromM - BLOCK_START) / BLOCK_M) * BLOCK_M; BLOCK_START + shift < toM; shift += BLOCK_M) {
-    for (const one of HOUSES) {
-      const x = one.x + shift;
-      if (x > toM || x + one.w < fromM) continue;
-      let plots: [number, number][] = [[x, x + one.w]];
-      for (const s of taken) plots = plots.flatMap(([a, b]): [number, number][] => (b <= s.fromM + 0.4 || a >= s.toM - 0.4 ? [[a, b]] : [[a, s.fromM], [s.toM, b]]));
-      for (const [a, b] of plots) {
-        if (b - a > one.w - 0.01) houses.push({ ...one, x });
-        else if (b - a > 2.4) houses.push({ ...one, x: a, w: b - a, kind: "plain", roof: "" });
-      }
+  const shift = i * BLOCK_M;
+  for (const one of HOUSES) {
+    const x = one.x + shift;
+    if (x > toM || x + one.w < fromM) continue;
+    let plots: [number, number][] = [[x, x + one.w]];
+    for (const s of taken) plots = plots.flatMap(([a, b]): [number, number][] => (b <= s.fromM + 0.4 || a >= s.toM - 0.4 ? [[a, b]] : [[a, s.fromM], [s.toM, b]]));
+    for (const [a, b] of plots) {
+      if (b - a > one.w - 0.01) houses.push({ ...one, x });
+      else if (b - a > 2.4) houses.push({ ...one, x: a, w: b - a, kind: "plain", roof: "" });
     }
-    for (const [x, height] of TREES) if (x + shift < toM && !inTheWay(x + shift - 2, 4)) trees.push({ x: x + shift, height });
-    for (const x of LAMPS) if (x + shift < toM && !inTheWay(x + shift - 2, 2)) lamps.push(x + shift);
   }
+  for (const [x, height] of TREES) if (x + shift < toM && !inTheWay(x + shift - 2, 4)) trees.push({ x: x + shift, height });
+  for (const x of LAMPS) if (x + shift < toM && !inTheWay(x + shift - 2, 2)) lamps.push(x + shift);
   return { houses, trees, lamps };
+}
+
+/** The city repeats along the street in stretches. */
+export type Stretch = { startM: number; lengthM: number };
+export const BLOCK: Stretch = { startM: BLOCK_START, lengthM: BLOCK_M };
+export const RIDGE: Stretch = { startM: -24, lengthM: 180 };
+/** The numbers of the stretches that touch `fromM` to `toM`; 0 is the one at the pump. */
+export function stretchesBetween({ startM, lengthM }: Stretch, fromM: number, toM: number): number[] {
+  const first = Math.floor((fromM - startM) / lengthM);
+  return Array.from({ length: Math.max(0, Math.ceil((toM - startM) / lengthM) - first) }, (_, i) => first + i);
 }

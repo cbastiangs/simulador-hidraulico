@@ -240,6 +240,8 @@
     filled: Bounds;
     /** Followed on the window: pressed on another line (redrawn as the edited one) or outside a handle circle. */
     detached?: boolean;
+    /** The part is on another line, which is followed once the press moves or is lifted. */
+    other?: { path: string[]; target: Selection };
   };
   let press = $state.raw<Press | null>(null);
   let dragging = $state<number | null>(null);
@@ -514,7 +516,6 @@
   }
 
   const js = $derived(joints(scenario).map((j) => (junctionAtJoint(j.index) ? { ...j, mismatch: false, auto: false, missing: false, placed: [] } : j)));
-  const missing = $derived(js.filter((j) => j.missing));
 
   // Context menu (UX.md §2): right click, or a press held still for 0.5 s on touch.
   const HOLD_MS = 500;
@@ -537,6 +538,8 @@
     event.preventDefault();
     event.stopPropagation();
     // On touch, browsers that fire contextmenu on a long press beat our timer.
+    const other = press?.other;
+    if (other) target = other.target;
     held = hold !== null;
     cancelHold();
     press = null;
@@ -544,10 +547,12 @@
     frozen = null;
     constrained = false;
     menu = { target, x: event.clientX, y: event.clientY, choices: overlapChoices(event.clientX, event.clientY) };
-    if (target.kind !== "line") onSelect(target);
+    if (other) onPick?.(other.path, other.target);
+    else if (target.kind !== "line") onSelect(target);
   }
 
-  function holdStart(event: PointerEvent, target: Target) {
+  /** `path`: the target is on another line, which is followed first. */
+  function holdStart(event: PointerEvent, target: Target, path?: string[]) {
     if (hold || press) return;
     held = false;
     if (event.pointerType === "mouse") return;
@@ -563,7 +568,9 @@
         frozen = null;
         constrained = false;
         menu = { target, x, y, choices: overlapChoices(x, y) };
-        if (target.kind !== "line") onSelect(target);
+        if (target.kind === "line") return;
+        if (path) onPick?.(path, target);
+        else onSelect(target);
       }, HOLD_MS),
     };
   }
@@ -599,6 +606,18 @@
     return !hit || hit === svg || hit === scroller;
   };
 
+  /**
+   * The browser scrolls the window to a part that gets the focus out of view.
+   * The camera makes that move instead: with both, the street would be moved
+   * twice and end up past the lay.
+   */
+  function takeScroll({ currentTarget }: Event & { currentTarget: HTMLElement }) {
+    const { scrollLeft, scrollTop } = currentTarget;
+    if (!scrollLeft && !scrollTop) return;
+    currentTarget.scrollTo({ left: 0, top: 0, behavior: "instant" });
+    moveCamera(camX + scrollLeft, camY + scrollTop);
+  }
+
   const gestures = createCanvasGestures({
     camera: () => ({ x: camX, y: camY }),
     moveCamera,
@@ -609,7 +628,15 @@
     viewport: () => scroller?.getBoundingClientRect() ?? null,
     isHandle: (el) => !!el.closest(".handle"),
     isBusy: () => !!press || dragging !== null,
-    cancelHold,
+    yields: () => {
+      if (dragging !== null) return false;
+      cancelHold();
+      press = null;
+      frozen = null;
+      constrained = false;
+      return true;
+    },
+    freeze: () => camera.freeze(stage),
     isHeld: () => held,
     isEmpty,
     isArmed: () => !!armed,
@@ -683,16 +710,18 @@
 
   /**
    * A press on another line's coupling or nozzle (owner, 2026-10-17): no need
-   * to pick the line first. It becomes the edited line at once and the same
-   * press drags; its layout is the edited one's to the pixel (same bounds and
-   * floors), so the press is measured on it. A tap still just selects.
+   * to pick the line first. It becomes the edited line when the press moves, and
+   * the same press drags; its layout is the edited one's to the pixel (same
+   * bounds and floors), so the press is measured on it. A tap just selects. Not
+   * before: a second finger may still make it a pinch.
    */
   function downOther(event: PointerEvent, o: (typeof otherLines)[number], node: number) {
     if (event.button !== 0 || press) return;
     camera.freeze(stage);
     const nodes = o.layout.nodes;
     const target: Selection = targetAt(o.view.line, node);
-    holdStart(event, target);
+    const other = { path: o.path, target };
+    holdStart(event, target, o.path);
     press = {
       node,
       pointerId: event.pointerId,
@@ -705,10 +734,10 @@
       bounds: fitted,
       filled,
       detached: true,
+      other,
     };
     drag = String(event.timeStamp);
     frozen = { bounds: press.bounds, filled: press.filled, zoom: press.zoom };
-    onPick?.(o.path, target, false);
   }
 
   function move(event: PointerEvent) {
@@ -727,6 +756,7 @@
     if (dragging === null) {
       if (Math.hypot(dx, dy) < TAP_PX) return;
       cancelHold();
+      if (press.other) onPick?.(press.other.path, press.other.target, false);
       dragging = press.node;
       // The view is frozen for the whole press, so the old hose can be drawn where it lay.
       before = drawing.hoses.filter((h) => h.index === press!.node - 1 || h.index === press!.node).map((h) => h.d);
@@ -760,7 +790,9 @@
     constrained = false;
     held = false;
     // A cancellation (pointercancel, long press) must not select or toggle.
-    if (select && p && wasDragging === null) onSelect(nodeTarget(p.node));
+    if (!select || !p || wasDragging !== null) return;
+    if (p.other) onPick?.(p.other.path, p.other.target);
+    else onSelect(nodeTarget(p.node));
   }
 
   function up(event: PointerEvent) {
@@ -932,12 +964,13 @@
   function signsOf(line: LineView, r: SeriesResult, lay: WorldLayout, at: { x: number; y: number }[], key: string, name: string, from: number): Sign[] {
     const edited = key === editedKey;
     const end = lay.nodes.length - 1;
+    const lacks = joints(line.line).filter((j) => j.missing && !line.junctions.some((w) => !w.pump && w.joint === j.index));
     return lay.nodes.flatMap((n, i) => {
       if (i < from) return [];
       const text = signText({
         at: i === end ? "nozzle" : i === 0 ? "pump" : "joint",
         line: line.line, result: r, psi: n.pressurePsi, flowGpm: nozzleFlowGpm(line, r),
-        missing: edited ? missing.find((j) => j.index === i) : undefined,
+        missing: lacks.find((j) => j.index === i),
         brief: phone && otherLines.length > 0,
       }, u);
       const on = edited && (i === 0 ? selection?.kind === "pump" : i === end ? selection?.kind === "nozzle" : selection?.kind === "joint" && selectedJointIndex === i);
@@ -1271,7 +1304,9 @@
     bind:this={scroller}
     bind:clientWidth={viewWidth}
     bind:clientHeight={viewHeight}
+    onpointerdowncapture={gestures.downFirst}
     onpointerdown={gestures.down}
+    onscroll={takeScroll}
     onclickcapture={gestures.swallowClick}
   >
     <div
@@ -1297,7 +1332,7 @@
         onpointerup={cancelHold}
         onpointercancel={cancelHold}
       >
-        <Street {night} x0={layout.xAt(0)} groundY={streetY} width={layout.widthPx} height={layout.heightPx} {vScale} {sites} {floorM} dashY={phone ? null : Math.max(7.6 * PX_PER_M, 76 * k)} />
+        <Street {night} x0={layout.xAt(0)} groundY={streetY} width={layout.widthPx} height={layout.heightPx} {vScale} {sites} {floorM} dashY={phone ? null : Math.max(7.6 * PX_PER_M, 76 * k)} seen={[(camX / zoom - layout.xAt(0)) / PX_PER_M, ((camX + viewWidth) / zoom - layout.xAt(0)) / PX_PER_M]} />
         <!-- The road is the ruler (UX.md §5): distance from the pump's outlet. -->
         <g class="ruler" role="img" aria-label={`Distancia horizontal en ${u.length}; cero en la salida de la bomba`}>
           {#each horizontalTicks.filter((t) => !t.minor) as tick, i (tick.value)}

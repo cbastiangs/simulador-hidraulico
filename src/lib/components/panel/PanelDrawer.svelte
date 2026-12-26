@@ -203,7 +203,7 @@
   </div>
   {#snippet after()}
     {#if page}
-      <section class="page" aria-label={page === "truck" ? "Camión" : "Curva de la bomba"}>
+      <section class="page" data-over aria-label={page === "truck" ? "Camión" : "Curva de la bomba"}>
         <button type="button" class="back" bind:this={backButton} aria-label="Volver a la lista" onclick={closePage}><Icon name="left" size={26} />{page === "truck" ? "Camión" : "Curva y límite"}</button>
         {#if page === "truck"}<TruckPanel scenario={tree} {onIntent} />
         {:else}<PumpCurvePanel scenario={tree} operation={op} {ghostPoint} {onIntent} />{/if}

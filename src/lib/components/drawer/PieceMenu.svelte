@@ -9,7 +9,7 @@
   $effect(() => heading?.focus({ preventScroll: true }));
 </script>
 
-<section class="popup" aria-labelledby="pieces-title">
+<section class="popup" data-over aria-labelledby="pieces-title">
   <header><h2 id="pieces-title" tabindex="-1" bind:this={heading}>Agregar pieza</h2><button type="button" class="st-icon" aria-label="Cerrar" onclick={onClose}><Icon name="close" size={24} /></button></header>
   <p>Elige una y toca dónde va en la calle.</p>
   {#each PIECES.filter((p) => p.id !== "eraser") as p (p.id)}
