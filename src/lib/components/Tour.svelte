@@ -159,5 +159,5 @@
   @media (hover: hover) { .card :is(.st-pill:not(.on), .st-icon):hover { background: color-mix(in srgb, var(--street-sign) 18%, var(--street-ink)) !important; } }
   /* A phone: the list ends above it. On its side the list is at the right, and the street stays clear. */
   @media (max-width: 1023.98px) { .card { left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; } }
-  @media (max-width: 1023.98px) and (orientation: landscape) { .card { left: auto; right: max(8px, env(safe-area-inset-right)); bottom: 8px; width: 320px; padding: 8px 12px; } h2 { font-size: 19px; } footer { margin-top: 4px; } }
+  @media (max-width: 1023.98px) and (orientation: landscape) { .card { left: auto; right: max(8px, env(safe-area-inset-right)); bottom: 8px; width: min(320px, 50vw - 16px); padding: 8px 12px; } h2 { font-size: 19px; } footer { margin-top: 4px; } }
 </style>

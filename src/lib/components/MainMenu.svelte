@@ -10,9 +10,10 @@
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
   let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, news, unread, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
-    /** A phone: fills the screen and holds `Rehacer` and `Escena y Fuego`. */
+    /** A phone: fills the screen and holds `Escena y Fuego`. */
     full: boolean;
-    redo: Entry;
+    /** Null where the header has its button. */
+    redo: Entry | null;
     /** Not offered: null. */
     scene: Entry | null;
     practice: Entry[];
@@ -85,7 +86,7 @@
       <button type="button" class="st-icon" aria-label="Cerrar el menú" onclick={onClose}><Icon name="close" size={24} /></button>
     </header>
     {#if page === "main"}
-      {#if full}{@render item(redo)}{/if}
+      {#if redo}{@render item(redo)}{/if}
       {#if practice.length || (full && scene)}
         <h3>Practicar y calcular</h3>
         {#if full && scene}{@render item(scene)}{/if}

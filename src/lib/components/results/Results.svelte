@@ -186,6 +186,6 @@
   .which { margin: 8px 0 4px; font-size: 16px; }
   .calc { display: grid; gap: 14px 44px; padding-bottom: 8px; }
   .more { margin-top: 10px; }
-  @container (min-width: 740px) { .calc { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
+  @container (min-width: 780px) { .calc { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); } }
   @media (max-width: 1023.98px) { .results-body { --pad: 14px; } }
 </style>

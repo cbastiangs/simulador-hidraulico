@@ -70,6 +70,14 @@
   function place() {
     if (open) top = Math.max(0, Math.round(document.querySelector("header.top")?.getBoundingClientRect().bottom ?? 0));
   }
+  // The title takes another row once its lettering loads, or on a narrower window.
+  $effect(() => {
+    const header = document.querySelector("header.top");
+    if (!open || !header) return;
+    const watcher = new ResizeObserver(place);
+    watcher.observe(header);
+    return () => watcher.disconnect();
+  });
   export async function show(next: PickerGroup) {
     group = next;
     open = true;

@@ -79,9 +79,9 @@
   .line.ask p { flex: 1 0 100%; }
   .ask .choices { flex: 1; }
   .pinned { position: sticky; top: 0; z-index: 3; }
-  /* A phone's first page is one row: it asks for one tap and gets out of the way. */
-  :global(.strip.stacked) .line.start { flex-direction: row; align-items: center; }
-  :global(.strip.stacked) .line.start p { flex: 1; }
+  /* A phone's first page asks for one tap and gets out of the way: it is one row, unless that squeezes the text. */
+  :global(.strip.stacked) .line.start { flex-flow: wrap; align-items: center; justify-content: flex-end; }
+  :global(.strip.stacked) .line.start p { flex: 1 1 200px; }
   :global(.strip.stacked) .line.ask { flex-wrap: nowrap; }
   :global(.strip.stacked) .line.ask p { flex: none; }
   :global(.stacked) .ask .choices { flex-direction: column; }

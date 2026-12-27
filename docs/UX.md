@@ -761,6 +761,19 @@ always keeps the followed line's nozzle sign in view. On a phone, a lay with sev
 drops the words of a low nozzle's sign and keeps its amber and triangle, so every sign
 fits; the card and the list give the flow.
 
+**Nothing is cut** (2026-12-27), from a phone 320 px wide, upright or on its side, in psi
+and in bar. When there is less room:
+
+- **A card** lays itself out by its own width. What goes with the figure stands beside it,
+  or under it where both do not fit; on the narrowest phones every unit goes under its
+  figure too. Words break only after a comma or a percentage.
+- **The pump's row** puts the pressure under the name when `Ideal` leaves it no room.
+- **The signs** of a phone drop their words, then a coupling between goes without its
+  sign, and the pump last: the list and the cards say both. A nozzle too high for a post
+  has its sign beside it.
+- **A guide's first text** has the whole width, and its button goes under it.
+- **`Rehacer`** is in the menu only where the header has no button for it.
+
 **States.** *Nothing open:* the list shows the route and its losses. *Pump too low:*
 the nozzle's card and sign turn amber with a triangle and one line (`Da 77 gpm, no
 95`), and so does the `Ideal` button that fixes it. *Slightly off ideal:* `Ideal` is an
@@ -857,7 +870,8 @@ list and lights the spots on the street. There is no eraser: every part has its 
 `Quitar`, and `Supr` still removes the open part.
 
 **1024 px and landscape phones** keep the drawer on the right, scrolling. A landscape
-phone shows the four cards shorter, with the detail beside the name. **Three or more lines** are listed one under
+phone shows the same three lines in each card, in less height; under 700 px wide the lay's
+name has a row of its own. **Three or more lines** are listed one under
 another, with no special layout yet.
 
 ### Two screens for now (owner, 2026-12-24)
@@ -2074,7 +2088,7 @@ Screenshots: `reports/practice-layout-2026-11-13/`.
 
 ### Phone landscape and short viewports (owner approved, 2026-11-21)
 
-Rotation is optional. Compact landscape windows (640–1023 px wide, wider
+Rotation is optional. Compact landscape windows (560–1023 px wide, wider
 than tall and at most 600 px high) use the drawing on the left and a
 scrollable inspector on the right, replacing the bottom sheet. Pump controls
 stay at the top of that inspector; equipment controls precede practice and

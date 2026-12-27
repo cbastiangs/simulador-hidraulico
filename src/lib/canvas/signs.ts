@@ -7,15 +7,32 @@
 
 import type { Box } from "./labels.ts";
 
-/** One digit's cell, as a share of the type size: National Park's widest digit. */
-export const SIGN_CELL = 0.61;
+/** The cell of each digit, as a share of the type size, and the two characters that need another: the point in bar, and the dash of no reading. */
+const DIGIT = 0.61;
+const CELLS: Record<string, number> = { ".": 0.28, "—": 1.02 };
+
+/**
+ * The middle of each character of a sign's number, and how wide it all is, as
+ * shares of the type size. The typeface has no equal-width digits: without
+ * cells a changing number shakes.
+ */
+export function numberCells(value: string): { middles: number[]; width: number } {
+  let width = 0;
+  const middles = [...value].map((character) => {
+    const cell = CELLS[character] ?? DIGIT;
+    width += cell;
+    return width - cell / 2;
+  });
+  return { middles, width };
+}
+
 const ROW_PX = 19;
 const PX_PER_CHAR = 7.45;
 
 export type SignRow = { text: string; dot?: string };
 
 export function signSize(value: string, unit: string, size: number, rows: readonly SignRow[], warn: boolean) {
-  const number = value.length * size * SIGN_CELL + unit.length * 7.6 + 4 + size * 0.75 + (warn ? size * 1.1 : 0);
+  const number = size * numberCells(value).width + unit.length * 7.6 + 4 + size * 0.75 + (warn ? size * 1.1 : 0);
   const text = Math.max(0, ...rows.map((r) => r.text.length * PX_PER_CHAR + (r.dot ? 16 : 0) + size * 0.85));
   return { w: Math.max(number, text), h: Math.round(size * 1.5) + ROW_PX * rows.length };
 }

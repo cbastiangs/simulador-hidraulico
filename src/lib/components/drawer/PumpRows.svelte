@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { u } from "$lib/display-units.svelte.ts";
   import { pumpNoteText } from "$lib/readings.ts";
   import type { Scenario } from "$hydraulics/scenario.ts";
@@ -41,12 +42,15 @@
   const actualPsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : tree.source.pressurePsi);
   const atIdeal = $derived(ideal !== null && Math.abs((actualPsi ?? -Infinity) - ideal) < 0.5);
   const note = $derived(pumpNoteText(tree, pumpResult, network, u, supplyBelow));
-  // Beside the name when it fits: always on a phone, elsewhere when there is no `Ideal`.
-  const inline = $derived(portrait || (up > 0 && ideal === null && !rpm));
+  /** A phone too narrow for the name, the pressure and `Ideal` on one row. */
+  const tight = $derived(new MediaQuery(`max-width: ${u.pressure === "psi" ? 359 : 401}px`));
+  // Beside the name when it fits: on nearly every phone, elsewhere when there is no `Ideal`.
+  const inline = $derived(portrait ? !tight.current || (ideal === null && !rpm) : up > 0 && ideal === null && !rpm);
+  const packed = $derived(portrait && inline);
 </script>
 
 {#snippet pressure()}
-  <div class="pressure" class:inline class:portrait role="group" aria-label={rpm ? "Giro de la bomba" : "Presión de la bomba"}>
+  <div class="pressure" class:inline class:packed role="group" aria-label={rpm ? "Giro de la bomba" : "Presión de la bomba"}>
     <Round icon="minus" label={rpm ? "Bajar el giro" : "Bajar la presión"} hold disabled={control <= 0} onpress={() => stepPump(-1)} />
     <Typed big text={rpm ? String(Math.round(control)) : u.p(control, 0)} unit={rpm ? "rpm" : u.pressure} value={Number(shown.toFixed(rpm ? 0 : 1))} label={rpm ? "Giro de la bomba" : "Presión de la bomba"} ontype={setShown} />
     <Round icon="plus" label={rpm ? "Subir el giro" : "Subir la presión"} hold onpress={() => stepPump(1)} />
@@ -57,7 +61,7 @@
   <button type="button" class="name" aria-expanded={open} onclick={onOpen}>Bomba</button>
   {#if inline}{@render pressure()}{/if}
   {#if ideal !== null}
-    <button type="button" class="st-pill ideal" data-tour="ideal" class:portrait class:on={atIdeal} class:fix={low} aria-pressed={atIdeal} aria-label={`Presión ideal ${u.p(ideal, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ", poner"}`} onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: ideal })}>
+    <button type="button" class="st-pill ideal" data-tour="ideal" class:packed class:on={atIdeal} class:fix={low} aria-pressed={atIdeal} aria-label={`Presión ideal ${u.p(ideal, 0)} ${u.pressure}${atIdeal ? ", la bomba ya está ahí" : ", poner"}`} onclick={() => onIntent({ kind: "set-source-pressure", pressurePsi: ideal })}>
       {#if low}<Icon name="warn" size={18} />{/if}<span>Ideal</span><Digits text={u.p(ideal, 0)} />
     </button>
   {/if}
@@ -68,8 +72,8 @@
 <style>
   .pressure { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .inline { flex: none; gap: 2px; }
-  .ideal.portrait { flex-direction: column; gap: 0; min-height: 46px; padding: 0 12px; line-height: 1; }
-  .ideal.portrait span:first-of-type { font-size: 14px; font-weight: 600; }
-  .ideal.portrait :global(svg) { display: none; }
-  @media (max-width: 379.98px) { .pressure.portrait { gap: 0; } .ideal.portrait { padding: 0 6px; } .pressure.portrait :global(.big) { min-width: 66px; } }
+  .ideal.packed { flex-direction: column; gap: 0; min-height: 46px; padding: 0 12px; line-height: 1; }
+  .ideal.packed span:first-of-type { font-size: 14px; font-weight: 600; }
+  .ideal.packed :global(svg) { display: none; }
+  @media (max-width: 379.98px) { .pressure.packed { gap: 0; } .ideal.packed { padding: 0 6px; } .pressure.packed :global(.big) { min-width: 66px; } }
 </style>

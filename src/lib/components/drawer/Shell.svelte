@@ -62,6 +62,7 @@
   .drawer { --rail: 66px; --rail-mid: 36px; --drawer-right: 20px; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
   .drawer.portrait { --rail: 52px; --rail-mid: 26px; --drawer-right: 14px; }
   .drawer.landscape { --rail: 56px; --rail-mid: 28px; --drawer-right: 16px; }
+  @media (max-width: 639.98px) { .drawer.landscape { --rail: 46px; --rail-mid: 22px; --drawer-right: 10px; } .drawer.landscape :global(.row .body) { flex-wrap: wrap; row-gap: 0; } }
   .top { flex: none; padding: 14px 12px 8px 20px; }
   .landscape .top { padding: 4px 8px 2px 16px; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }

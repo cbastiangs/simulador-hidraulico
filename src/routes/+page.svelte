@@ -193,7 +193,7 @@
   let wide = $state(false);
   $effect(() => {
     const queries = [matchMedia("(max-width: 1023.98px)"), matchMedia("(min-width: 1024px)")];
-    const compactLandscape = matchMedia("(min-width: 640px) and (max-width: 1023.98px) and (max-height: 600px) and (orientation: landscape)");
+    const compactLandscape = matchMedia("(min-width: 560px) and (max-width: 1023.98px) and (max-height: 600px) and (orientation: landscape)");
     const sync = () => { [phone, wide] = queries.map((q) => q.matches); landscape = compactLandscape.matches; };
     queries.push(compactLandscape);
     sync();
@@ -1322,7 +1322,7 @@
 {#snippet pumpTable()}<PumpTable line={lineScenario} {idealPsi} />{/snippet}
 {#snippet news()}<Novedades {unread} onRead={readNews} />{/snippet}
 {#snippet manual()}<FieldManual at={menuStart === "manual" ? manualSection : null} />{/snippet}
-<MainMenu {settings} {pumpTable} {layText} {manual} {news} unread={unread.length > 0} start={menuStart} open={menuOpen} full={phone} {...menu} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+<MainMenu {settings} {pumpTable} {layText} {manual} {news} unread={unread.length > 0} start={menuStart} open={menuOpen} full={phone} {...menu} redo={phone && !landscape ? menu.redo : null} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}
@@ -1418,7 +1418,7 @@
   /* The list ends above the welcome tour's card. */
   .touring:is(.portrait, .landscape) .drawer-wrap { padding-bottom: calc(var(--tour) + 16px); }
   /* On its side: the drawer goes to the right. */
-  .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) min(336px, 50vw); height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }
   .landscape .street { border-top: 3px solid var(--street-ink); }
 
@@ -1442,6 +1442,22 @@
   .landscape .top { min-height: 52px; padding: 0 10px 0 12px; gap: 8px; }
   .landscape h1 { font-size: 17px; }
   .landscape .tabs button { padding: 0 9px; font-size: 14px; }
+  /* The smallest phones show the lay's whole name, smaller; on their side it takes a row of its own when the tabs leave it none. */
+  @media (max-width: 343.98px) { .portrait h1 { font-size: 17px; } }
+  @media (max-width: 760px) {
+    .landscape .tabs button { padding: 0 6px; }
+    .landscape h1 { font-size: 14px; }
+    .landscape .scenario { gap: 4px; }
+    .landscape .scenario span { -webkit-line-clamp: 3; line-clamp: 3; }
+  }
+  @media (max-width: 699.98px) {
+    .landscape .top { flex-direction: column; align-items: stretch; gap: 0; padding: 0 8px 6px; }
+    .landscape h1 { font-size: 17px; }
+    .landscape .scenario { min-height: 44px; }
+    .landscape .scenario span { -webkit-line-clamp: 2; line-clamp: 2; }
+    .landscape .tabs { margin: 0; }
+    .landscape .tabs button { flex: 1 1 auto; }
+  }
   @media (min-width: 1024px) and (max-width: 1240px) {
     .wide .top { gap: 12px; padding: 0 14px; }
     .wide h1 { font-size: 21px; }

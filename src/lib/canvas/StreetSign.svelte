@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SIGN_CELL, signSize, type SignRow } from "./signs.ts";
+  import { numberCells, signSize, type SignRow } from "./signs.ts";
 
   // A pressure on its post, standing on the hose (UX.md §5 and §6), in screen
   // px around the plate's centre; the canvas scales it, so it reads at any
@@ -18,8 +18,8 @@
   const left = $derived(-box.w / 2 + size * 0.4);
   const number = $derived(left + (warn ? size * 1.1 : 0));
   const baseline = $derived(-box.h / 2 + (size * 1.5) / 2 + size * 0.36);
-  // The typeface has no equal-width digits: each one is centred in its own cell, so a changing number does not shake.
-  const digits = $derived([...value].map((_, i) => (number + size * SIGN_CELL * (i + 0.5)).toFixed(1)).join(" "));
+  const cells = $derived(numberCells(value));
+  const digits = $derived(cells.middles.map((middle) => (number + size * middle).toFixed(1)).join(" "));
 </script>
 
 <g class="sign" class:on class:warn>
@@ -32,7 +32,7 @@
     </g>
   {/if}
   <text class="value" x={digits} y={baseline} font-size={size}>{value}</text>
-  <text class="unit" x={number + value.length * size * SIGN_CELL + 4} y={baseline}>{unit}</text>
+  <text class="unit" x={number + size * cells.width + 4} y={baseline}>{unit}</text>
   {#each rows as row, i (i)}
     {#if row.dot}<circle cx={left + 5} cy={baseline + 19 * (i + 1) - 5} r="4.5" fill={row.dot} />{/if}
     <text class="row" x={left + (row.dot ? 15 : 0)} y={baseline + 19 * (i + 1)}>{row.text}</text>

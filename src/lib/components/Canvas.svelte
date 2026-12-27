@@ -977,32 +977,72 @@
       return [{ line: key, index: i, mark: at[i], ...text, on, end: i === end, label: edited && i < end ? nodeName(i) : name }];
     });
   }
-  const signs = $derived([
-    ...signsOf(view, result, layout, marks, editedKey, editedName, 0),
-    ...otherLines.flatMap((o) => signsOf(o.view, o.result, o.layout, marksOf(o.layout), o.key, o.name, o.from + 1)),
-  ]);
-  const signBoxes = $derived(signs.map((s) => signSize(s.value, u.pressure, SIGN_SIZE, s.rows, s.warn)));
   const allEnds = $derived([layout.nodes[last], ...otherLines.map((o) => o.layout.nodes.at(-1)!)]);
-  /** The plates' centres, world px. Measured in screen px, so they only move with the zoom and the lay. */
+  /**
+   * The signs, their sizes and their plates' centres, world px; no centre where
+   * a sign does not stand. Measured in screen px, so they only move with the
+   * zoom and the lay. Where a phone has no room for all of them whole, they
+   * drop their words, and then a coupling between goes without its sign, and
+   * the pump last: the list and the cards say both. The sign of a coupling
+   * too high for a post stands beside it.
+   */
+  const standing = $derived.by(() => {
+    const asked = [
+      ...signsOf(view, result, layout, marks, editedKey, editedName, 0),
+      ...otherLines.flatMap((o) => signsOf(o.view, o.result, o.layout, marksOf(o.layout), o.key, o.name, o.from + 1)),
+    ];
+    const solid = [
+      { x1: (truckX - TRUCK_LENGTH_M * truckM) * zoom, x2: truckX * zoom, y1: (streetY - truckHeight) * zoom, y2: streetY * zoom },
+      ...allEnds.map((n) => ({ x1: (n.x - 0.5 * crewM) * zoom, x2: (n.x + 1.4 * crewM) * zoom, y1: (n.y - 2.1 * crewM) * zoom, y2: n.y * zoom })),
+    ];
+    const hose = [layout, ...otherLines.map((o) => o.layout)].flatMap((l) => l.hoses.flatMap((h) => h.geom.points.map((q) => ({ x: q.x * zoom, y: q.y * zoom }))));
+    // The top of the home view, where the ground stands at the foot.
+    const ceiling = layout.heightPx * zoom - viewHeight + 3;
+    const seen = (s: Sign) => showGauges || s.warn || (s.end && s.rows.length > 0);
+    const stand = (signs: Sign[], without: ReadonlySet<number>) => {
+      const boxes = signs.map((s) => signSize(s.value, u.pressure, SIGN_SIZE, s.rows, s.warn));
+      const kept = signs.flatMap((_, i) => (without.has(i) ? [] : [i]));
+      const at = placeSigns(
+        kept.map((i) => ({ x: signs[i].mark.x * zoom, y: signs[i].mark.y * zoom, ...boxes[i], first: signs[i].end, keep: signs[i].end && signs[i].line === editedKey })),
+        SIGN_RISE, solid, hose, 6, layout.xAt(filled.maxX) * zoom - 6, ceiling,
+      );
+      const spots: ({ x: number; y: number } | null)[] = signs.map(() => null);
+      kept.forEach((i, n) => (spots[i] = at[n]));
+      return { signs, boxes, spots, cut: kept.filter((i, n) => seen(signs[i]) && at[n].y - boxes[i].h / 2 < ceiling) };
+    };
+    const full = stand(asked, new Set());
+    if (!phone || !full.cut.length) return full;
+    const bare = asked.map((s) => ({ ...s, rows: [] }));
+    const without = new Set<number>();
+    let few = stand(bare, without);
+    const spares = asked.flatMap((s, i) => (s.end || s.warn || s.on ? [] : [i])).sort((a, b) => Number(!asked[a].index) - Number(!asked[b].index));
+    const high = (i: number) => asked[i].mark.y * zoom - SIGN_RISE - few.boxes[i].h < ceiling;
+    while (few.cut.some((i) => !high(i))) {
+      const left = spares.filter((i) => !without.has(i));
+      const spare = left.find((i) => few.cut.includes(i)) ?? left[0];
+      if (spare === undefined) break;
+      without.add(spare);
+      few = stand(bare, without);
+    }
+    for (const i of few.cut.filter(high)) {
+      const { x } = few.signs[i].mark;
+      const half = few.boxes[i].w / 2;
+      const left = x * zoom - 14 - half;
+      few.spots[i] = { x: left - half > 6 ? left : (x + 1.4 * crewM) * zoom + 6 + half, y: ceiling + few.boxes[i].h / 2 };
+    }
+    return few;
+  });
+  const signs = $derived(standing.signs);
+  const signBoxes = $derived(standing.boxes);
+  /** At the edge of the view a plate slides along its post to stay whole, while its coupling is in view. */
   const signSpots = $derived(
-    placeSigns(
-      signs.map((s, i) => ({ x: s.mark.x * zoom, y: s.mark.y * zoom, ...signBoxes[i], first: s.end, keep: s.end && s.line === editedKey })),
-      SIGN_RISE,
-      [
-        { x1: (truckX - TRUCK_LENGTH_M * truckM) * zoom, x2: truckX * zoom, y1: (streetY - truckHeight) * zoom, y2: streetY * zoom },
-        ...allEnds.map((n) => ({ x1: (n.x - 0.5 * crewM) * zoom, x2: (n.x + 1.4 * crewM) * zoom, y1: (n.y - 2.1 * crewM) * zoom, y2: n.y * zoom })),
-      ],
-      [layout, ...otherLines.map((o) => o.layout)].flatMap((l) => l.hoses.flatMap((h) => h.geom.points.map((q) => ({ x: q.x * zoom, y: q.y * zoom })))),
-      6,
-      layout.xAt(filled.maxX) * zoom - 6,
-      // The top of the home view, where the ground stands at the foot.
-      layout.heightPx * zoom - viewHeight + 3,
-    ).map((at, i) => {
-      // At the edge of the view a plate slides along its post to stay whole, while its coupling is in view.
+    standing.spots.map((at, i) => {
+      if (!at) return null;
       const mark = signs[i].mark.x * zoom;
       const half = signBoxes[i].w / 2;
       const inView = mark > camX && mark < camX + viewWidth;
-      const slid = inView ? Math.max(mark - half + 8, Math.min(mark + half - 8, Math.max(camX + half + 4, Math.min(camX + viewWidth - half - 4, at.x)))) : at.x;
+      const beside = Math.abs(at.x - mark) > half;
+      const slid = inView && !beside ? Math.max(mark - half + 8, Math.min(mark + half - 8, Math.max(camX + half + 4, Math.min(camX + viewWidth - half - 4, at.x)))) : at.x;
       return { x: slid / zoom, y: at.y / zoom };
     }),
   );
@@ -1034,10 +1074,11 @@
   /** Every sign on the visible canvas, in screen px: labels keep off them. */
   const gaugeBoxes = $derived.by((): Box[] =>
     showGauges
-      ? signSpots.map((at, i) => {
+      ? signSpots.flatMap((at, i) => {
+          if (!at) return [];
           const x = at.x * zoom - camX;
           const y = at.y * zoom - camY;
-          return { x1: x - signBoxes[i].w / 2, x2: x + signBoxes[i].w / 2, y1: y - signBoxes[i].h / 2, y2: y + signBoxes[i].h / 2 };
+          return [{ x1: x - signBoxes[i].w / 2, x2: x + signBoxes[i].w / 2, y1: y - signBoxes[i].h / 2, y2: y + signBoxes[i].h / 2 }];
         })
       : [],
   );
@@ -1619,7 +1660,7 @@
           {#each gauges as g, i (i)}
             {@const n = layout.nodes[i]}
             {@const box = signBoxes[i]}
-            {#if n && box && n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
+            {#if g && n && box && n.pressurePsi !== null && Number.isFinite(n.pressurePsi)}
               <rect
                 class="gauge-hit"
                 x={g.x - (box.w / 2) * k}
@@ -1683,7 +1724,7 @@
               {@const foot = at.y + (signBoxes[i].h / 2) * k}
               {@const top = s.mark.y - (s.on && s.index > 0 ? (phone ? 13 : 17) : 6) * k}
               {#if !post}<g transform={`translate(${at.x} ${at.y}) scale(${k})`}><StreetSign value={s.value} unit={u.pressure} size={SIGN_SIZE} rows={s.rows} on={s.on} warn={s.warn} /></g>
-              {:else if top > foot}<line class="post" x1={s.mark.x} y1={foot} x2={s.mark.x} y2={top} stroke-width={3 * k} />{/if}
+              {:else if top > foot && Math.abs(at.x - s.mark.x) < (signBoxes[i].w / 2) * k}<line class="post" x1={s.mark.x} y1={foot} x2={s.mark.x} y2={top} stroke-width={3 * k} />{/if}
             {/if}
           {/each}
         {/snippet}
@@ -1696,7 +1737,8 @@
           {@const text = standsAt(n.elevationM, floorM, u)}
           {@const half = tagWidth(text) / 2}
           <!-- On a phone the finger covers what is under the grip: it goes over the sign. -->
-          {@const y = phone && signSpots[dragging] ? signSpots[dragging].y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
+          {@const plate = phone ? signSpots[dragging] : null}
+          {@const y = plate ? plate.y - (signBoxes[dragging].h / 2 + 20) * k : at.y + 34 * k}
           {@const x = (camX + Math.max(half + 6, Math.min(viewWidth - half - 6, at.x * zoom - camX + 26 + half))) / zoom}
           <StreetTag {x} {y} {text} kind="held" {k} />
           {#if constrained}<StreetTag {x} y={y + (phone ? -30 : 30) * k} text="Límite de manguera" kind="warn" {k} />
@@ -1732,7 +1774,7 @@
         {@const i = inspected}
         {@const currentPressure = result.nodes[i].pressurePsi}
         {@const previousPressure = result.nodes[i - 1]?.pressurePsi}
-        {@const g = gaugeAt(i)}
+        {@const g = gaugeAt(i) ?? layout.nodes[i]}
         {@const friction = result.terms.find((t) => t.lawId === "hose.friction" && t.sectionIndex === i - 1)}
         {@const pos = overlayPos(g.x * zoom - camX, (g.y - 24 * k) * zoom - camY, readingW, readingH, "above")}
         <div
