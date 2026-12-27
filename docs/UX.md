@@ -1013,8 +1013,22 @@ tapping it opens the valve. *Open without a hose:* amber, `Bota agua al suelo`. 
 solved:* dashes, never a number. *No truck:* the two gauges and one outlet, no levers.
 *Undo:* every edit.
 
-**Phone.** The steel stays put and the list scrolls under it. Levers carry only the
-outlet's number; the names are in the list. A landscape phone has the list on the right.
+**Phone.** The steel stays put and the list scrolls under it. Where that would leave the
+list under 220 px, both go in one scroll (2026-12-27); there, taking a lever does not open
+its outlet, so the list never moves it from under the finger. Levers carry only the
+outlet's number; the names are in the list. A landscape phone has the list on the right,
+and its steel scrolls when it is taller than the window. On steel that scrolls, a finger
+beside a lever's handle scrolls and a tap sets the valve.
+
+**Colours of the lines** (owner, 2026-12-27). An outlet has the dots of the lines it
+feeds, on its plate and in the list, and its lever fills with the colour when it feeds only
+one. They are the street's (`src/lib/line-colors.ts`).
+
+**One place for each control** (owner, 2026-12-27). The steel shows readings and has the
+outlets' levers; the rest is in the list. A version closer to a real panel, with the
+governor, the rpm and the truck also on the steel, was tried on
+`feature/pump-panel-reimagine` and set aside: it split the controls. Its better home is the
+operator's panel in the backlog (`ROADMAP.md` §10e).
 
 **Main screen, approved by the owner 2026-10-15 (history):**
 `design/main-screen.html` (static mock-up, open in a browser) and its

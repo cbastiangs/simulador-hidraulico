@@ -1,4 +1,6 @@
 import { deliveredFlow, enduranceLabel, isUnderRated, poolRangeMessage, hydrantLimitMessage, type UnitFormatter } from "./readings.ts";
+import { lineColor } from "./line-colors.ts";
+import { leafPaths } from "../model/commands/branch.ts";
 import { psiToInchesOfMercury } from "$hydraulics/units.ts";
 import type { PumpOperation } from "$hydraulics/pump.ts";
 import { branchesOf, resolvedNozzle, type Scenario, type ScenarioBranch } from "$hydraulics/scenario.ts";
@@ -22,6 +24,8 @@ export type PanelOutlet = {
   opening: number;
   /** No hose on it. */
   empty: boolean;
+  /** The colours of the lines it feeds, as on the street. */
+  colors: string[];
   /** Pressure after the outlet's valve; null when shut or unknown. */
   psi: number | null;
   flowGpm: number | null;
@@ -44,6 +48,7 @@ export function lowNozzle(branch: ScenarioBranch, reading: TreeSegmentResult | u
 
 /** The outlets of a truck, in order. A lay without a truck has none: its one outlet is the pump's. */
 export function panelOutlets(tree: Scenario, network: ScenarioTreeResult | null): PanelOutlet[] {
+  const lines = leafPaths(tree);
   return (tree.discharges ?? []).map((d, i) => {
     const reading = network?.root.branches.find((b) => b.id === d.id);
     const opening = d.open ? (d.opening ?? 1) : 0;
@@ -58,6 +63,7 @@ export function panelOutlets(tree: Scenario, network: ScenarioTreeResult | null)
       sizeIn: d.outletSizeIn,
       opening,
       empty,
+      colors: empty ? [] : lines.flatMap((path, n) => (path[0] === d.id ? [lineColor(n)] : [])),
       psi: opening > 0 ? (reading?.inletPressurePsi ?? null) : null,
       flowGpm,
       valveLossPsi: reading?.result.terms.reduce((sum, t) => sum + (t.lawId === "valve.partial" ? t.valuePsi : 0), 0) ?? 0,

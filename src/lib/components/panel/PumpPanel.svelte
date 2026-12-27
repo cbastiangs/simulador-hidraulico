@@ -14,7 +14,7 @@
   // The truck's panel up close (UX.md §6, "Panel de bomba"): the water comes in
   // at the left, the pump raises it, and each outlet has its gauge, its lever
   // and its plate. A gauge opens its part in the list; only a lever changes something.
-  let { tree, outlets, water, dischargePsi, idealPsi, flowGpm, tank, open, compact = null, onOpen, onIntent }: {
+  let { tree, outlets, water, dischargePsi, idealPsi, flowGpm, tank, open, compact = null, scrolls = false, onOpen, onIntent }: {
     tree: Scenario;
     outlets: PanelOutlet[];
     water: PanelWater;
@@ -25,8 +25,10 @@
     open: PanelPart | null;
     /** A phone: the dials' plates go beside them and the outlets show only their number. */
     compact?: "portrait" | "landscape" | null;
-    /** `keep` opens the part without closing it when it is already open. */
-    onOpen: (part: PanelPart, keep?: boolean) => void;
+    /** It moves under a finger, so a lever is not taken by one that only scrolls. */
+    scrolls?: boolean;
+    /** `taken`: by its lever, which opens the part and never closes it. */
+    onOpen: (part: PanelPart, taken?: boolean) => void;
     onIntent: (intent: Intent) => void;
   } = $props();
 
@@ -40,6 +42,15 @@
 {#snippet plate(text: string, unit: string, on: boolean, warn: boolean)}
   <span class="plate" class:on class:warn>{#if warn}<Icon name="warn" size={compact ? 16 : 20} />{/if}<Digits {text} />{#if unit}<small>{unit}</small>{/if}</span>
 {/snippet}
+
+<!-- The pipe that goes down from the pump, and the only outlet of a truck with none described. -->
+{#snippet below()}
+  <span class="drop" class:live aria-hidden="true"></span>
+  {#if single}<span class="tag only">Salida{size ? ` de ${sizeLabel(size)}` : ""}, {flowText(flowGpm)}</span>{/if}
+{/snippet}
+
+<!-- The lines an outlet feeds, with their colours on the street. -->
+{#snippet dots(colors: string[])}{#each colors as color, i (i)}<i class="dot" style:background={color} aria-hidden="true"></i>{/each}{/snippet}
 
 <section class={["steel st", compact]} class:single aria-label="Panel de bomba">
   {#if !compact}{#each ["tl", "tr", "bl", "br"] as c (c)}<span class={["bolt", c]} aria-hidden="true"></span>{/each}{/if}
@@ -56,9 +67,8 @@
     </button>
     <span class="pipe" class:dry aria-hidden="true"></span>
     <button type="button" class="gauge out-gauge" aria-label={`Descarga ${u.p(dischargePsi, 0)} ${u.pressure}: abrir Bomba`} aria-pressed={open === "pump"} onclick={() => onOpen("pump")}>
-      <span class="title">Descarga</span><span class="dial"><Dial kind="discharge" psi={dischargePsi} {idealPsi} /></span>{@render plate(u.p(dischargePsi, 0), u.pressure, open === "pump", dischargePsi === null)}
-      <span class="drop" class:live aria-hidden="true"></span>
-      {#if single}<span class="tag only">Salida{size ? ` de ${sizeLabel(size)}` : ""}, {flowText(flowGpm)}</span>{/if}
+      <span class="title">Descarga</span><span class="dial"><Dial kind="discharge" psi={dischargePsi} {idealPsi} />{#if compact}{@render below()}{/if}</span>{@render plate(u.p(dischargePsi, 0), u.pressure, open === "pump", dischargePsi === null)}
+      {#if !compact}{@render below()}{/if}
     </button>
   </div>
   {#if !single}
@@ -71,9 +81,9 @@
           <button type="button" class="gauge" aria-label={`${o.number} ${o.name}: ${o.opening ? `${u.p(o.psi, 0)} ${u.pressure}, ${flowText(o.flowGpm)}` : "cerrada"}. Abrir en la lista`} aria-pressed={open === part} onclick={() => onOpen(part)}>
             <span class="dial"><Dial kind="outlet" psi={o.psi} /></span>{@render plate(o.opening ? u.p(o.psi, 0) : "—", compact ? "" : u.pressure, open === part, warn && !compact)}
           </button>
-          <Lever opening={o.opening} label={`Válvula ${o.number}, ${o.name}`} onset={(opening) => onIntent({ kind: "set-gate-opening", path: [o.id], opening })} ongrab={() => onOpen(part, true)} />
-          {#if compact}<span class="tag" class:warn>{o.number}</span>
-          {:else}<button type="button" class="tag" tabindex="-1" aria-hidden="true" onclick={() => onOpen(part)}>{o.number} {o.name}<small>{sizeLabel(o.sizeIn)}{o.opening ? `, ${flowText(o.flowGpm)}` : ""}</small></button>{/if}
+          <Lever opening={o.opening} label={`Válvula ${o.number}, ${o.name}`} color={o.colors.length === 1 ? o.colors[0] : undefined} {scrolls} onset={(opening) => onIntent({ kind: "set-gate-opening", path: [o.id], opening })} ongrab={() => onOpen(part, true)} />
+          {#if compact}<span class="tag" class:warn>{@render dots(o.colors)}{o.number}</span>
+          {:else}<button type="button" class="tag" tabindex="-1" aria-hidden="true" onclick={() => onOpen(part)}>{@render dots(o.colors)}{o.number} {o.name}<small>{sizeLabel(o.sizeIn)}{o.opening ? `, ${flowText(o.flowGpm)}` : ""}</small></button>{/if}
         </div>
       {/each}
     </div>
@@ -108,6 +118,7 @@
   .single .drop { height: 40px; }
   .tag { padding: 4px 8px 3px; border: 0; border-radius: 3px; background: var(--gauge-black); color: #fff; font-size: 14px; font-weight: 600; line-height: 1.15; text-align: center; max-width: calc(100% - 8px); overflow-wrap: anywhere; }
   .tag small { display: block; font-size: 14px; font-weight: 500; opacity: 0.85; }
+  .dot { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1.5px solid #fff; border-radius: 50%; }
   .tag.only { position: absolute; top: calc(100% + 34px); left: 50%; transform: translateX(-50%); max-width: none; white-space: nowrap; }
 
   .manifold { flex: none; height: 22px; margin: 0 6px; border: 3px solid var(--street-ink); border-radius: 4px; background: var(--steel-dark); }
@@ -130,24 +141,26 @@
   /* A phone: the plate beside its dial, and only numbers under the levers. */
   .portrait, .landscape { container-type: inline-size; flex: none; min-height: 0; padding: 10px 4px 8px; }
   .portrait { border-bottom: 3px solid var(--street-ink); }
-  .landscape { flex: 1 0 auto; justify-content: center; padding: 8px 6px 6px; }
+  .landscape { flex: 1 0 auto; justify-content: center; padding: 6px 6px 4px; }
   :is(.portrait, .landscape) .big { --dial: min(84px, 22cqw); flex: none; display: flex; align-items: center; padding-bottom: 14px; }
   .landscape .big { --dial: 70px; padding-bottom: 10px; }
-  :is(.portrait, .landscape) .big > button { display: grid; grid-template: auto auto / auto auto; column-gap: 7px; row-gap: 3px; align-content: center; justify-items: start; }
-  :is(.portrait, .landscape) .big .dial { grid-area: 1 / 1 / 3 / 2; }
+  /* Where there is no room for all of it, the dials are what gets smaller. */
+  :is(.portrait, .landscape) .big > button { flex: 0 1 auto; min-width: 0; display: grid; grid-template: auto auto / minmax(40px, var(--dial)) auto; column-gap: 7px; row-gap: 3px; align-content: center; justify-items: start; }
+  :is(.portrait, .landscape) .big .dial { grid-area: 1 / 1 / 3 / 2; position: relative; align-self: center; width: 100%; height: auto; aspect-ratio: 1; }
   :is(.portrait, .landscape) .title { align-self: end; font-size: 14px; }
   :is(.portrait, .landscape) .big .plate { align-self: start; padding: 2px 7px 1px; font-size: 21px; gap: 4px; }
   :is(.portrait, .landscape) .big .plate small { font-size: 14px; }
   :is(.portrait, .landscape) .pipe { flex: none; width: 14px; height: 14px; margin: 0 -1px; }
-  .landscape .pipe { width: 56px; }
-  :is(.portrait, .landscape) .drop { left: calc(var(--dial) / 2); width: 14px; margin-left: -7px; top: calc(100% - 2px); }
+  .landscape .pipe { flex: 0 100 56px; min-width: 14px; }
+  :is(.portrait, .landscape) .drop { width: 14px; margin-left: -7px; top: calc(100% - 2px); }
   :is(.portrait, .landscape).single .big { padding-bottom: 38px; }
   :is(.portrait, .landscape).single .drop { height: 18px; }
-  :is(.portrait, .landscape) .tag.only { top: calc(100% + 12px); left: calc(var(--dial) / 2); }
+  :is(.portrait, .landscape) .tag.only { top: calc(100% + 12px); }
   :is(.portrait, .landscape) .manifold { height: 14px; margin: 0 2px; }
   :is(.portrait, .landscape) .bank { --mini: 44px; --lever: 84px; }
   .landscape .bank { --lever: 56px; }
   :is(.portrait, .landscape) .outlet { gap: 5px; padding-top: 10px; }
+  .landscape .outlet { gap: 4px; padding-top: 8px; }
   :is(.portrait, .landscape) .outlet::before { width: 10px; height: 14px; margin-left: -5px; }
   :is(.portrait, .landscape) .outlet .plate { padding: 1px 4px 0; border-width: 2px; border-radius: 3px; font-size: 17px; }
   :is(.portrait, .landscape) .outlet .tag { padding: 3px 7px 2px; }

@@ -3,8 +3,9 @@
 
   // The drawer's frame (UX.md §6), shared by `Tendida` and `Panel de bomba`:
   // it scrolls by itself with a thin bar, and opening a part brings that part
-  // into view while the drawing stays where it is.
-  let { portrait = false, landscape = false, label, openKey, top, after, children }: {
+  // into view. The drawing stays where it is, or on a short window goes up
+  // with the list (`over`).
+  let { portrait = false, landscape = false, label, openKey, top, over, after, children }: {
     portrait?: boolean;
     landscape?: boolean;
     label: string;
@@ -12,6 +13,8 @@
     openKey: string | null;
     /** Undo, redo and ☰, where the drawer reaches the top of the window. */
     top?: Snippet;
+    /** A drawing that goes up with the list, on a window too short for both. */
+    over?: Snippet;
     /** Under or over the list, outside its scroll. */
     after?: Snippet;
     children: Snippet;
@@ -33,7 +36,8 @@
     return () => watcher.disconnect();
   });
   $effect(() => {
-    void openKey;
+    // Also when a drawing joins the list above what is open.
+    void [openKey, over];
     untrack(async () => {
       if (openKey === null) return;
       await tick();
@@ -52,7 +56,7 @@
 <aside class="drawer st" class:portrait class:landscape aria-label={label}>
   {#if top}<div class="top">{@render top()}</div>{/if}
   <div class="scroll" bind:this={scroller} onscroll={measure}>
-    <div bind:this={content}>{@render children()}</div>
+    <div bind:this={content}>{@render over?.()}{@render children()}</div>
   </div>
   {#if bar.size}<div class="bar" aria-hidden="true" style:height={`${bar.size}px`} style:transform={`translateY(${bar.top}px)`}></div>{/if}
   {@render after?.()}
@@ -62,7 +66,7 @@
   .drawer { --rail: 66px; --rail-mid: 36px; --drawer-right: 20px; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
   .drawer.portrait { --rail: 52px; --rail-mid: 26px; --drawer-right: 14px; }
   .drawer.landscape { --rail: 56px; --rail-mid: 28px; --drawer-right: 16px; }
-  @media (max-width: 639.98px) { .drawer.landscape { --rail: 46px; --rail-mid: 22px; --drawer-right: 10px; } .drawer.landscape :global(.row .body) { flex-wrap: wrap; row-gap: 0; } }
+  @media (max-width: 639.98px) { .drawer.landscape { --rail: 46px; --rail-mid: 22px; --drawer-right: 10px; } .drawer.landscape :global(.row .body) { flex-wrap: wrap; row-gap: 0; } .drawer.landscape :global(.row.side .body) { flex-wrap: nowrap; } .drawer.landscape :global(.row.side .st-pill) { padding-inline: 9px; } }
   .top { flex: none; padding: 14px 12px 8px 20px; }
   .landscape .top { padding: 4px 8px 2px 16px; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }

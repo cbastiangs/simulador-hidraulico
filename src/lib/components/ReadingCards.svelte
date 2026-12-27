@@ -130,7 +130,7 @@
   {#each cards as c, i (i)}
     <button type="button" class:on={c.on} class:warn={c.warn} disabled={!c.open} onclick={c.open}>
       <span class="in">
-        <span class="name" style:font-size={compact ? `${wordsPx(c.name + (c.warn ? "mi" : ""), short ? 13 : 14)}px` : undefined}><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={compact ? 15 : 18} />{/if}{#if c.change && !compact}<b class="change">{c.change}</b>{/if}</span>
+        <span class="name" style:font-size={compact ? `${wordsPx(c.name + (c.warn ? "mi" : ""), short ? 13 : 14)}px` : undefined}><span>{c.name}</span>{#if c.warn}<Icon name="warn" size={short ? 13 : compact ? 15 : 18} />{/if}{#if c.change && !compact}<b class="change">{c.change}</b>{/if}</span>
         <strong><Digits text={c.value} /><em>{c.unit}</em></strong>
         <!-- It breaks at a comma or after a percentage, never inside a figure or a name. -->
         {#if c.change && short}<b class="change">{c.change}</b>{:else}<small style:font-size={compact || stacked ? `${wordsPx(c.sub, short ? 13 : 14)}px` : undefined}>{#each c.sub.match(/[^,%]+[,%]?/g) ?? [] as part, n (n)}{n ? " " : ""}<span>{part.trim()}</span>{/each}</small>{/if}

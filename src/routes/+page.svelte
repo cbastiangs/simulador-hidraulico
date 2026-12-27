@@ -783,7 +783,10 @@
     const outlet = outletRows.find((o) => part === outletPart(o.id));
     if (outlet && !outlet.empty && view.path[0] !== outlet.id) selectLine(leafPaths(scenario).find((p) => p[0] === outlet.id) ?? view.path);
   }
-  const togglePanel = (part: PanelPart, keep = false) => openPanel(part === panelOpen && !keep ? null : part);
+  /** Taking a lever opens its outlet too, unless the list would then move the lever from under the finger. */
+  const togglePanel = (part: PanelPart, taken = false) => {
+    if (!taken || !panelOver) openPanel(part === panelOpen && !taken ? null : part);
+  };
   /** Follow an outlet's line on the street. */
   function openLine(outletId: string | null) {
     if (outletId !== null) openPanel(outletPart(outletId));
@@ -956,6 +959,18 @@
   const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * (inSpace ? 0.78 : 0.44), viewportHeight * (inSpace ? 0.37 : 0.4)))));
   // While typing on a phone the keyboard takes half the window; the cards give way.
   const typing = $derived(phone && keyboardBottom > 100);
+  /** What the panel's list needs to be of use on a phone, px: about what the street leaves its own. */
+  const LEAST_LIST_PX = 220;
+  let windowHeight = $state(800);
+  /** The heights of what is over the steel panel, of the panel, and of its place on a phone on its side. */
+  let aboveTall = $state(0);
+  let panelTall = $state(0);
+  let placeTall = $state(0);
+  /** While something is typed the cards are away and the window is shorter, and nothing moves for that. */
+  const settled = (height: number, before: number) => (typing ? before : height);
+  /** Upright it would leave the list a few lines: there both go in one scroll. */
+  const panelOver = $derived(phone && !landscape && !layView && windowHeight - aboveTall - panelTall < LEAST_LIST_PX);
+  const panelScrolls = $derived(panelOver || (landscape && panelTall > placeTall + 1));
   // The lay is not being kept: said on both screens until it is, or until it is hidden (UX.md §10.13).
   let troubleHidden = $state<SaveTrouble | null>(null);
   const downloadUnreadable = () => {
@@ -971,7 +986,7 @@
 </script>
 
 <svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
-<svelte:window onkeydown={onKey} onpointerdown={tapAway} />
+<svelte:window bind:innerHeight={windowHeight} onkeydown={onKey} onpointerdown={tapAway} />
 
 {#snippet results()}
   <Results tree={scenario} line={lineScenario} {view} {result} {network} split={power} lines={budgetLines} compareId={comparing} {reference} {referenceNetwork} referenceSplit={referencePower} />
@@ -1124,6 +1139,18 @@
   </div>
 {/snippet}
 
+{#snippet steelPanel()}
+  {#if pumpPanel.Component}
+    <pumpPanel.Component tree={scenario} outlets={outletRows} {water} {dischargePsi} {idealPsi} flowGpm={totalFlow} tank={liveTank ?? null} open={panelOpen} compact={landscape ? "landscape" : phone ? "portrait" : null} scrolls={panelScrolls} onOpen={togglePanel} onIntent={runIntent} />
+  {:else if pumpPanel.error}
+    <div class="lazy-err" role="status"><span>{pumpPanel.error}</span><button type="button" onclick={() => { pumpPanel.retry(); panelDrawer.retry(); }}>Reintentar</button></div>
+  {:else}
+    <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
+  {/if}
+{/snippet}
+
+{#snippet drawnPanel()}<div class="drawn" bind:clientHeight={() => panelTall, (height) => (panelTall = settled(height, panelTall))}>{@render steelPanel()}</div>{/snippet}
+
 {#snippet drawer()}
   <Drawer
     scenario={lineScenario}
@@ -1167,20 +1194,17 @@
 <div class="app" class:split class:wide class:portrait={phone && !landscape} class:landscape bind:clientWidth={appWidth} style:--viewport-height={`${viewportHeight}px`} style:--street-height={`${streetHeight}px`} style:--tour={`${tourTall}px`} class:touring={touring && tourTall > 0}>
   {#if split}
     <div class="stage" class:tall={!layView} class:joined={!phone && (layView ? layStrip : panelStrip)}>
-      {@render header(phone && !landscape)}
-      {#if !typing}{@render cards()}{/if}
+      <div class="above" bind:clientHeight={() => aboveTall, (height) => (aboveTall = settled(height, aboveTall))}>
+        {@render header(phone && !landscape)}
+        {#if !typing}{@render cards()}{/if}
+      </div>
       {#if layView}
         {#if !phone}{@render notices()}{/if}
         {@render street()}
       {:else}
         {#if !phone}{@render panelNotices()}{/if}
-        {#if pumpPanel.Component}
-          <pumpPanel.Component tree={scenario} outlets={outletRows} {water} {dischargePsi} {idealPsi} flowGpm={totalFlow} tank={liveTank ?? null} open={panelOpen} compact={landscape ? "landscape" : phone ? "portrait" : null} onOpen={togglePanel} onIntent={runIntent} />
-        {:else if pumpPanel.error}
-          <div class="lazy-err" role="status"><span>{pumpPanel.error}</span><button type="button" onclick={() => { pumpPanel.retry(); panelDrawer.retry(); }}>Reintentar</button></div>
-        {:else}
-          <p class="lazy-note" role="status">Cargando Panel de bomba…</p>
-        {/if}
+        {#if !phone}{@render steelPanel()}
+        {:else if !panelOver || !panelDrawer.Component}<div class="place" bind:clientHeight={() => placeTall, (height) => (placeTall = settled(height, placeTall))}>{@render drawnPanel()}</div>{/if}
       {/if}
     </div>
     <div class="drawer-wrap">
@@ -1203,6 +1227,7 @@
           portrait={phone && !landscape}
           {landscape}
           top={phone && !landscape ? undefined : headerTools}
+          over={panelOver ? drawnPanel : undefined}
           notices={phone ? panelNotices : undefined}
           onOpen={togglePanel}
           onIntent={runIntent}
@@ -1392,6 +1417,7 @@
   .app.split { background: var(--street-sign); color: var(--street-ink); }
   .wait { padding: 14px 12px 8px 20px; }
   .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .above { display: flex; flex-direction: column; flex: none; min-width: 0; }
   .street { flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--street-sky); }
   .opening { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; background: var(--street-sky); font-size: 19px; font-weight: 600; text-align: center; }
   .opening p { margin: 0; }
@@ -1421,6 +1447,9 @@
   .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) min(336px, 50vw); height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }
   .landscape .street { border-top: 3px solid var(--street-ink); }
+  /* The pump panel there scrolls by itself when it is taller than the window. */
+  .landscape .place { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .landscape .drawn { flex: 1 0 auto; display: flex; flex-direction: column; }
 
   .top { display: flex; align-items: center; gap: 8px 22px; min-height: 62px; padding: 0 20px; }
   h1 { min-width: 0; margin: 0; font-size: 26px; font-weight: 700; line-height: 1.05; }

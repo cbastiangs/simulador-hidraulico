@@ -25,7 +25,7 @@
   // and the pump's curve are pages of their own over the list.
   let {
     tree, outlets, water, pumpResult, network, ideal, low, tank, totalFlow, enduranceMin, clockRunning, ghostPoint, open,
-    portrait = false, landscape = false, top, notices, onOpen, onIntent, onToggleClock, onLine,
+    portrait = false, landscape = false, top, over, notices, onOpen, onIntent, onToggleClock, onLine,
   }: {
     tree: Scenario;
     outlets: PanelOutlet[];
@@ -44,6 +44,8 @@
     portrait?: boolean;
     landscape?: boolean;
     top?: Snippet;
+    /** The steel panel, where it goes up with the list. */
+    over?: Snippet;
     notices?: Snippet;
     onOpen: (part: PanelPart) => void;
     onIntent: (intent: Intent) => void;
@@ -117,7 +119,7 @@
   {@const rail = last ? 0 : PIPE}
   <div data-open={isOpen || undefined}>
     <Row up={PIPE} down={rail} side hook={o.opening ? "live" : "dry"} beside={isOpen ? "open" : warn ? "warn" : "stop"} height={54}>
-      <button type="button" class="who" class:now={isOpen} aria-expanded={isOpen} onclick={() => onOpen(outletPart(o.id))}><b>{o.number} {o.name}</b><small>{says(o)}</small></button>
+      <button type="button" class="who" class:now={isOpen} aria-expanded={isOpen} onclick={() => onOpen(outletPart(o.id))}><b>{#each o.colors as color, n (n)}<i class="dot" style:background={color} aria-hidden="true"></i>{/each}{o.number} {o.name}</b><small>{says(o)}</small></button>
       <button type="button" class="st-pill" class:on={o.opening > 0 && !(warn && (o.spilling || o.opening < 1))} class:fix={warn && (o.spilling || o.opening < 1)} aria-pressed={o.opening > 0} aria-label={`Válvula de ${o.name}: ${!o.opening ? "cerrada" : o.opening < 1 ? `al ${Math.round(o.opening * 100)} %${o.low ? ", abrir del todo" : ""}` : "abierta"}`}
         onclick={() => (o.low && !o.spilling && o.opening < 1 ? setGate(o, 1) : onIntent({ kind: "toggle-gate", path: [o.id] }))}>{!o.opening ? "Cerrada" : o.opening < 1 ? `Al ${Math.round(o.opening * 100)} %` : "Abierta"}</button>
     </Row>
@@ -138,7 +140,7 @@
   </div>
 {/snippet}
 
-<Shell {portrait} {landscape} label="Agua, bomba y salidas" openKey={open} {top}>
+<Shell {portrait} {landscape} label="Agua, bomba y salidas" openKey={open} {top} {over}>
   {@render notices?.()}
   <div class="list">
     <div data-open={open === "water" || undefined}>
@@ -222,6 +224,7 @@
   .who { flex: 1; display: grid; justify-items: start; align-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 5px 0; border: 0; background: none; text-align: left; font-size: 17px; }
   .who b { font-weight: 600; overflow-wrap: anywhere; }
   .now b { font-weight: 700; }
+  .dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; }
   .who small { display: block; font-size: 14px; font-weight: 500; }
   .more { display: flex; align-items: center; justify-content: space-between; }
   .gap { height: 8px; }
