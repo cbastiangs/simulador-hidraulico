@@ -687,6 +687,35 @@ discharges with a flowmeter readout each, the pump × system chart; the
 hydrant after). Further back: the rest of M2 (automatic nozzles, the A/B
 compare), routes and obstacles (§10b), the top-down view (§5, parked).
 
+**Where it stands (2026-12-27).** The redesign is finished and public. Next is a test with
+people; the order after it is a proposal, and what the test finds can change it.
+
+1. **Test with 3 to 5 firefighters**, about 15 minutes each, on their own phones, with
+   someone who watches and does not help, at https://hidraulica.ninuapp.com (saved lays stay
+   with the address they were made on). Four tasks: open it for the first time; build a
+   lay they use and find its pump pressure; get the nozzle's pressure back on the fourth
+   floor; open a second outlet and explain what happened to the first line. The sheet is
+   `docs/testing/hoja-de-prueba.html`: print it from a browser, one page per person.
+2. **Fix what the test finds.**
+3. **Release notes.** The site has the redesign, but `Novedades` does not tell it yet.
+4. **The operator's panel** (item 12). Straight photos of a truck's panel are needed first.
+
+**Your own truck, and Ninu** (owner, 2026-12-28; not built, after the test). The simulator
+is one of a suite. A person signed in to Ninu sees their station's trucks here with no extra
+step; everybody else has generic equipment, and it all still works without an account or a
+signal. The suite's side is in Ninu's `PLAN-plataforma.md` §8. Here, in this order:
+
+1. **`De tu camión`**: `Agregar pieza` shows first what the chosen truck carries, and a QR
+   opens the simulator with a truck. Arriving with a truck asks `Tendida nueva` or `Usar en
+   la tendida abierta`, so it never erases work. M11-5 is the first.
+2. **The pump's plate** of any truck. Its law enters `MODEL.md` first.
+3. **Deck guns** as a piece, with their loss.
+4. **The trucks from Ninu**, when Ninu has their data. The lay keeps a copy of the values, as
+   today. A nozzle whose model Ninu does not know says so and asks; it is never guessed.
+
+Loose ends in `3D`: on a 568 px phone on its side the signs overlap, some shadows can stay
+as they were after a part changes, and spare hose folds too tightly.
+
 ## 10f. Next delivery sequence (owner, 2026-10-24)
 
 This sequence supersedes §10e's immediate ordering. The next deliverable is

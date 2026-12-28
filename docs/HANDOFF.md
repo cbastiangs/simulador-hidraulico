@@ -5,6 +5,8 @@ Temporary. Delete this file once the open points below have moved into `UX.md` o
 
 ## Start here
 
+**What is next** is in `ROADMAP.md` §10e, "Where it stands" (2026-12-27).
+
 **The owner approved the new `Tendida` on 2026-12-23** and asked for its rules to be
 written. They are in `UX.md` §5 (style) and §6 (screen, street and drawer, states,
 what is not drawn yet), and the stream's fall is in `MODEL.md` §3.14. Building was
@@ -105,9 +107,16 @@ main view: perspective loses the 1:1 comparison of reach and buildings.
 
 ## Repo
 
-- `feature/readable-lay` was merged into local `master` on 2026-12-23, at `da12a99`.
-  `master` is ahead of `origin/master` and **not pushed**.
-- Checked 2026-12-24: 215 tests pass, typecheck is clean, the build works.
+- Work goes on `master`, since 2026-12-27. `feature/readable-lay` and
+  `feat/greenfield-3d-view` were merged and deleted.
+- **A push to `master` publishes**: Vercel deploys it to
+  https://simulador-hidraulico.vercel.app. The repository is public. Pushed on 2026-12-27,
+  at `21d9900`, with the owner's OK.
+- Branches with work of their own: `feature/pump-panel-reimagine` (for the operator's
+  panel), `feat/greenfield-upgrade` and `feat/greenfield-upgrade-2` (not audited),
+  `backlog/top-down-view` (parked), and `feature/hose-diameter-practice` and
+  `claude/pensive-mccarthy-3zpbpx` (not looked at).
+- Checked 2026-12-27: 234 tests pass, typecheck is clean, the build works.
 - When drafting the next release, drop the `Novedad:` line about the message under the
   nozzle's ring (`9994c26`): the message was removed on 2026-12-24.
 - `prototypes/` is untracked and not from this session. Leave it.
@@ -128,7 +137,7 @@ main view: perspective loses the 1:1 comparison of reach and buildings.
 
 ## Open: ask, do not assume
 
-1. **Pushing `master`.**
+1. ~~Pushing `master`.~~ Done 2026-12-27. Each new push needs its own OK.
 2. ~~Hiding features while polishing.~~ Decided and done 2026-12-24 (`UX.md` §6, "Two
    screens for now"). Open from it: a QR code for a lay needs a larger code than
    `src/lib/qr.ts` draws (it stops at 271 bytes; a lay's link is 650 to 1,400).
