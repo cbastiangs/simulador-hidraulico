@@ -10,6 +10,7 @@
     redo: "m16 5 5 5-5 5M20.5 10H9a5.5 5.5 0 0 0 0 11h4",
     menu: "M4 6h16M4 12h16M4 18h16",
     close: "M6 6l12 12M18 6 6 18",
+    check: "m5 12.5 4.5 4.5L19 7.5",
     more: "M5 12h.01M12 12h.01M19 12h.01",
   } as const;
   export type IconName = keyof typeof PATHS | "warn";

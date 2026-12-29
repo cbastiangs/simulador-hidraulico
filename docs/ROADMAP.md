@@ -713,6 +713,11 @@ signal. The suite's side is in Ninu's `PLAN-plataforma.md` §8. Here, in this or
 4. **The trucks from Ninu**, when Ninu has their data. The lay keeps a copy of the values, as
    today. A nozzle whose model Ninu does not know says so and asks; it is never guessed.
 
+**Comments** (owner, 2026-12-28). `Ayuda › Enviar comentario` (`UX.md` §6) sends to
+`app.ninuapp.com/api/public/comentarios`, one inbox for every simulator; Ninu tells the owner
+and lists them. Built here and in Ninu, and off (`availability.ts`, `comments`) until Ninu's
+part is published: first Ninu's migration, then its app, then this switch.
+
 Loose ends in `3D`: on a 568 px phone on its side the signs overlap, some shadows can stay
 as they were after a part changes, and spare hose folds too tightly.
 

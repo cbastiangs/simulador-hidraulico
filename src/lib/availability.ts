@@ -5,7 +5,7 @@
  * composed (the page, the menu, the picker and the manual), never
  * in the engine or the model.
  */
-export type Feature = "drills" | "water-hammer" | "scene" | "networks" | "street-3d";
+export type Feature = "drills" | "water-hammer" | "scene" | "networks" | "street-3d" | "comments";
 
 const OFFERED: Readonly<Record<Feature, boolean>> = {
   /** `Simulacros`: faults, missions and the live run. */
@@ -18,6 +18,8 @@ const OFFERED: Readonly<Record<Feature, boolean>> = {
   networks: false,
   /** `3D`: the lay's street in space (UX.md §11). `Tendida` stays the main view. */
   "street-3d": true,
+  /** `Enviar comentario`: off until Ninu's address for comments is published (ROADMAP.md §10e). */
+  comments: false,
 };
 
 export const offers = (feature: Feature): boolean => OFFERED[feature];

@@ -7,7 +7,8 @@ here untouched; the screen and station-data integration are still open (see
 
 **Non-goals.** Not an operational pump chart, a certification tool or a game.
 No backend, account or server state: the scenario document and this browser
-are the product.
+are the product. One exception (owner, 2026-12-28): `Enviar comentario` sends
+what a person writes to Ninu, only when they press it (`src/lib/comments.ts`).
 
 ## Read order
 

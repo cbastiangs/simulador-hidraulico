@@ -8,7 +8,7 @@
   // The ☰ menu (UX.md §6): over the drawer on a computer, the whole screen on
   // a phone. An entry with › opens a page here; the others close it and run.
   type Entry = { label: string; run: () => unknown; off?: string | boolean; live?: boolean };
-  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, news, unread, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
+  let { open, full, practice, lay, send, bring, reset, help, pumpTable, settings, layText, manual, news, comment, unread, start = "main", name, onName, saveStatus, onClose, redo, scene }: {
     open: boolean;
     /** A phone: fills the screen and holds `Escena y Fuego`. */
     full: boolean;
@@ -33,6 +33,8 @@
     manual: Snippet;
     /** `Novedades`, a page of `Ayuda`; marked until opened when there is something unread. */
     news: Snippet;
+    /** `Enviar comentario`, a page of `Ayuda`. Not offered: null. */
+    comment: Snippet | null;
     unread: boolean;
     /** The page it opens at. */
     start?: "main" | "copy" | "manual" | "news";
@@ -42,8 +44,8 @@
     onClose: () => void;
   } = $props();
 
-  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "manual" | "news" | "name">("main");
-  const parent = $derived(page === "paste" || page === "copy" ? "share" : page === "manual" || page === "news" ? "help" : "main");
+  let page = $state<"main" | "share" | "paste" | "copy" | "table" | "settings" | "help" | "manual" | "news" | "comment" | "name">("main");
+  const parent = $derived(page === "paste" || page === "copy" ? "share" : page === "manual" || page === "news" || page === "comment" ? "help" : "main");
   let dialog: HTMLDialogElement | undefined = $state();
   let field: HTMLInputElement | undefined = $state();
   $effect(() => {
@@ -66,7 +68,7 @@
     requestAnimationFrame(entry.run);
   }
   const BACK = { main: "Volver al menú", share: "Volver a Compartir", help: "Volver a Ayuda" };
-  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", manual: "Manual", news: "Novedades", name: "Cambiar nombre" };
+  const TITLES = { main: "Menú", share: "Compartir", paste: "Pegar tendida", copy: "Copiar tendida", table: "Tabla de bomba", settings: "Ajustes", help: "Ayuda", manual: "Manual", news: "Novedades", comment: "Comentario", name: "Cambiar nombre" };
 </script>
 
 {#snippet item(e: Entry)}
@@ -117,12 +119,15 @@
       {@render settings()}
     {:else if page === "news"}
       {@render news()}
+    {:else if page === "comment"}
+      {@render comment?.()}
     {:else if page === "manual"}
       {@render manual()}
     {:else if page === "help"}
       {@render deeper("Manual y glosario", "manual")}
       {@render deeper("Novedades", "news", unread)}
       {#each help as e (e.label)}{@render item(e)}{/each}
+      {#if comment}{@render deeper("Enviar comentario", "comment")}{/if}
       <a class="st-menu" href={resolve("/acerca-de")}>Métodos y fuentes</a>
       <div class="older"><Offline /><NinuSignature /></div>
     {:else}

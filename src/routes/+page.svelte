@@ -14,6 +14,7 @@
   import Icon from "$lib/components/drawer/Icon.svelte";
   import HeaderTools from "$lib/components/HeaderTools.svelte";
   import FieldManual, { type ManualSection } from "$lib/components/FieldManual.svelte";
+  import CommentForm from "$lib/components/CommentForm.svelte";
   import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import Settings from "$lib/components/Settings.svelte";
@@ -1347,7 +1348,8 @@
 {#snippet pumpTable()}<PumpTable line={lineScenario} {idealPsi} />{/snippet}
 {#snippet news()}<Novedades {unread} onRead={readNews} />{/snippet}
 {#snippet manual()}<FieldManual at={menuStart === "manual" ? manualSection : null} />{/snippet}
-<MainMenu {settings} {pumpTable} {layText} {manual} {news} unread={unread.length > 0} start={menuStart} open={menuOpen} full={phone} {...menu} redo={phone && !landscape ? menu.redo : null} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
+{#snippet comment()}<CommentForm linkOf={() => share.linkOf(activeDocument, location.href)} onDone={() => (menuOpen = false)} />{/snippet}
+<MainMenu {settings} {pumpTable} {layText} {manual} {news} comment={offers("comments") ? comment : null} unread={unread.length > 0} start={menuStart} open={menuOpen} full={phone} {...menu} redo={phone && !landscape ? menu.redo : null} name={scenario.name} onName={(name) => runIntent({ kind: "set-name", name })} {saveStatus} onClose={() => (menuOpen = false)} />
 <input class="file-input" type="file" accept=".json,application/json" bind:this={fileInput} onchange={e => importFile(e.currentTarget.files?.[0])} aria-label="Abrir un archivo de tendida" />
 <ScenarioPicker
   bind:this={picker}

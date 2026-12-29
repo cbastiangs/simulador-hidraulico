@@ -816,7 +816,15 @@ also holds `Rehacer`. It has seven entries in two groups (owner, 2026-12-24):
 - `Compartir` opens a page: `Enviar` (link, text, file, every lay in one file), `Abrir`
   (pasted text, or a file: one lay or a company's) and
   `Reiniciar esta tendida`. `Pegar tendida` is a page after it, and so is the text to copy
-  by hand when the browser refuses to copy. `Ayuda` has the tour, the manual, `Novedades` and the sources.
+  by hand when the browser refuses to copy. `Ayuda` has the tour, the manual, `Novedades`,
+  `Enviar comentario` and the sources.
+
+**`Enviar comentario`** is a page of `Ayuda` (owner, 2026-12-28; hidden until Ninu's side is
+published). One question is required, `¿Qué pasó o qué falta?`; how to answer is optional, and
+the lay on screen goes along unless it is unticked. A line says what else goes: version,
+browser and screen size. It says `Enviado` only when the other side answered. Without a
+connection, or when it fails, the text stays, with `Volver a enviar` and `Copiar texto`, and
+closing the menu does not lose it. Nothing is sent before `Enviar`, and the app measures no use.
 
 **`Tabla de bomba`** is a page of the menu (owner, 2026-12-24, from a drawing): the pump
 pressure of seven usual lays on floors 1 to 4, one number each, with the lay on the street
