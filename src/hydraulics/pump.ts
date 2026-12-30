@@ -19,8 +19,8 @@ export type PumpOperation = {
   status: "holding" | "limited" | "rpm" | "stopped" | "outside-curve" | "unbalanced" | "empty";
   hydrantPsi?: number | null;
   addedPsi?: number | null;
-  /** The demand falls outside the suction table: under its first flow, or over its last. */
-  poolLimit?: false | "below" | "above";
+  /** The demand is over the last flow of the suction table. */
+  poolLimit?: false | "above";
   hydrantLimit?: HydrantLimit;
   balanceIssue?: BalanceIssue;
   intakePsi?: number | null;
@@ -93,12 +93,11 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
     domainLimit = "intake-zero";
   }
   function dischargeAt(q: number) {
-    if (q > maxQ || (pool && q > 0 && q < POOL.minGpm)) return null;
+    if (q > maxQ) return null;
     return dischargePressureAt(net, q, inlet(q));
   }
-  const startQ = pool ? POOL.minGpm : 0;
-  const curve = supply && maxQ < startQ ? [] : supply ? Array.from({ length: 33 }, (_, i) => {
-    const flowGpm = startQ + (maxQ - startQ) * (i / 32);
+  const curve = supply ? Array.from({ length: 33 }, (_, i) => {
+    const flowGpm = maxQ * (i / 32);
     return { flowGpm, pressurePsi: dischargeAt(flowGpm)! };
   }) : net;
   const head = Math.max(0, dischargeAt(0)!);
@@ -127,15 +126,6 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
   if (p.mode === "rpm" ? !p.speedRpm : requestPsi === 0) return answer("stopped", 0, 0);
   const upper = p.mode === "pressure" ? Math.min(requestPsi, head) : head;
   const top = demand(upper);
-  if (pool && top.flowGpm > 0) {
-    // If the lay wants less than the first table flow even at that row's
-    // available pressure, the intersection falls in the unsupported gap.
-    const first = dischargeAt(POOL.minGpm);
-    if (first === null || demand(Math.max(0, Math.min(upper, first))).flowGpm < POOL.minGpm) {
-      poolLimit = first !== null || top.flowGpm < POOL.minGpm ? "below" : false;
-      return answer("outside-curve", null, null);
-    }
-  }
   const available = dischargeAt(top.flowGpm);
   if (p.mode === "pressure" && available !== null && available >= upper && upper === requestPsi) {
     if (upper < inlet(top.flowGpm)) return answer("unbalanced", null, null, "below-inlet");
@@ -153,8 +143,7 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
   for (let i = 0; i < 64; i++) {
     x = (lo + hi) / 2;
     const d = demand(x), supplied = dischargeAt(d.flowGpm);
-    if (pool && d.flowGpm < POOL.minGpm) lo = x;
-    else if (supplied === null || supplied < x) hi = x;
+    if (supplied === null || supplied < x) hi = x;
     else lo = x;
     if (supplied !== null && Math.abs(supplied-x) < 1e-7) break;
   }
@@ -164,6 +153,25 @@ export function solvePump(pump: PumpConfig, requestPsi: number,
   if (!d.balanced || Math.abs(supplied-x) > 1e-6)
     return { ...answer("unbalanced", null, null), balanceIssue: d.issue ?? demand(lo).issue ?? demand(hi).issue };
   return answer(p.mode === "rpm" ? "rpm" : "limited", x, d.flowGpm);
+}
+
+/**
+ * The shaft speed that gives this net pressure at this flow: the affinity laws
+ * read the other way round (MODEL §3.8). Null when even `maxRpm` falls short.
+ */
+export function shaftRpmFor(curve: PumpCurve, flowGpm: number, netPsi: number): number | null {
+  if (!(flowGpm >= 0 && netPsi >= 0)) throw new RangeError("Invalid pump duty");
+  const at = (speedRpm: number) => pumpPressureAt(scaledPumpCurve({ curve, mode: "rpm", speedRpm }), flowGpm);
+  const most = at(curve.maxRpm);
+  if (most === null || most < netPsi - 1e-6) return null;
+  let lo = 0, hi = curve.maxRpm;
+  for (let i = 0; i < 50; i++) {
+    const mid = (lo + hi) / 2;
+    const got = at(mid);
+    if (got === null || got < netPsi) lo = mid;
+    else hi = mid;
+  }
+  return hi;
 }
 
 /** Intake gauge pressure required to retain the unassisted attack flow at fixed RPM. */

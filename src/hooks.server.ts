@@ -1,5 +1,5 @@
 import type { Handle } from "@sveltejs/kit";
-import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPath } from "$lib/seo.ts";
+import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPage, type PublicPath } from "$lib/seo.ts";
 
 // Runs only while the pages are built (and in `vite dev`): the app has no server.
 // Most pages are an empty shell until their scripts run, so what a crawler or a
@@ -8,15 +8,19 @@ import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPath } from
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 function headOf(path: PublicPath): string {
-  const { title, description } = PAGES[path];
+  const { title, description, lang = "es", twin }: PublicPage = PAGES[path];
   const url = addressOf(path);
   const tags = [
     `<title>${escape(title)}</title>`,
     `<meta name="description" content="${escape(description)}" />`,
     `<link rel="canonical" href="${url}" />`,
+    ...(twin && isPublicPath(twin) ? [
+      `<link rel="alternate" hreflang="${lang}" href="${url}" />`,
+      `<link rel="alternate" hreflang="${lang === "es" ? "en" : "es"}" href="${addressOf(twin)}" />`,
+    ] : []),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${escape(SITE_NAME)}" />`,
-    `<meta property="og:locale" content="es_PE" />`,
+    `<meta property="og:locale" content="${lang === "en" ? "en_US" : "es_PE"}" />`,
     `<meta property="og:title" content="${escape(title)}" />`,
     `<meta property="og:description" content="${escape(description)}" />`,
     `<meta property="og:url" content="${url}" />`,
@@ -59,6 +63,7 @@ export const handle: Handle = ({ event, resolve }) => {
   return resolve(event, {
     transformPageChunk: ({ html }) =>
       html
+        .replace('<html lang="es">', () => (path?.startsWith("/en") ? '<html lang="en">' : '<html lang="es">'))
         .replace("<!-- page:head -->", () => (isPublicPath(path) ? headOf(path) : "<title>Simulador hidráulico</title>"))
         .replace("<!-- page:intro -->", () => introOf(path)),
   });

@@ -485,6 +485,7 @@ for the app's lifetime (client-only, `ssr = false`).
 | **History** | `state/workspace` | document mementos + the session context of a scenario switch | no |
 | **Session** | `state/workspace` | baseline, preset id, practice (reveal, baseline, guesses, exploring), load/save status | no |
 | **Run** | `state/workspace` | tank drained so far, clock running, last tick | no (§8, D2: a reload or link starts from the document's starting level) |
+| **Operator's panel** | `state/operator` | one sitting at `/operador`: its truck, controls, tank, prime and practice. It builds a whole lay with the controls applied (`model/operator.ts`) and solves it on the one path | no; it never writes the document |
 | **Preferences** | `state/prefs` | units, control style, gauges, true scale, compare method, seen flags | yes, through `state/storage` |
 | **View** | components | selection (an id), sheet, dialogs, camera, gesture state | no |
 | **Derived** | `$derived` | network, solution, line, readings, layout | never |

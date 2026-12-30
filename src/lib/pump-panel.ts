@@ -101,7 +101,7 @@ export function panelWater(tree: Scenario, op: PumpOperation | undefined, tank: 
     const warn = op?.hydrantLimit === "intake-zero" || op?.hydrantLimit === "test-flow" ? hydrantLimitMessage(op.hydrantLimit, u) : "";
     return { ...base, name: "Hidrante", value: u.p(op?.hydrantPsi, 0), unit: u.pressure, warn };
   }
-  if (pool) return { ...base, name: "Piscina", value: u.l(pool.liftM, 1), unit: u.length, warn: op?.poolLimit ? poolRangeMessage(op.poolLimit, u) : "" };
+  if (pool) return { ...base, name: "Piscina", value: u.l(pool.liftM, 1), unit: u.length, warn: op?.poolLimit ? poolRangeMessage(u) : "" };
   if (!tank) return { ...base, name: "Sin límite", value: "", unit: "", warn: "" };
   return { ...base, name: "Tanque", value: tank.remainingGal.toFixed(0), unit: "gal", warn: tank.remainingGal === 0 ? "Tanque vacío: no sale agua" : "" };
 }

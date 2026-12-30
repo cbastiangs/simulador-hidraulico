@@ -1,0 +1,239 @@
+{
+  "schema": "simulador-hidraulico/scenario",
+  "version": 1,
+  "name": "Autobomba estándar",
+  "methodId": "physical",
+  "source": {
+    "kind": "fixed-pressure",
+    "pressurePsi": 100,
+    "pump": {
+      "curve": {
+        "id": "waterous-cx-810304-v1",
+        "referenceRpm": 4000,
+        "minRpm": 2600,
+        "maxRpm": 5000,
+        "points": [
+          {
+            "flowGpm": 0,
+            "pressurePsi": 224
+          },
+          {
+            "flowGpm": 250,
+            "pressurePsi": 222
+          },
+          {
+            "flowGpm": 500,
+            "pressurePsi": 218
+          },
+          {
+            "flowGpm": 750,
+            "pressurePsi": 212
+          },
+          {
+            "flowGpm": 1000,
+            "pressurePsi": 202
+          },
+          {
+            "flowGpm": 1250,
+            "pressurePsi": 184
+          },
+          {
+            "flowGpm": 1500,
+            "pressurePsi": 154
+          },
+          {
+            "flowGpm": 1600,
+            "pressurePsi": 140
+          }
+        ]
+      },
+      "mode": "pressure",
+      "speedRpm": 4000
+    },
+    "tank": {
+      "capacityGal": 500,
+      "remainingGal": 500
+    }
+  },
+  "sections": [],
+  "nozzle": {
+    "kind": "selectable",
+    "specId": "combination-selectable",
+    "inletIn": 1.5,
+    "settingsGpm": [
+      30,
+      60,
+      95,
+      125
+    ],
+    "ratedFlowGpm": 95,
+    "ratedPressurePsi": 100,
+    "pattern": 0,
+    "open": false,
+    "design": "fog",
+    "aimDeg": 32
+  },
+  "discharges": [
+    {
+      "id": "preconectada-1",
+      "name": "Preconectada 1",
+      "outletSizeIn": 1.5,
+      "open": false,
+      "sections": [
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 0
+        },
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 0
+        },
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 0
+        }
+      ],
+      "nozzle": {
+        "kind": "selectable",
+        "specId": "combination-selectable",
+        "inletIn": 1.5,
+        "settingsGpm": [
+          30,
+          60,
+          95,
+          125
+        ],
+        "ratedFlowGpm": 95,
+        "ratedPressurePsi": 100,
+        "pattern": 0,
+        "open": true,
+        "design": "fog",
+        "aimDeg": 32
+      }
+    },
+    {
+      "id": "preconectada-2",
+      "name": "Preconectada 2",
+      "outletSizeIn": 1.5,
+      "open": false,
+      "sections": [
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 0
+        },
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 3
+        },
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 6
+        },
+        {
+          "hoseSizeId": "1-1/2",
+          "diameterIn": 1.5,
+          "frictionCoefficient": 24,
+          "lengthM": 15,
+          "endElevationM": 6
+        }
+      ],
+      "nozzle": {
+        "kind": "selectable",
+        "specId": "combination-selectable",
+        "inletIn": 1.5,
+        "settingsGpm": [
+          30,
+          60,
+          95,
+          125
+        ],
+        "ratedFlowGpm": 95,
+        "ratedPressurePsi": 100,
+        "pattern": 0,
+        "open": true,
+        "design": "fog",
+        "aimDeg": 32
+      }
+    },
+    {
+      "id": "descarga-3",
+      "name": "Descarga 3",
+      "outletSizeIn": 2.5,
+      "open": false,
+      "sections": [
+        {
+          "hoseSizeId": "2-1/2",
+          "diameterIn": 2.5,
+          "frictionCoefficient": 2,
+          "lengthM": 30,
+          "endElevationM": 0
+        },
+        {
+          "hoseSizeId": "2-1/2",
+          "diameterIn": 2.5,
+          "frictionCoefficient": 2,
+          "lengthM": 30,
+          "endElevationM": 0
+        }
+      ],
+      "nozzle": {
+        "kind": "fixed-orifice",
+        "specId": "fog-250",
+        "inletIn": 2.5,
+        "settingsGpm": [],
+        "ratedFlowGpm": 250,
+        "ratedPressurePsi": 100,
+        "pattern": 0,
+        "open": true,
+        "design": "fog",
+        "aimDeg": 32
+      }
+    },
+    {
+      "id": "descarga-4",
+      "name": "Descarga 4",
+      "outletSizeIn": 2.5,
+      "open": false,
+      "sections": [
+        {
+          "hoseSizeId": "2-1/2",
+          "diameterIn": 2.5,
+          "frictionCoefficient": 2,
+          "lengthM": 30,
+          "endElevationM": 0
+        }
+      ],
+      "nozzle": {
+        "kind": "fixed-orifice",
+        "specId": "smooth-bore-1-1-8",
+        "inletIn": 2.5,
+        "settingsGpm": [],
+        "ratedFlowGpm": 266,
+        "ratedPressurePsi": 50,
+        "pattern": 0,
+        "open": true,
+        "design": "smooth-bore",
+        "aimDeg": 32,
+        "tipIn": 1.125
+      }
+    }
+  ]
+}

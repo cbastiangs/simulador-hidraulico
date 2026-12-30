@@ -67,7 +67,7 @@ export function balanceMessage(issue: BalanceIssue, units: UnitFormatter, compac
 /** Explain the boundary reported at the attempted pump/lay operating point. */
 export function pumpLimitMessage(op: PumpOperation, units: UnitFormatter, compact = false): string {
   if (op.status === "empty") return compact ? "Tanque vacío" : "Tanque vacío. Llénalo o conecta un hidrante.";
-  if (op.poolLimit) return poolRangeMessage(op.poolLimit, units, compact);
+  if (op.poolLimit) return poolRangeMessage(units, compact);
   if (op.hydrantLimit) return hydrantLimitMessage(op.hydrantLimit, units);
   if (op.balanceIssue) return balanceMessage(op.balanceIssue, units, compact);
   if (op.status === "outside-curve") {
@@ -106,12 +106,9 @@ export function hydrantLimitMessage(limit: HydrantLimit, units: UnitFormatter) {
   }
 }
 
-/** The suction table's two ends: what the lay asks for, and what to do about it. */
-export function poolRangeMessage(limit: "below" | "above", units: UnitFormatter, compact = false) {
-  const least = `${units.q(POOL.minGpm, 0)} ${units.flow}`;
+/** Past the suction table's last flow: what to do about it. */
+export function poolRangeMessage(units: UnitFormatter, compact = false) {
   const most = `${units.q(POOL.maxGpm, 0)} ${units.flow}`;
-  if (compact) return limit === "below" ? `Piscina: menos de ${least}` : `Piscina: más de ${most}`;
-  return limit === "below"
-    ? `La piscina solo tiene datos desde ${least} y tu tendida pide menos. Abre otra línea, pon un pitón de más caudal o vuelve al tanque.`
-    : `La piscina solo tiene datos hasta ${most} y tu tendida pide más. Cierra una línea o baja la presión.`;
+  if (compact) return `Piscina: más de ${most}`;
+  return `La piscina solo tiene datos hasta ${most} y tu tendida pide más. Cierra una línea o baja la presión.`;
 }

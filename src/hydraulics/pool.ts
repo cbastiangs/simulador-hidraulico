@@ -1,6 +1,7 @@
 import { metersToFeet } from "./units.ts";
 
 export type PoolSupply = { liftM: number; diameterIn?: 5 | 6 };
+/** `minGpm` and `maxGpm` are the ends of the published suction table. */
 export const POOL = { minLiftM: 0.5, maxLiftM: 3, minGpm: 250, maxGpm: 1000 } as const;
 // Waterous F-2093 fig. 3: gpm, then loss (ft) for single 5- and 6-inch suctions.
 const losses = [
@@ -22,7 +23,9 @@ export function parsePool(value: unknown): PoolSupply {
 export function poolIntakePsi(pool: PoolSupply, q: number): number | null {
   const liftFt = metersToFeet(parsePool(pool).liftM);
   if (q === 0) return -liftFt / 2.31;
-  if (q < POOL.minGpm) return null;
+  // Below the table's first row the loss falls to nothing with the flow, by its square (MODEL §3.8).
+  if (q > 0 && q < POOL.minGpm) return -(liftFt + losses[0][pool.diameterIn === 6 ? 2 : 1] * (q / POOL.minGpm) ** 2) / 2.31;
+  if (!(q > 0)) return null;
   for (let i = 1; i < losses.length; i++) {
     const column = pool.diameterIn === 6 ? 2 : 1;
     const a = losses[i-1][0], b = losses[i][0];

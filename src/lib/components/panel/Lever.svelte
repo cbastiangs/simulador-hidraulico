@@ -1,7 +1,7 @@
 <script lang="ts">
   // An outlet's valve on the pump panel: up is open. It moves in steps of
   // 5 %; taking hold of the handle changes nothing until it moves.
-  let { opening, label, color, scrolls = false, onset, ongrab }: {
+  let { opening, label, color, scrolls = false, say, onset, ongrab }: {
     /** 0 to 1. */
     opening: number;
     label: string;
@@ -9,6 +9,8 @@
     color?: string;
     /** What it is on scrolls: a finger beside the handle sets it with a tap, and otherwise scrolls. */
     scrolls?: boolean;
+    /** The valve's position in words, where the screen is not in Spanish. */
+    say?: (pct: number) => string;
     onset: (opening: number) => void;
     /** The hand is on it: the list can open this outlet. */
     ongrab: () => void;
@@ -60,7 +62,7 @@
 </script>
 
 <div class="lever" class:open={pct > 0} class:scrolls bind:this={slot} role="slider" tabindex="0" aria-orientation="vertical" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-  aria-valuetext={pct === 0 ? "cerrada" : pct === 100 ? "abierta" : `abierta al ${pct} %`} style:--at={opening} style:--fill={color}
+  aria-valuetext={say ? say(pct) : pct === 0 ? "cerrada" : pct === 100 ? "abierta" : `abierta al ${pct} %`} style:--at={opening} style:--fill={color}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onkeydown={key}><i>{pct}%</i></div>
 
 <style>

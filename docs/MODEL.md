@@ -653,6 +653,39 @@ exercise result nor an NPSH curve. Priming, cavitation and unit-specific
 performance remain outside this exercise.
 [Waterous F-2115](https://www.waterousco.com/media/pdfs/f2115.pdf)
 
+**Drafting under the table's first flow (2026-12-30).** F-2093 starts at 250 gpm, so
+a single 1½″ line from the pool had no reading. Below 250 gpm the suction loss is
+now loss(250) · (Q/250)², the square law every other hose here follows, which meets
+the static lift at Q = 0 and the table at 250. It is a **modelling choice**: the whole
+band is worth at most 0.5 ft, 0.2 psi, so it cannot mislead a reading. Over 1000 gpm
+there is still no reading.
+
+**The operator's panel (`src/model/operator.ts`, 2026-12-30; owner: "whatever you
+consider standard pump controls").** The same CX curve, solver and lay, run from the
+engine instead of from a set shaft speed. What it adds:
+
+- **Engine speed.** Shaft rpm = engine rpm × 2.27, the ratio on M11-5's plate. Idle is
+  700 engine rpm (**assumption**, a usual diesel idle) and the top is 2200, which is
+  4994 shaft rpm, under the 5000 ceiling above. Idle turns the shaft at 1589 rpm, below
+  the 2600 the lay editor offers; affinity gives 35 psi there with no flow. Like every
+  speed but 4000 it is an estimate.
+- **Governor.** It holds the set pressure by turning the shaft at the speed where the
+  curve gives P_set − P_intake at the solved flow (`shaftRpmFor`, affinity inverted). It
+  cannot go under idle: a lower request gives what idle gives. Without water it returns
+  the engine to idle.
+- **Pump out of gear.** It adds nothing: a hydrant's water goes through at
+  P_discharge = P_intake(Q). The loss through a stopped impeller is omitted.
+- **Which water feeds it.** An open intake with a hydrant wins over the tank, whose check
+  valve closes. The tank wins over a draft. Tank-to-pump losses stay omitted (§3.9).
+- **Tank fill and recirculation.** One valve from the discharge to the tank, solved as one
+  more open outlet (§3.4d) with a 1″ bore behind `valve.partial`. The bore is an
+  **assumption**: 268 gpm at 100 psi. What it takes returns to the tank.
+- **Priming.** The primer pulls the static lift, −h/2.31 psi, in a time that is an
+  **assumption**: 10 s. NFPA 1911 allows a 1500 gpm pump 45 s (`verify`). An open
+  discharge or an open tank valve lets air or water in, and there is no vacuum.
+- **Not modelled, so not on the panel:** relief valve, engine and pump temperature, oil
+  pressure, foam, cavitation. A pump that turns 30 s with no flow only gets a warning.
+
 Pressure control uses P_source(Q) = min(requested psi, P_curve(Q,N_limit)),
 where N_limit is the pump's own ceiling, the curve snapshot's `maxRpm`
 (owner, 2026-12-03: fixed unless the pump is customized); a zero request

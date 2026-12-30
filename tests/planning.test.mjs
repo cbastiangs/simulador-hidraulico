@@ -174,13 +174,14 @@ test("planTargetFlow flags downhill gravity excess and accounts for hydrant boos
   );
   assert.equal(lowTargetHyd.belowInlet, true);
 
-  // 3. Primed pool vacuum lowers discharge ceiling below tank-fed net ceiling, and <250 gpm flags pool-envelope
+  // 3. Primed pool vacuum lowers discharge ceiling below tank-fed net ceiling, and over 1000 gpm flags pool-envelope
   const poolLine = makeLine({ source: { pump: cx, pool: { liftM: 2.5, diameterIn: 5 } } });
   const poolPlan = planTargetFlow(poolLine, 500, cx);
   const tankPlan500 = planTargetFlow(tankLine, 500, cx);
   assert.ok(poolPlan.intakePsi < -3);
   near(poolPlan.pumpCeilingPsi - tankPlan500.pumpCeilingPsi, poolPlan.intakePsi, 0.05);
-  const poolTooLow = planTargetFlow(poolLine, 150, cx);
-  assert.equal(poolTooLow.supplyLimit, "pool-envelope");
-  assert.equal(poolTooLow.withinPumpCurve, false);
+  assert.equal(planTargetFlow(poolLine, 150, cx).supplyLimit, null);
+  const poolTooHigh = planTargetFlow(poolLine, 1100, cx);
+  assert.equal(poolTooHigh.supplyLimit, "pool-envelope");
+  assert.equal(poolTooHigh.withinPumpCurve, false);
 });

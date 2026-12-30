@@ -23,11 +23,13 @@ test("F-2093 fig. 3 worked example and limits of the 5-inch teaching rig", () =>
   const pool = { liftM: 8 * 0.3048 };
   assert.ok(Math.abs(poolIntakePsi(pool, 850) + 6.06) < 0.1);
   const pump = { curve: WATEROUS_CX, mode: "rpm", speedRpm: 4000 };
+  // Under the table the loss goes to nothing by the square: at 125 gpm, a quarter of the 0.5 ft of 250.
+  assert.ok(Math.abs(poolIntakePsi(pool, 125) + (8 + 0.5 / 4) / 2.31) < 1e-9);
   for (const q of [0, 100, 250, 850, 1000, 1100]) {
     const r = solvePump(pump, 150, () => ({ flowGpm: q, balanced: true }), pool);
-    if (q === 100 || q === 1100) {
+    if (q === 1100) {
       assert.equal(r.flowGpm, null);
-      assert.equal(r.poolLimit, q === 100 ? "below" : "above");
+      assert.equal(r.poolLimit, "above");
     } else {
       assert.equal(r.flowGpm, q);
       assert.equal(r.intakePsi, poolIntakePsi(pool, q));

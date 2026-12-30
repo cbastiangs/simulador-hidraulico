@@ -120,7 +120,7 @@
     {/each}
     <Row {up} wet><p class="note">Estas dos pérdidas son supuestas y crecen con el cuadrado del caudal.{#if hydrant.layout !== "single" && hydrant.intakeRefPsi === 0 && hydrant.siameseRefPsi === 0} En cero, dos entradas o una siamesa dan lo mismo.{/if} Cada línea es de 2½″ y mide {u.l(30, 0)} {u.length}. La red tiene {u.p(65, 0)} {u.pressure} en reposo.</p></Row>
   {:else if pool}
-    <Row {up} wet><p class="note">Bomba y succión ya cebadas, agua fría al nivel del mar. Hay datos de {u.q(POOL.minGpm, 0)} a {u.q(POOL.maxGpm, 0)} {u.flow}.</p></Row>
+    <Row {up} wet><p class="note">Bomba y succión ya cebadas, agua fría al nivel del mar. La tabla de la succión va de {u.q(POOL.minGpm, 0)} a {u.q(POOL.maxGpm, 0)} {u.flow}; con menos caudal se estima.</p></Row>
     <Row {up} wet>{#if pool.diameterIn === 6}<JetAssist {tree} {operation} />{:else}<p class="note">Con la succión de 6″ puedes comparar la ayuda de un chorro de 1½″.</p>{/if}</Row>
   {:else if tank}
     <Row {up} wet height={50}>

@@ -3138,3 +3138,58 @@ where the stream ends, the smoke and the fire come from `Planta 2D` and the fire
 - **Places:** `La esquina`, `El frente`, `El fuego` and `Arriba`, then `+` and `−`.
 - **States** are the street's: no 3D in this browser, a lost graphics card (`Reintentar`)
   and reduced motion. The way out is `Volver a Planta 2D`.
+
+## 12. The operator's panel (`/operador`, owner 2026-12-30)
+
+ROADMAP §10e item 12. The owner's brief: "create the pump with whatever you consider
+standard or vanilla pump controls". `Panel de bomba` is to understand; this one is to
+learn to operate. Its physics and what it leaves out are in `MODEL.md` §3.8.
+
+**The task.** You are at the panel of a truck that has just arrived: engine at idle, pump
+out of gear, every valve shut. Give each crew the pressure it needs, and keep the water
+coming. **Starting point:** `Operar la bomba` in ☰, or the page itself, which is public
+and in the sitemap. **Steps:** put the pump in gear, open the tank, open an outlet, raise
+the engine, set the governor, listen to the crew.
+
+**It shows only what a real panel shows.** No nozzle pressure, friction, flow or `Ideal`.
+The tank is a column of four lights. The operator works the pressure out, and the crews
+answer by radio: `Me llega flojo`, `Buen chorro`, `Muy fuerte`. `Ver los números` is the way
+to check: each line's pressure at the nozzle and what it asks for. It is shut at the start
+of each practice.
+
+**The controls, and why these.** The ones nearly every midship pumper has:
+
+| Control | Does |
+|---|---|
+| `Bomba` | puts the pump in gear; only at idle, as the interlock wants |
+| `Tanque a bomba` | opens the tank to the pump |
+| `Entrada` | opens the intake, where the crew has connected the hydrant or the suction |
+| `Cebador` | held, pulls the vacuum of a draft |
+| `Llenar tanque` | sends water from the pump back to the tank: to fill it, or to recirculate |
+| Governor | `RPM` or `Presión`, −, +, and `Ralentí` |
+| One lever and gauge per outlet | as in `Panel de bomba` |
+
+A master intake gauge (vacuum left of zero) and a master discharge gauge are above them.
+Nothing on it is a decoration: a control the simulator has no law for is not drawn.
+
+**What a run is.** A sitting: it is not saved, has no undo and never touches the open lay,
+like the tank's clock. `Usar mi tendida` operates the lay of `Tendida`, if it has a truck
+with outlets. `Ver en Tendida` opens what was left on the panel there, as a link does: one
+step, with the way back to the lay that was open.
+
+**Practices** (`src/model/evolutions.ts`). Five, each with steps that check themselves and
+the time it took. What a crew would complain about is counted, never punished: left
+without water, nozzle too strong, stream lost, pump turning without moving water. `Libre`
+has no steps.
+
+**States.** *Blocked action:* the control does not move and one line says why (`Primero
+acopla la bomba`). *No water, supply short, off the curve:* the same line in amber, and a
+dash on a gauge with no number. *Done:* time and complaints, `Repetir` and `Siguiente`.
+*Page hidden:* the clock stops.
+
+**Phone (390 px).** The two master gauges, the tank's lights and the line that says what to
+do stay at the top; the controls scroll under them, in the order they are used. **Computer
+(1024 px):** the whole panel in one screen, with the practice at the right.
+
+**English.** `/en/pump-panel` is the same screen with its words in English
+(`src/lib/operator-text.ts`). The rest of the app is in Spanish only.

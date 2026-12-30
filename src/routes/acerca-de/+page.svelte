@@ -63,7 +63,8 @@
         <h2>Qué puedes hacer</h2>
         <ul>
           <li><a href={resolve("/")}>Armar una tendida</a> con mangueras, bifurcos, trifurcos y pitones, subirla por pisos y verla de perfil o en 3D.</li>
-          <li>Operar la bomba desde su panel: cambia la presión, abre descargas y mira la presión y el caudal de cada pitón.</li>
+          <li>Ver la tendida desde el panel de la bomba: cambia la presión, abre descargas y mira la presión y el caudal de cada pitón.</li>
+          <li><a href={resolve("/operador")}>Practicar como operador</a> en un panel con acople, válvula de tanque, gobernador, cebador y entrada, con cinco prácticas que se revisan solas.</li>
           <li>Ver en qué se gasta la presión: pérdida por fricción, desnivel, accesorios y pitón.</li>
           <li><a href={resolve("/hidrante")}>Comparar conexiones a un hidrante</a> y <a href={resolve("/piscina")}>probar la succión desde una piscina</a>.</li>
           <li>Guardar tus tendidas en este navegador y compartirlas con un enlace. Es gratis, no pide cuenta y abre sin señal después de la primera visita.</li>

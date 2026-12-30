@@ -89,11 +89,10 @@
     </header>
     {#if page === "main"}
       {#if redo}{@render item(redo)}{/if}
-      {#if practice.length || (full && scene)}
-        <h3>Practicar y calcular</h3>
-        {#if full && scene}{@render item(scene)}{/if}
-        {#each practice as e (e.label)}{@render item(e)}{/each}
-      {/if}
+      <h3>Practicar y calcular</h3>
+      <a class="st-menu" href={resolve("/operador")}>Operar la bomba</a>
+      {#if full && scene}{@render item(scene)}{/if}
+      {#each practice as e (e.label)}{@render item(e)}{/each}
       <h3>Tendida</h3>
       {#each lay as e (e.label)}{@render item(e)}{/each}
       {@render deeper("Compartir", "share")}

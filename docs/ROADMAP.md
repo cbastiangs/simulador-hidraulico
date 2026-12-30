@@ -671,16 +671,15 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
 11. **What to take from `feat/greenfield-upgrade`** (reviewed 2026-12-23, not approved):
     fixes first, then browser tests, then its redrawn screens one at a time
     (`GREENFIELD-REVIEW.md`).
-12. **The operator's panel** (owner, 2026-12-27; not designed yet, after testing the app
-    with people): learn to operate, where `Panel de bomba` is to understand. A flat view of
-    a typical pump panel, 1:1, of the same open lay. Flat because it is light and more
-    likely to be used than 3D (owner); a tap on the truck in 3D could open the same view.
-    It shows only what a real panel shows: the tank's level is a column of lights, and
-    there is no `Ideal`, nozzle pressure or friction, so the operator works the pressure
-    out and checks it in `Tendida`. It is a view of its own, not a skin of `Panel de
-    bomba`: the controls differ. To settle first: the real panels the typical one is drawn
-    from, and what to do with controls the simulator has no model of (primer, tank valve,
-    relief valve). Material to start from: `feature/pump-panel-reimagine`.
+12. **The operator's panel: built** (`/operador`, 2026-12-30; UX.md §12). Learn to operate,
+    where `Panel de bomba` is to understand. The owner left the choice of controls open
+    ("whatever you consider standard or vanilla pump controls"), so it has what nearly
+    every midship pumper has: pump shift, tank to pump, gated intake, primer, governor with
+    RPM and pressure, idle, tank fill and one lever and gauge per outlet. It shows only
+    what a real panel shows, and the crews answer by radio. The controls with no model are
+    left out, the relief valve among them: a governor does its job. It opens on a standard
+    truck and can take the open lay. Five practices check themselves. To verify with an
+    operator: the idle speed, the priming time and the wording.
 
 Then M3 as decided in §10d (truck, envelope, tank with its clock, several
 discharges with a flowmeter readout each, the pump × system chart; the
