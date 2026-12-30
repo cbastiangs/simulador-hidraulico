@@ -210,5 +210,160 @@
         "text": "Mejoras de accesibilidad y manejo táctil: objetivos de 44 px, teclado numérico decimal, movimiento reducido en manómetros, aviso de sobrepresión por encima de 300 psi y respaldo sin conexión en rutas."
       }
     ]
+  },
+  {
+    "id": "2026.12.30",
+    "date": "2026-12-30",
+    "published_at": "2026-12-30T03:36:27.544Z",
+    "items": [
+      {
+        "kind": "new",
+        "text": "El Panel de bomba se ve como el del camión: manómetros grandes, una palanca por salida, una lista al lado con todos los mandos, y cada descarga lleva el color de su línea. En el celular ya se ven y se usan todas las palancas."
+      },
+      {
+        "kind": "new",
+        "text": "Tanque, hidrante y piscina se eligen y ajustan en un solo lugar, la fila «Agua» del Panel de bomba. Si una válvula medio cerrada deja al pitón sin caudal, su botón se pone ámbar y al tocarlo se abre del todo."
+      },
+      {
+        "kind": "new",
+        "text": "La «Tabla de bomba» muestra la presión de los pisos 1 a 4 de una vez, con tu tendida primero, y se imprime en una sola hoja."
+      },
+      {
+        "kind": "new",
+        "text": "La tendida se dibuja en una calle, de día o de noche, con el camión, el personal y los edificios a escala real. Cada presión es un letrero sobre la manguera; se pone ámbar y dice qué pasa cuando algo está mal."
+      },
+      {
+        "kind": "new",
+        "text": "El chorro se dibuja según el patrón (directo, cono angosto o neblina) y cae hasta el suelo; el alcance en metros solo aparece cuando una tabla publicada lo respalda. Al mover una pieza ves el piso, la altura y dónde estaba la manguera."
+      },
+      {
+        "kind": "new",
+        "text": "Cada manguera muestra en el dibujo la presión que pierde por fricción; la holgura se ve al tocarla. Una barra bajo la calle muestra a dónde va la presión de la bomba: pitón, fricción, altura y accesorios."
+      },
+      {
+        "kind": "new",
+        "text": "Las tendidas con bifurco abren más cerca, para leer y tocar las mangueras; «Ver todo» muestra los chorros completos."
+      },
+      {
+        "kind": "new",
+        "text": "El menú ☰ junta tus líneas, compartir, ajustes y ayuda; «Compartir» reúne el enlace, el texto y los archivos, y «Ayuda» reúne el recorrido, el manual y las novedades."
+      },
+      {
+        "kind": "new",
+        "text": "«Mis líneas» está en un solo lugar: guarda, abre, cambia de nombre, duplica, exporta y elimina ahí mismo. Cada tendida se elige por su dibujo, con sus mangueras y pisos."
+      },
+      {
+        "kind": "new",
+        "text": "Los ajustes se abren en el menú sin tapar la calle; «Pegar tendida» también se abre dentro del menú y te avisa si el texto no sirve."
+      },
+      {
+        "kind": "new",
+        "text": "«Agregar pieza» reúne mangueras, bifurcos y pitones, y «Vista» reúne Rayos X, comparar y las opciones del dibujo."
+      },
+      {
+        "kind": "new",
+        "text": "Las novedades se abren desde un aviso corto y se leen en el menú, con lo más importante primero."
+      },
+      {
+        "kind": "new",
+        "text": "Con varias líneas, una sola tabla compara el caudal y la presión de cada una; al comparar, cada lectura muestra cuánto cambió y una línea dice cuánto más lejos o más cerca llega el chorro."
+      },
+      {
+        "kind": "new",
+        "text": "«Cómo se calcula» sigue el agua de la bomba al pitón, con la fórmula de cada paso."
+      },
+      {
+        "kind": "new",
+        "text": "La guía de cada tendida va paso a paso, junto a las lecturas, y sigue contigo en el Panel de bomba."
+      },
+      {
+        "kind": "new",
+        "text": "Un aviso te dice cuándo estás cerca de un límite y te lleva a la parte que lo muestra."
+      },
+      {
+        "kind": "new",
+        "text": "Ahora todo se llama igual en todas partes: «tendida» es el conjunto y «línea» es cada tramo hasta un pitón. Las siglas están en español, como en el manual CGBVP: PB, PP, PF, PE y PS."
+      },
+      {
+        "kind": "new",
+        "text": "El recorrido es nuevo: subes un pitón, le das la presión que le falta y pruebas una manguera más ancha."
+      },
+      {
+        "kind": "new",
+        "text": "El manual es ahora una sola lista de temas dentro del menú, con buscador, y explica los triángulos ámbar y el botón «Ideal»."
+      },
+      {
+        "kind": "new",
+        "text": "La prueba para calcular la fricción C de tu manguera empieza vacía y solo da un resultado con lo que mediste."
+      },
+      {
+        "kind": "new",
+        "text": "Desde «Compartir» puedes guardar todas tus tendidas en un archivo para pasarlas a tu compañía."
+      },
+      {
+        "kind": "new",
+        "text": "El agua que sale por una salida abierta sin manguera se cuenta aparte, como agua al suelo."
+      },
+      {
+        "kind": "new",
+        "text": "Si a un acople le falta una pieza, su letrero dice cuál en todas las líneas; si dos acoples no calzan, cada letrero dice qué le falta al suyo."
+      },
+      {
+        "kind": "fix",
+        "text": "En los teléfonos pequeños, de lado y en bar, los nombres, las lecturas y los letreros de presión ya no salen cortados, y ya puedes ver y editar la lista de la tendida."
+      },
+      {
+        "kind": "fix",
+        "text": "Si al pitón le falta presión, el chorro se dibuja roto y se acorta, y un solo aviso dice cuánta tiene y cuánta necesita. Al girar el anillo, una línea dice cuánto caudal ganas, cuánta presión pierdes y si llega más lejos."
+      },
+      {
+        "kind": "fix",
+        "text": "Si a un pitón de otra línea le falta presión, la lista lo marca y dice cuánto da y cuánto debería dar. Los pitones sin tabla de alcance dibujan un chorro más corto, según el promedio de ocho pitones reales."
+      },
+      {
+        "kind": "fix",
+        "text": "Al arrastrar un acople, Deshacer lo devuelve al inicio de una sola vez aunque te hayas detenido a mitad de camino, y Esc lo regresa a su sitio."
+      },
+      {
+        "kind": "fix",
+        "text": "Con una línea de un bifurco cerrada, «Fricción» ya cuenta lo que pierde la manguera que comparte con la otra. Las tendidas con varias wyes seguidas se calculan mucho más rápido."
+      },
+      {
+        "kind": "fix",
+        "text": "Una línea nueva empieza con la presión que necesita su pitón. Cuando la presión no alcanza en un acople, la app siempre dice que ese es el motivo."
+      },
+      {
+        "kind": "fix",
+        "text": "Abrir un enlace ya no reemplaza tu tendida: «Volver a la mía» la trae de vuelta. Abrir dos veces el mismo archivo de tendidas ya no las repite en «Mis tendidas»."
+      },
+      {
+        "kind": "fix",
+        "text": "Un archivo o un enlace dañado, con medidas imposibles, ya no congela la página: te avisa que no se pudo abrir."
+      },
+      {
+        "kind": "fix",
+        "text": "Si tu tendida no se está guardando, la pantalla te avisa y te deja guardarla en un archivo. Con el simulador abierto en dos pestañas, ninguna borra lo que guardas en la otra."
+      },
+      {
+        "kind": "fix",
+        "text": "Con piscina, el aviso dice si tu tendida pide poca o demasiada agua y qué puedes hacer."
+      },
+      {
+        "kind": "fix",
+        "text": "Las tendidas largas abren casi al instante. Si la página no carga completa, por ejemplo con poca señal, ahora te lo dice y puedes volver a cargar."
+      },
+      {
+        "kind": "fix",
+        "text": "Acerca la vista con dos dedos aunque uno caiga sobre una pieza: la pieza ya no se mueve. Al recorrer la tendida con el teclado, la calle ya no se queda en blanco. Deshacer con Ctrl+Z también funciona después de mover la escala de presión."
+      },
+      {
+        "kind": "fix",
+        "text": "En Panel de bomba, la guía ya no desaparece al tocar «Anterior» en su primer paso. En el teléfono, el mensaje de un enlace compartido ya no tapa media lista y se quita con un toque."
+      },
+      {
+        "kind": "fix",
+        "text": "Al abrir otra tendida, los avisos de la anterior ya no quedan en pantalla. Al alejar la vista, el bifurco ya no se ve más grande que el camión. Las etiquetas de alcance ya no se enciman con los manómetros ni entre ellas."
+      }
+    ]
   }
 ]
