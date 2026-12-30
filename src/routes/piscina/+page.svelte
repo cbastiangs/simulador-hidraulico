@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PAGES } from "$lib/seo.ts";
   import { resolve } from "$app/paths";
+  import { browser } from "$app/environment";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
   import { POOL_RIG, poolRigReading } from "$lib/rigs.ts";
@@ -10,7 +11,7 @@
   import HardSuctionHose from "$lib/components/HardSuctionHose.svelte";
 
   const lift = $derived.by(() => {
-    const value = page.state.poolLiftM ?? Number(page.url.searchParams.get("altura"));
+    const value = page.state.poolLiftM ?? Number(browser ? page.url.searchParams.get("altura") : NaN);
     return Number.isFinite(value) && value >= POOL_RIG.minLiftM && value <= POOL_RIG.maxLiftM
       ? value : POOL_RIG.minLiftM;
   });
@@ -25,7 +26,8 @@
   }
 </script>
 
-<svelte:head><title>{PAGES["/piscina"].title}</title></svelte:head>
+<!-- The built head comes from hooks.server.ts. -->
+<svelte:head>{#if browser}<title>{PAGES["/piscina"].title}</title>{/if}</svelte:head>
 
 <main class="app">
   <a class="back" href={resolve("/")}>← Volver a la tendida</a>

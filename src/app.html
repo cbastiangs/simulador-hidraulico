@@ -66,6 +66,10 @@
       #splash :is(.slow, .failed, button) { display: none; }
       html[data-load="slow"] #splash :is(.slow, button), html:is([data-load="failed"], [data-load="stuck"]) #splash :is(.failed, button) { display: block; }
       html[data-load] #splash .loading, html:is([data-load="failed"], [data-load="stuck"]) #splash .bar { display: none; }
+      /* Without scripts the splash is the page, and it reads as one. */
+      #splash .reader { max-width: 62ch; padding: 0 20px 40px; font-size: 17px; line-height: 1.5; color: #141c24; }
+      #splash .reader :is(p, ul) { margin: 0 0 14px; }
+      #splash .reader h2 { margin: 26px 0 8px; font-size: 20px; }
       html:not([data-load="failed"]) body:has(.app, .about-page) #splash { display: none; }
     </style>
     %sveltekit.head%
@@ -78,7 +82,7 @@
       <p class="slow">Está tardando más de lo normal.</p>
       <p class="failed">No cargó completo. Revisa tu conexión.</p>
       <button type="button" onclick="location.reload()">Volver a cargar</button>
-      <noscript>Activa JavaScript para usar el simulador. Los <a href="/acerca-de">métodos y fuentes</a> se leen sin él.</noscript>
+      <noscript><!-- page:reader --></noscript>
     </div>
     <div style="display: contents">%sveltekit.body%</div>
   </body>

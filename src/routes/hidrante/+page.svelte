@@ -1,6 +1,7 @@
 <script lang="ts">
   import { PAGES } from "$lib/seo.ts";
   import { resolve } from "$app/paths";
+  import { browser } from "$app/environment";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
   import { CAPACITY, HYDRANT_OUTLETS, HYDRANT_CASES, MAX_REFERENCE_PSI, type HydrantCase, type HydrantSupply } from "$hydraulics/supply.ts";
@@ -14,7 +15,7 @@
     separate: ["B", "Dos entradas", "Dos líneas a dos entradas independientes"],
     siamese: ["C", "Siamesa", "Dos líneas a una entrada con siamesa"],
   } as const;
-  const query = $derived(new URLSearchParams(page.state.hydrantQuery ?? page.url.search));
+  const query = $derived(new URLSearchParams(page.state.hydrantQuery ?? (browser ? page.url.search : "")));
   const layout = $derived(HYDRANT_CASES.find(id => id === query.get("caso")) ?? "single");
   function reference(key: string) {
     const p = Number(query.get(key));
@@ -44,7 +45,8 @@
   function select(id: HydrantCase) { update("caso", id); }
 </script>
 
-<svelte:head><title>{PAGES["/hidrante"].title}</title></svelte:head>
+<!-- The built head comes from hooks.server.ts. -->
+<svelte:head>{#if browser}<title>{PAGES["/hidrante"].title}</title>{/if}</svelte:head>
 <main class="app">
   <a class="back" href={resolve("/")}>← Volver a la tendida</a>
   <h1>Abastecimiento desde hidrante</h1>

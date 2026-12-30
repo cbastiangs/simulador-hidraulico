@@ -714,9 +714,7 @@ people; the order after it is a proposal, and what the test finds can change it.
 2. **`/hidrante` and `/piscina` on the one simulation.** They still solve a fixed rig of their
    own. They start from the open lay's hydrant or pool, if it has one, and `Usar en mi
    tendida` puts it back as one step that can be undone.
-3. **Text to read before the scripts run** on `/`, `/hidrante` and `/piscina`: about 65, 32 and
-   32 words today, which is all that many AI crawlers see.
-4. **To decide:** whether AI training crawlers stay out (decision 4 in §11). Letting them in
+3. **To decide:** whether AI training crawlers stay out (decision 4 in §11). Letting them in
    would make the simulator better known to assistants; what they take cannot be taken back.
 
 **Your own truck, and Ninu** (owner, 2026-12-28; not built, after the test). The simulator
@@ -986,6 +984,9 @@ have pages of their own.
 - **AI:** search crawlers in, training crawlers out (decision 4).
 - **Link preview:** `static/og.png`, 1200 × 630, a capture of `Tendida` under the title.
   Retake it when `Tendida` changes its look.
+- **Every page can be read without scripts**, as most AI crawlers read. The pages that
+  explain, `/hidrante` and `/piscina` are built as HTML; the home page, which is a screen,
+  tells in its `noscript` what it is, what it does and where each page is.
 - **Pages that answer one search each** (owner, 2026-12-30: "go with the full plan"):
   `/calculadora`, `/perdida-por-friccion`, `/presion-de-bomba`, `/reaccion-del-piton` and
   `/abastecimiento` (UX.md §13). Their tables come from the engine when the site is built,

@@ -60,6 +60,44 @@ const introOf = (path: string | null): string =>
       <p class="intro">${escape(PAGES["/"].description)}</p>`
     : "<strong>Simulador hidráulico</strong>";
 
+/**
+ * What is read where no script runs: a browser without them, and the crawlers
+ * of most AI assistants. The home page is a screen, so what it is and where
+ * each thing is done is told here in words.
+ */
+function readerOf(path: string | null): string {
+  if (path !== "/") return 'Activa JavaScript para usar el simulador. Los <a href="/acerca-de">métodos y fuentes</a> se leen sin él.';
+  const pages = (Object.keys(PAGES) as PublicPath[]).filter((p) => p !== "/");
+  const links = (lang: "es" | "en") => pages
+    .filter((p) => ((PAGES[p] as PublicPage).lang ?? "es") === lang)
+    .map((p) => `<li><a href="${p}">${escape(PAGES[p].title)}</a>. ${escape(PAGES[p].description)}</li>`)
+    .join("\n");
+  return `<style>#splash { position: static; padding-top: 40px; } #splash :is(.bar, .loading) { display: none; }</style>
+      <div class="reader">
+      <p>Activa JavaScript para usar el simulador. Las páginas de abajo se leen sin él.</p>
+      <h2>Qué es</h2>
+      <p>Un simulador gratuito de hidráulica para bomberos, en español, que funciona en el navegador del teléfono o de la computadora. No pide cuenta y, después de abrirlo una vez, funciona sin conexión.</p>
+      <h2>Qué se puede hacer</h2>
+      <ul>
+      <li><b>Armar una tendida</b> con mangueras de 1½″ a 5″, bifurcos y pitones, subirla por los pisos de un edificio y ver la presión y el caudal en cada acople, de perfil o en 3D.</li>
+      <li><b>Operar la bomba</b> como en el camión: acople, tanque a bomba, entrada, cebador, gobernador por presión o por RPM, y una válvula por salida.</li>
+      <li><b>Practicar</b> el paso del tanque al hidrante, dos líneas con presiones distintas y la aspiración desde una piscina. Las prácticas se revisan solas.</li>
+      <li><b>Encontrar fallas</b> en simulacros: una cuadrilla avisa por radio y hay que descubrir la causa.</li>
+      <li><b>Calcular</b> la presión de bomba, la pérdida por fricción y la reacción del pitón, con la suma escrita.</li>
+      </ul>
+      <h2>Cómo calcula</h2>
+      <p>La pérdida por fricción usa PF = C × (Q ÷ 100)² × (L ÷ 100), con los coeficientes de la tabla de operadores del Colorado DFPC (2020). El caudal no se escribe: sale de resolver juntas la bomba, las mangueras, la altura y el pitón. La bomba sigue una curva publicada de Waterous. Sirve para entrenar; en el servicio manda el procedimiento de cada compañía.</p>
+      <h2>Páginas</h2>
+      <ul>
+${links("es")}
+      </ul>
+      <h2 lang="en">In English</h2>
+      <ul lang="en">
+${links("en")}
+      </ul>
+      </div>`;
+}
+
 export const handle: Handle = ({ event, resolve }) => {
   const path = event.route.id;
   return resolve(event, {
@@ -67,6 +105,7 @@ export const handle: Handle = ({ event, resolve }) => {
       html
         .replace('<html lang="es">', () => (path?.startsWith("/en") ? '<html lang="en">' : '<html lang="es">'))
         .replace("<!-- page:head -->", () => (isPublicPath(path) ? headOf(path) : "<title>Simulador hidráulico</title>"))
-        .replace("<!-- page:intro -->", () => introOf(path)),
+        .replace("<!-- page:intro -->", () => introOf(path))
+        .replace("<!-- page:reader -->", () => readerOf(path)),
   });
 };
