@@ -33,21 +33,25 @@ export const PAGES = {
       "Elige pitón, manguera, largo y altura y mira la presión de bomba, la pérdida por fricción y la reacción del pitón, con la suma escrita. En psi, bar, gpm o L/min.",
   },
   "/perdida-por-friccion": {
+    twin: "/en/friction-loss",
     title: "Pérdida por fricción en mangueras de bomberos: fórmula y tabla",
     description:
       "La fórmula C · (Q/100)² · L/100, los coeficientes de 1½″ a 5″, una tabla en psi cada 30 m y un ejemplo resuelto que puedes abrir en el simulador.",
   },
   "/presion-de-bomba": {
+    twin: "/en/pump-discharge-pressure",
     title: "Cómo calcular la presión de bomba: fórmula y ejemplos para bomberos",
     description:
       "Presión de bomba = pitón + fricción + altura + accesorios. Tres tendidas resueltas paso a paso, con pitón de neblina y con chorro sólido.",
   },
   "/reaccion-del-piton": {
+    twin: "/en/nozzle-reaction",
     title: "Reacción del pitón: fórmula y tabla en kg para bomberos",
     description:
       "Cuánta fuerza empuja a la cuadrilla según el caudal y la presión del pitón: fórmulas para neblina y chorro sólido, y una tabla en kilos y libras.",
   },
   "/abastecimiento": {
+    twin: "/en/water-supply",
     title: "Abastecimiento de la autobomba: tanque, hidrante y succión",
     description:
       "Cuántos minutos dura el tanque, qué presión de admisión deja un hidrante según cómo te conectes y cuánto vacío gasta aspirar de una piscina.",
@@ -96,6 +100,34 @@ export const PAGES = {
       "Free fire pump panel simulator. Engage the pump, open tank to pump, set the governor, prime and draft, and change over to a hydrant without losing your lines.",
     lang: "en",
     twin: "/operador",
+  },
+  "/en/pump-discharge-pressure": {
+    lang: "en",
+    twin: "/presion-de-bomba",
+    title: "How to Calculate Pump Discharge Pressure: Formula and Examples",
+    description:
+      "PDP = nozzle pressure + friction loss ± elevation + appliances. Three hose lines worked out step by step, with fog and smooth bore nozzles.",
+  },
+  "/en/friction-loss": {
+    lang: "en",
+    twin: "/perdida-por-friccion",
+    title: "Fire Hose Friction Loss: Formula, Coefficients and Chart",
+    description:
+      "The friction loss formula C × (Q/100)² × L/100, coefficients for 1½″ to 5″ hose, a chart in psi per 100 ft and a worked example.",
+  },
+  "/en/nozzle-reaction": {
+    lang: "en",
+    twin: "/reaccion-del-piton",
+    title: "Nozzle Reaction: Formulas and Chart for Firefighters",
+    description:
+      "How hard a fog or smooth bore nozzle pushes back, by flow and nozzle pressure: both formulas and a chart in pounds for common handline nozzles.",
+  },
+  "/en/water-supply": {
+    lang: "en",
+    twin: "/abastecimiento",
+    title: "Fire Engine Water Supply: Tank Time, Hydrants and Drafting",
+    description:
+      "How many minutes a tank lasts, what intake pressure a hydrant leaves with one or two supply lines, and how much vacuum drafting uses.",
   },
 } as const satisfies Record<string, PublicPage>;
 

@@ -13,6 +13,14 @@
   <p>Pick a nozzle, a hose, its length and the elevation. You get pump discharge pressure, friction loss and nozzle reaction, with the math written out.</p>
   <p><a class="st-pill on" href={resolve("/en/calculator")}>Open the calculator</a></p>
 
+  <h2>Learn the sums</h2>
+  <ul>
+    <li><a href={resolve("/en/pump-discharge-pressure")}>Pump discharge pressure</a>: the formula and three worked lines.</li>
+    <li><a href={resolve("/en/friction-loss")}>Friction loss</a>: coefficients and a chart per 100 ft.</li>
+    <li><a href={resolve("/en/nozzle-reaction")}>Nozzle reaction</a>: how hard each nozzle pushes back.</li>
+    <li><a href={resolve("/en/water-supply")}>Water supply</a>: tank time, hydrants and drafting.</li>
+  </ul>
+
   <h2>Build a hose lay</h2>
   <p>In the full simulator you lay hose, add wyes and nozzles, send lines up floors and see the pressure and flow at every coupling, in a side view or in 3D. This part is in Spanish only for now; the numbers can be shown in psi, gpm and feet.</p>
   <p><a class="st-pill" href={resolve("/")}>Open the hose lay simulator</a></p>

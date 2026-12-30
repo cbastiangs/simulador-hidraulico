@@ -12,7 +12,7 @@
 
   const MORE = {
     es: [["/", "Armar una tendida"], ["/operador", "Operar la bomba"], ["/calculadora", "Calculadora"], ["/presion-de-bomba", "Presión de bomba"], ["/perdida-por-friccion", "Pérdida por fricción"], ["/reaccion-del-piton", "Reacción del pitón"], ["/abastecimiento", "Abastecimiento"], ["/acerca-de", "Métodos y fuentes"]],
-    en: [["/en", "Overview"], ["/en/pump-panel", "Pump panel simulator"], ["/en/calculator", "Pressure calculator"], ["/", "Hose lay simulator (Spanish)"]],
+    en: [["/en", "Overview"], ["/en/pump-panel", "Pump panel simulator"], ["/en/calculator", "Pressure calculator"], ["/en/pump-discharge-pressure", "Pump discharge pressure"], ["/en/friction-loss", "Friction loss"], ["/en/nozzle-reaction", "Nozzle reaction"], ["/en/water-supply", "Water supply"], ["/", "Hose lay simulator (Spanish)"]],
   } as const;
   const twin = $derived("twin" in PAGES[path] ? (PAGES[path] as { twin: string }).twin : null);
 </script>

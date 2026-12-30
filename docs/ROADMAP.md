@@ -957,7 +957,7 @@ are imported in `docs/reference/vehicles/plt11/`).
 
 The simulator should come up when a firefighter searches for a pump simulator or
 fireground hydraulics. Spanish first, where little else answers; the English searches
-have three pages of their own.
+have pages of their own.
 
 - **One address:** `https://hidraulica.ninuapp.com`. Every page names it as canonical,
   because the same build also answers at `simulador-hidraulico.vercel.app`.
@@ -972,8 +972,12 @@ have three pages of their own.
   `/calculadora`, `/perdida-por-friccion`, `/presion-de-bomba`, `/reaccion-del-piton` and
   `/abastecimiento` (UX.md §13). Their tables come from the engine when the site is built,
   and each leads to a lay or a practice.
-- **English:** `/en`, `/en/calculator` and `/en/pump-panel`. The rest of the app stays in
-  Spanish, and `/en` says so. Translating it all is a project of its own, not decided.
+- **Both languages** (owner, 2026-12-30: "if possible do both Spanish and English"). Every
+  page that answers a search has its twin: `/en`, `/en/calculator`, `/en/pump-panel`,
+  `/en/pump-discharge-pressure`, `/en/friction-loss`, `/en/nozzle-reaction` and
+  `/en/water-supply`, in feet and pounds. Each names the other (`hreflang`), so a search
+  shows the reader's own. A new page of this kind is written in both. If only one can get
+  attention, it is Spanish. The hose lay simulator itself stays in Spanish, and `/en` says so. Translating it all is a project of its own, not decided.
 - **Left for later:** relay pumping (built, hidden), an instructor who changes a student's
   run (it needs a server, which the simulator does not have), and foam.
 

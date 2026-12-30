@@ -17,6 +17,8 @@ function headOf(path: PublicPath): string {
     ...(twin && isPublicPath(twin) ? [
       `<link rel="alternate" hreflang="${lang}" href="${url}" />`,
       `<link rel="alternate" hreflang="${lang === "es" ? "en" : "es"}" href="${addressOf(twin)}" />`,
+      // Readers of any other language get the English one.
+      `<link rel="alternate" hreflang="x-default" href="${lang === "en" ? url : addressOf(twin)}" />`,
     ] : []),
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${escape(lang === "en" ? "Firefighter Hydraulics Simulator" : SITE_NAME)}" />`,
@@ -27,7 +29,7 @@ function headOf(path: PublicPath): string {
     `<meta property="og:image" content="${SITE}/og.png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Una autobomba, su tendida de mangueras y las presiones en el simulador" />`,
+    `<meta property="og:image:alt" content="${lang === "en" ? "A fire engine, its hose lay and the pressures in the simulator" : "Una autobomba, su tendida de mangueras y las presiones en el simulador"}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ];
   if (tool) {
