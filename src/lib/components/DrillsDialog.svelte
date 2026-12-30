@@ -1,16 +1,17 @@
 <script lang="ts">
   import { DRILLS, type DrillDefinition } from "../../model/drills.ts";
-  import { resolve } from "$app/paths";
   import Icon from "./drawer/Icon.svelte";
 
   // `Simulacros` (UX.md §6): what the radio says is wrong, never why.
-  let { open, live, activeDrillId = null, onStartDrill, onStartLiveCurrent, onClose }: {
+  let { open, live, activeDrillId = null, onStartDrill, onStartLiveCurrent, onOperate, onClose }: {
     open: boolean;
     /** The missions with a clock are offered too (availability.ts). */
     live: boolean;
     activeDrillId?: string | null;
     onStartDrill: (drill: DrillDefinition) => void;
     onStartLiveCurrent: () => void;
+    /** The practices with a clock are on the truck's own controls. */
+    onOperate: () => void;
     onClose: () => void;
   } = $props();
 
@@ -47,7 +48,7 @@
     {/each}
     {#if live}<button type="button" class="st-link" onclick={() => { onClose(); onStartLiveCurrent(); }}>Grabar la tendida abierta en vivo</button>{/if}
     <h3>Con reloj</h3>
-    <a class="st-link" href={resolve("/operador")}>Practicar en el panel del operador <Icon name="right" size={18} /></a>
+    <button type="button" class="st-link" onclick={() => { onClose(); onOperate(); }}>Prácticas en Operar <Icon name="right" size={18} /></button>
   </div>
 </dialog>
 

@@ -4,7 +4,7 @@
   import { deliveredFlow, idealPumpPsi, isUnderRated, pumpNoteText, supplyFails, type OutletReading } from "$lib/readings.ts";
   import { lowNozzle, outletPart, panelOutlets, panelWater, type PanelPart } from "$lib/pump-panel.ts";
   import { resolvedNozzle, withElementIds, type ScenarioBranch } from "$hydraulics/scenario.ts";
-  import { pathResult, readingsById, solveScenarioTreeWithTank, type TreeSegmentResult } from "$hydraulics/solve.ts";
+  import { pathResult, readingsById, type TreeSegmentResult } from "$hydraulics/solve.ts";
   import type { SeriesResult } from "$hydraulics/series.ts";
   import { powerSplit } from "$hydraulics/power.ts";
   import { tick, untrack } from "svelte";
@@ -51,6 +51,7 @@
   // Heavy on-demand views and dialogs are code-split into separate immutable chunks
   // (still pre-cached offline by src/service-worker.ts) to keep initial mobile loads fast.
   const street3d = lazyComponent(() => import("$lib/components/Street3D.svelte"));
+  const operatorPanel = lazyComponent(() => import("$lib/components/operator/OperatorPanel.svelte"));
   const pumpPanel = lazyComponent(() => import("$lib/components/panel/PumpPanel.svelte"));
   const panelDrawer = lazyComponent(() => import("$lib/components/panel/PanelDrawer.svelte"));
   const networksLab = lazyComponent(() => import("$lib/components/NetworksLab.svelte"));
@@ -83,12 +84,15 @@
   import { getWorkspace, type SaveState, type SaveTrouble } from "../state/workspace.svelte.ts";
   import { workingText } from "../state/storage.ts";
   import { setCompare, setTheme, setViewPreference, viewPrefs } from "../state/prefs.svelte.ts";
+  import { running, solveTruck, tankOutGpm } from "../model/operator.ts";
+  import HeldRow from "$lib/components/strip/HeldRow.svelte";
   import { sceneSession, specialScenarioTitle, type SpecialScenarioId } from "../state/session.svelte.ts";
 
   $effect(() => {
     if (sceneSession.specialScenario === "plt11") plt11Lab.load();
     else if (sceneSession.specialScenario !== null) networksLab.load();
     else if (workspaceView === "pump-panel") { pumpPanel.load(); panelDrawer.load(); }
+    else if (workspaceView === "operate") operatorPanel.load();
     else if (workspaceView === "scene") {
       if (sceneSession.subView === "fire") fireLab.load();
       else spatialPlanLab.load();
@@ -174,13 +178,13 @@
   function openPractice() { practiceOpen = true; }
   // Nothing is selected until the user taps something (UX.md §2 "Selecting").
   let selection: Selection | null = $state(null);
-  /** Ephemeral workspace mode: 1:1 side-profile lay, interactive pump panel, or unified Escena y Fuego (Planta 2D / Corte 3D / Fuego). */
-  let workspaceView = $state<"lay" | "pump-panel" | "scene">("lay");
+  /** Which window on the one simulation is open: the lay, the pump with its numbers, the truck's own controls, or Escena y Fuego. `/operador` opens them too. */
+  const workspaceView = $derived(sceneSession.screen);
   /** The lay's street in 3D (UX.md §11): a way to look at it, so it is not remembered. */
-  let inSpace = $state(false);
+  const inSpace = $derived(sceneSession.inSpace);
   function showLay(space: boolean) {
-    inSpace = space;
-    workspaceView = "lay";
+    sceneSession.inSpace = space;
+    sceneSession.screen = "lay";
   }
   let waterHammerOpen = $state(false);
   /** A branched lay's drawn line: one branch id per wye, from the pump to a nozzle (UX.md §2). */
@@ -359,7 +363,10 @@
   // A branched lay is drawn, edited and split one pump-to-nozzle line at a
   // time (UX.md §2): `lineScenario` is that line as an ordinary one-line
   // scenario, `result` its reading from the tree solve; the pump shows the total.
-  const solution = $derived(solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null));
+  /** The truck as every screen shows it; a black-box frame has only its lay. */
+  const truck = $derived(scrubbed ? solveTruck(scenario, running(scenario), { wet: !tankEmpty, primed: true }) : workspace.truck);
+  const solution = $derived(truck.solution);
+  const held = $derived(scrubbed ? null : workspace.held);
   const network = $derived((scenario.wye || scenario.discharges) ? solution : null);
   const readings = $derived(readingsById(solution));
   const view = $derived(lineTo(scenario, selectedPath));
@@ -389,7 +396,7 @@
     !network && scenario.sections.length === 1 && !!practiceReadings?.lines[0]?.assigned);
   // The 1½″ counterfactual of the canonical lay, solved only while the practice shows it.
   const diameterSmall = $derived(diameterPractice && practiceRevealed && scenario.sections[0]?.hoseSizeId !== "1-1/2"
-    ? solveScenarioTreeWithTank(setSectionHose(scenario, 0, "1-1/2"), tankEmpty ? 0 : null).root.result
+    ? workspace.solve(setSectionHose(scenario, 0, "1-1/2")).solution.root.result
     : null);
   async function inspectPracticeHose() {
     practiceOpen = false;
@@ -466,8 +473,8 @@
     markSeen();
   }
   const comparing = $derived(compareId !== null && compareId !== scenario.methodId ? compareId : null);
-  const referenceNetwork = $derived(comparing && network ? solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing) : null);
-  const comparisonResult = $derived(comparing ? referenceNetwork ? pathReading(referenceNetwork.root, view.path) : solveScenarioTreeWithTank(scenario, tankEmpty ? 0 : null, comparing).root.result : null);
+  const referenceNetwork = $derived(comparing && network ? workspace.solve(scenario, comparing).solution : null);
+  const comparisonResult = $derived(comparing ? referenceNetwork ? pathReading(referenceNetwork.root, view.path) : workspace.solve(scenario, comparing).solution.root.result : null);
   /** The whole lay's power split (MODEL.md §3.8); on a single line, only the pump's power is read from it. */
   const power = $derived(powerSplit(network?.root ?? result));
   const reference = $derived(comparisonResult?.pump?.pressurePsi === null ? null : comparisonResult);
@@ -499,7 +506,7 @@
   }
   /** Changed since the preset was loaded, or the tank run has moved: what "Reiniciar" would undo. */
   const runMoved = $derived(workspace.run.remainingGal !== null && workspace.run.remainingGal !== (scenario.source.tank?.remainingGal ?? null));
-  const canReset = $derived(edited || runMoved);
+  const canReset = $derived(edited || runMoved || held !== null);
   function newLine() {
     sceneSession.specialScenario = null;
     workspace.restartPractice();
@@ -507,6 +514,7 @@
     endTour();
     applyDocument(wrapScenario(withElementIds(blankLine(scenario))));
     workspace.resetRun();
+    workspace.putToWork();
     selectedPath = [];
     loads += 1;
     deselect();
@@ -518,6 +526,7 @@
     endTour();
     applyDocument(base);
     workspace.resetRun();
+    workspace.putToWork();
     selectedPath = [];
     opened += 1;
     loads += 1;
@@ -590,6 +599,7 @@
       const mine = workspace.ready || boot();
       const same = mine && layKey(next) === layKey(activeDocument);
       loadShared(next, mine, null, !mine);
+      showLay(false);
       opened = true;
       // A first visit by a link is offered the tour rather than shown it over the lay it was sent (UX.md §8.4).
       // The header names the lay, so the notice does not repeat it.
@@ -618,6 +628,7 @@
     notice = "";
     noticeAction = null;
     sceneSession.specialScenario = null;
+    workspace.putToWork();
     showLay(false);
     deselect();
     fitSignal += 1;
@@ -717,7 +728,9 @@
   const clockRunning = $derived(workspace.run.running);
   const totalFlow = $derived(pumpResult.pump?.status === "empty" ? 0 :
     (pumpResult.pump?.pressurePsi === null || (network ? !network.balanced : pumpResult.issues.length > 0)) ? null : pumpResult.flowGpm);
-  const endurance = $derived(liveTank ? tankMinutes(liveTank, totalFlow) : null);
+  /** What the tank gives, net of what goes back to it. */
+  const tankOut = $derived(truck.feed === "tank" ? tankOutGpm(truck) : totalFlow);
+  const endurance = $derived(liveTank ? tankMinutes(liveTank, tankOut === null ? null : Math.max(0, tankOut)) : null);
   const liveDistancesM = $derived.by(() => {
     const runs = runsOf(lineScenario.sections);
     const out = [0];
@@ -742,7 +755,7 @@
   function showLimit({ code, target }: OperatingCliff) {
     if (code === "tank-low" || code === "hydrant-zero-intake" || code === "pool-envelope") return openPanel("water");
     if (workspaceView === "pump-panel" && target === "pump") return openPanel("pump");
-    workspaceView = "lay";
+    sceneSession.screen = "lay";
     if (target === "pump") { select({ kind: "pump" }); return; }
     if (typeof target === "string") { if (lineScenario.nozzle.id) select({ kind: "nozzle", id: lineScenario.nozzle.id }); return; }
     const section = lineScenario.sections[target.index - 1];
@@ -754,7 +767,7 @@
   const outletRows = $derived(panelOutlets(scenario, network));
   /** A part that an undo or another truck took away is not open. */
   const panelOpen = $derived(panelPart?.startsWith("outlet:") && !outletRows.some((o) => outletPart(o.id) === panelPart) ? null : panelPart);
-  const water = $derived(panelWater(scenario, pumpResult.pump, liveTank ?? null, u));
+  const water = $derived(panelWater(truck.scenario, pumpResult.pump, liveTank ?? null, u));
   const idealPsi = $derived(idealPumpPsi(lineScenario, scenario, result, network !== null));
   const dischargePsi = $derived(pumpResult.pump ? pumpResult.pump.pressurePsi : scenario.source.pressurePsi);
   const lineLow = $derived(!network && lineScenario.sections.length > 0 && isUnderRated(lineScenario.nozzle, result.state, result.nozzlePressurePsi));
@@ -781,7 +794,7 @@
   };
   /** Opens a part of the panel; an outlet's line becomes the drawn one, so the cards read it. */
   function openPanel(part: PanelPart | null) {
-    workspaceView = "pump-panel";
+    sceneSession.screen = "pump-panel";
     panelPart = part;
     const outlet = outletRows.find((o) => part === outletPart(o.id));
     if (outlet && !outlet.empty && view.path[0] !== outlet.id) selectLine(leafPaths(scenario).find((p) => p[0] === outlet.id) ?? view.path);
@@ -793,7 +806,7 @@
   /** Follow an outlet's line on the street. */
   function openLine(outletId: string | null) {
     if (outletId !== null) openPanel(outletPart(outletId));
-    workspaceView = "lay";
+    sceneSession.screen = "lay";
     deselect();
   }
   /** The cards on the panel: the pump and the line's outlet open here, the rest of the line on the street. */
@@ -801,7 +814,7 @@
   function openCard(s: Selection, i: number) {
     if (s.kind === "pump") return togglePanel("pump");
     if (i === 1 && scenario.discharges && view.path.length) return togglePanel(outletPart(view.path[0]));
-    workspaceView = "lay";
+    sceneSession.screen = "lay";
     select(s);
   }
   // What the list already says at `Agua` or `Bomba` is not said again above it.
@@ -863,7 +876,7 @@
   function startDrill(drill: DrillDefinition) {
     sceneSession.specialScenario = null;
     workspace.startDrill(drill.id, performance.now());
-    workspaceView = drill.defaultView;
+    sceneSession.screen = drill.defaultView;
     selectedPath = [];
     loads += 1;
     deselect();
@@ -881,6 +894,15 @@
     selectedPath = [];
     loads += 1;
     deselect();
+  }
+  /** A practice of the operator's panel brings its own lay, and gives back the one that was open. */
+  function changedLay() {
+    selectedPath = [];
+    loads += 1;
+    deselect();
+  }
+  function leavePractice() {
+    if (workspace.exitEvolution()) changedLay();
   }
   function startLiveCurrent() {
     if (!workspace.timeline.active) {
@@ -902,7 +924,7 @@
   function pauseClock() { workspace.pauseLive(performance.now()); }
   function toggleClock() {
     if (clockRunning) pauseClock();
-    else workspace.resume(totalFlow, performance.now());
+    else workspace.resume(performance.now());
   }
   $effect(() => {
     const timer = setInterval(advanceClock, 500);
@@ -929,7 +951,7 @@
   type MenuEntries = { redo: Entry; scene: Entry | null; practice: Entry[]; lay: Entry[]; send: Entry[]; bring: Entry[]; reset: Entry; help: Entry[] };
   const menu: MenuEntries = $derived({
     redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
-    scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } } : null,
+    scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; sceneSession.screen = "scene"; } } : null,
     practice: [
       ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }] : []),
       ...(offers("live-runs") ? [{ label: "Simulacros por QR", run: () => (academyOpen = true) }] : []),
@@ -959,6 +981,8 @@
   const split = $derived(layView || (!activeSpecial && workspaceView === "pump-panel"));
   /** The street's height on a phone held upright: a fixed share, so nothing jumps as parts open. A pump without hoses shows its outlets there and needs more. */
   let appWidth = $state(390);
+  /** The four tabs do not fit with their whole names. */
+  const narrow = $derived(phone && appWidth < 360);
   // In 3D a street has depth as well as length, so it gets more of a phone's height.
   const streetHeight = $derived(!lineScenario.sections.length ? Math.round(viewportHeight * 0.45) : Math.round(Math.max(150, Math.min(appWidth * (inSpace ? 0.78 : 0.44), viewportHeight * (inSpace ? 0.37 : 0.4)))));
   // While typing on a phone the keyboard takes half the window; the cards give way.
@@ -985,8 +1009,9 @@
     }
   };
   const trouble = $derived(workspace.saveTrouble === troubleHidden ? null : workspace.saveTrouble);
-  const layStrip = $derived(!!trouble || showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
-  const panelStrip = $derived(!!trouble || panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
+  const said = $derived(!!trouble || !!held || !!workspace.evolution);
+  const layStrip = $derived(said || showGuide || !!pinnedA || layLimits.length > 0 || dischargePractice);
+  const panelStrip = $derived(said || panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
 </script>
 
 <svelte:head><title>{untouched ? PAGES["/"].title : `${displayTitle} · Simulador hidráulico`}</title></svelte:head>
@@ -1021,11 +1046,12 @@
 
 {#snippet saving()}
   {#if trouble}<SaveRow {trouble} onDownload={downloadUnreadable} onForget={() => workspace.forgetUnreadable()} onSave={() => downloadScenario(activeDocument)} onHide={() => (troubleHidden = trouble)} />{/if}
+  {#if held || workspace.evolution}<HeldRow {held} practice={workspace.evolution?.id ?? null} onWork={() => workspace.putToWork()} onOperate={() => (sceneSession.screen = "operate")} onLeave={leavePractice} />{/if}
 {/snippet}
 
 <!-- The guide, the comparison and near limits: joined under the cards on a computer, atop the list on a phone. -->
 {#snippet strip(withGuide: boolean, limits: readonly OperatingCliff[])}
-  <Strip saving={trouble ? saving : undefined} guide={withGuide ? guide : null} run={guideRun} first={layView ? 0 : 1} {compare} {limits} stacked={phone} extra={dischargePractice ? discharges : undefined} onSaveAgain={updatePinA} onStopComparing={clearPinA} onLimit={showLimit} />
+  <Strip saving={said ? saving : undefined} guide={withGuide ? guide : null} run={guideRun} first={layView ? 0 : 1} {compare} {limits} stacked={phone} extra={dischargePractice ? discharges : undefined} onSaveAgain={updatePinA} onStopComparing={clearPinA} onLimit={showLimit} />
 {/snippet}
 
 {#snippet notices()}
@@ -1058,8 +1084,9 @@
       <div class="tabs" role="tablist" aria-label="Vista de trabajo">
         <button type="button" role="tab" aria-selected={layView && !inSpace} onclick={() => showLay(false)}>Tendida</button>
         {#if offers("street-3d")}<button type="button" role="tab" aria-selected={layView && inSpace} aria-label="Tendida en 3D" onpointerenter={() => street3d.load()} onclick={() => showLay(true)}>3D</button>{/if}
-        <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} onclick={() => (workspaceView = "pump-panel")}>Panel de bomba</button>
-        {#if offers("scene") && (!phone || workspaceView === "scene")}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (workspaceView = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
+        <button type="button" role="tab" aria-selected={workspaceView === "pump-panel"} aria-label="Panel de bomba" onclick={() => (sceneSession.screen = "pump-panel")}>{narrow ? "Bomba" : "Panel de bomba"}</button>
+        <button type="button" role="tab" aria-selected={workspaceView === "operate"} aria-label="Operar la bomba" onpointerenter={() => operatorPanel.load()} onclick={() => (sceneSession.screen = "operate")}>Operar</button>
+        {#if offers("scene") && (!phone || workspaceView === "scene")}<button type="button" role="tab" aria-selected={workspaceView === "scene"} onclick={() => (sceneSession.screen = "scene")}>{phone ? "Escena" : "Escena y Fuego"}</button>{/if}
       </div>
     {/if}
     {#if tools}<div class="tools">{@render headerTools()}</div>{/if}
@@ -1282,6 +1309,16 @@
         <p class="lazy-note" role="status">Cargando escenario de red…</p>
       {/if}
     </main>
+  {:else if workspaceView === "operate"}
+    {#if trouble}<div class="notices"><SaveRow {trouble} onDownload={downloadUnreadable} onForget={() => workspace.forgetUnreadable()} onSave={() => downloadScenario(activeDocument)} onHide={() => (troubleHidden = trouble)} /></div>{/if}
+    {#if activeDrill || timeline.active}<div class="notices">{@render runBar()}</div>{/if}
+    {#if operatorPanel.Component}
+      <main><operatorPanel.Component {workspace} onLay={changedLay} /></main>
+    {:else if operatorPanel.error}
+      <div class="lazy-err" role="status"><span>{operatorPanel.error}</span><button type="button" onclick={() => operatorPanel.retry()}>Reintentar</button></div>
+    {:else}
+      <p class="lazy-note" role="status">Cargando el panel del operador…</p>
+    {/if}
   {:else if workspaceView === "scene"}
     <main class="deck-stage">
       <div class="scene-subtabs" role="tablist" aria-label="Vistas de Escena y Fuego">
@@ -1309,7 +1346,7 @@
             mainHoseSizeId={lineScenario.sections[0]?.hoseSizeId ?? null}
             onAdjustPressure={adjustLayPressure}
             onSwapHose={lineScenario.sections.length ? swapActiveLineHose : undefined}
-            onReturnToLay={() => (workspaceView = "lay")}
+            onReturnToLay={() => (sceneSession.screen = "lay")}
             onOpenManual={() => openManual("fire")}
           />
         {:else if fireLab.error}
@@ -1322,7 +1359,7 @@
           <strong>Esta descarga aún no tiene manguera conectada.</strong>
           <p>Agrega al menos un tramo en Tendida para trazar la ruta en Planta 2D y Corte 3D, o pasa a Curvas de fuego.</p>
           <div class="scene-empty-actions">
-            <button type="button" onclick={() => (workspaceView = "lay")}>Ir a Tendida</button>
+            <button type="button" onclick={() => (sceneSession.screen = "lay")}>Ir a Tendida</button>
             <button type="button" onclick={() => (sceneSession.subView = "fire")}>Ver Curvas de fuego</button>
           </div>
         </div>
@@ -1392,6 +1429,7 @@
     activeDrillId={activeDrill?.id ?? null}
     onStartDrill={startDrill}
     onStartLiveCurrent={startLiveCurrent}
+    onOperate={() => { sceneSession.specialScenario = null; sceneSession.screen = "operate"; }}
     onClose={() => (drillsOpen = false)}
   />
 {/if}
@@ -1470,6 +1508,7 @@
   .tools { flex: none; }
   .back { margin-left: auto; }
   .app:not(.split) .top { border-bottom: 3px solid var(--street-ink); }
+  .app:not(.split) > .notices { padding: 8px 12px; }
   .portrait .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; min-height: 0; padding: 4px 8px 8px 12px; }
   .portrait .tools { grid-area: 1 / 2; }
   .portrait h1 { grid-area: 1 / 1; font-size: 21px; }

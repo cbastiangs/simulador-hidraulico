@@ -68,7 +68,13 @@ function initialFireRoom(id: SpatialPresetId) {
 
 const init = initialFireRoom("casa-1piso");
 
+/** The windows on the one simulation (UX.md §12). */
+export type Screen = "lay" | "pump-panel" | "operate" | "scene";
+
 export const sceneSession = $state({
+  screen: "lay" as Screen,
+  /** `Tendida` in 3D. */
+  inSpace: false,
   subView: "plan" as SceneSubView,
   presetId: "casa-1piso" as SpatialPresetId,
   walls: structuredClone(init.p.walls) as SpatialWall[],

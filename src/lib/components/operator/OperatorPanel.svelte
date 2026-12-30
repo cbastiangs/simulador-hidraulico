@@ -1,17 +1,14 @@
 <script lang="ts">
   import { browser } from "$app/environment";
-  import { resolve } from "$app/paths";
+  import { beforeNavigate } from "$app/navigation";
   import { untrack } from "svelte";
   import { u } from "$lib/display-units.svelte.ts";
   import { OPERATOR_TEXT, type Lang } from "$lib/operator-text.ts";
-  import { linkOf } from "$lib/share.ts";
-  import { parseScenario } from "$hydraulics/scenario.ts";
-  import { ENGINE, layFromPanel, primeBlock, tankLights, type Action, type OutletReading } from "../../../model/operator.ts";
+  import { CHURN_SECONDS, ENGINE, tankLights, type Action, type OutletReading } from "../../../model/operator.ts";
   import { EVOLUTIONS, type EvolutionId, type Fault } from "../../../model/evolutions.ts";
   import { wrapScenario } from "../../../model/document.ts";
-  import { STANDARD_RIG } from "$lib/operator-rig.ts";
-  import { OperatorSession } from "../../../state/operator.svelte.ts";
-  import { readWorking } from "../../../state/storage.ts";
+  import { STANDARD_TRUCK } from "$lib/operator-rig.ts";
+  import type { Workspace } from "../../../state/workspace.svelte.ts";
   import { sizeLabel } from "$lib/names.ts";
   import Digits from "../drawer/Digits.svelte";
   import Icon from "../drawer/Icon.svelte";
@@ -19,31 +16,48 @@
   import Dial from "../panel/Dial.svelte";
   import Lever from "../panel/Lever.svelte";
 
-  // The operator's panel (UX.md §12). It shows what a real panel shows; the
+  // The truck's own controls (UX.md §12): one more window on the simulation
+  // `Tendida` and `Panel de bomba` show. It reads like a real panel; the
   // numbers behind it are one tap away and shut at the start.
-  let { lang = "es" }: { lang?: Lang } = $props();
+  let { workspace: w, lang = "es", onLay = () => {} }: {
+    workspace: Workspace;
+    lang?: Lang;
+    /** Another lay is on the truck now. */
+    onLay?: () => void;
+  } = $props();
   const t = $derived(OPERATOR_TEXT[lang]);
-  const s = new OperatorSession(STANDARD_RIG);
-  const r = $derived(s.reading);
-  const c = $derived(s.controls);
+  const r = $derived(w.panel);
+  const c = $derived(w.controls);
+  const lay = $derived(w.document.scenario);
+  const levels = $derived(w.levels);
+  const run = $derived(w.evolutionRun);
 
   let numbers = $state(false);
   let list = $state(false);
   let said = $state("");
   let saidTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // The clock stops with the page hidden, and a slow frame never jumps ahead.
+  let leaving = false;
+  beforeNavigate(() => { leaving = true; });
+  // The truck lives while it is operated: the clock of the other screens waits, and goes on if it was going.
+  // It stops with the page hidden, and a slow frame never jumps ahead.
   $effect(() => {
+    const went = untrack(() => w.run.running);
+    untrack(() => w.pauseLive());
     let last = performance.now();
     const timer = setInterval(() => {
       const now = performance.now();
       const dt = Math.min(0.5, (now - last) / 1000);
       last = now;
-      if (!document.hidden) untrack(() => s.tick(dt));
+      if (!document.hidden) untrack(() => w.passTime(dt));
     }, 100);
-    return () => { clearInterval(timer); clearTimeout(saidTimer); };
+    return () => {
+      clearInterval(timer);
+      clearTimeout(saidTimer);
+      untrack(() => { w.prime(false); if (went && !leaving) w.resume(); });
+    };
   });
-  $effect(() => { if (s.run?.doneSec != null) list = true; });
+  $effect(() => { if (run?.doneSec != null) list = true; });
 
   function say(text: string) {
     said = text;
@@ -51,53 +65,52 @@
     saidTimer = setTimeout(() => (said = ""), 4000);
   }
   function press(action: Action) {
-    const no = s.do(action);
+    const no = w.operate(action);
     if (no) say(t.refusals[no]);
     else said = "";
   }
   function prime(on: boolean) {
-    const no = on && s.levels.prime < 1 ? primeBlock(c) : null;
+    const no = w.prime(on);
     if (no) say(t.blocks[no]);
-    s.prime(on && !no);
   }
   function begin(id: EvolutionId | null) {
-    s.begin(id);
+    if (id) w.startEvolution(id, STANDARD_TRUCK);
+    else w.exitEvolution();
     numbers = false;
     list = false;
     said = "";
+    onLay();
   }
-  function operateMine() {
-    try {
-      if (!s.operate(readWorking()?.scenario ?? null) || s.rig === STANDARD_RIG) return say(t.needsTruck);
-      list = false;
-    } catch { say(t.lost); }
-  }
-  async function seeLay() {
-    try {
-      const lay = parseScenario(layFromPanel(s.rig, c, s.levels, r));
-      location.assign(await linkOf(wrapScenario(lay), location.origin + resolve("/")));
-    } catch { say(t.lost); }
+  function useStandard() {
+    w.load(wrapScenario(STANDARD_TRUCK), true);
+    w.shutDown();
+    list = false;
+    onLay();
   }
 
-  const evolution = $derived(s.evolution);
+  const evolution = $derived(w.evolution);
   const words = $derived(evolution ? t.practice[evolution.id] : null);
-  const step = $derived(evolution && s.run && s.run.doneSec === null ? evolution.steps[s.run.step] : null);
+  const step = $derived(evolution && run && run.doneSec === null ? evolution.steps[run.step] : null);
+  const standardIsOpen = $derived(!evolution && lay.name === STANDARD_TRUCK.name && !!lay.discharges);
   const following = $derived(evolution ? EVOLUTIONS[EVOLUTIONS.indexOf(evolution) + 1] : undefined);
-  const wrong = $derived(said || (s.levels.churnSec > 30 ? t.churn : r.limit ? t.limits[r.limit] : ""));
-  const lights = $derived(tankLights(s.rig, s.levels.tankGal));
+  const wrong = $derived(said || (levels.churnSec > CHURN_SECONDS ? t.churn : r.limit ? t.limits[r.limit] : ""));
+  const lights = $derived(tankLights(w.run.remainingGal, lay.source.tank?.capacityGal ?? 1));
   const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
-  const complaints = $derived(Object.entries((s.run?.faults ?? []).reduce<Partial<Record<Fault, number>>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})) as [Fault, number][]);
+  const complaints = $derived(Object.entries((run?.faults ?? []).reduce<Partial<Record<Fault, number>>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})) as [Fault, number][]);
   const nameOf = (o: OutletReading) => t.outletNames[o.id] ?? o.name;
   const turn = (by: 1 | -1) => press(c.mode === "pressure" ? { kind: "set-psi", psi: c.setPsi + by * 5 } : { kind: "rpm", engineRpm: c.engineRpm + by * ENGINE.stepRpm });
 </script>
 
-<main class="app st operator" {lang}>
-  <header>
-    <a class="st-link" href={resolve("/")}><Icon name="left" size={20} />{t.back}</a>
-    <h1>{t.title}</h1>
-    <a class="st-link other" href={resolve(lang === "es" ? "/en/pump-panel" : "/operador")} hreflang={lang === "es" ? "en" : "es"}>{t.other}</a>
-  </header>
-
+{#if !lay.source.pump}
+  <section class="st none" {lang}>
+    <p>{t.noPump}</p>
+    <div class="acts">
+      <button type="button" class="st-pill on" onclick={() => w.dispatch({ kind: "set-pump-installed", installed: true })}>{t.install}</button>
+      {#if !w.activeDrill}<button type="button" class="st-pill" onclick={useStandard}>{t.standard}</button>{/if}
+    </div>
+  </section>
+{:else}
+<section class="st operator" aria-label={t.title} {lang}>
   <div class="top">
     <div class="masters">
       <div class="tank">
@@ -109,8 +122,8 @@
     </div>
     <p class="says" class:warn={!!wrong} role="status">
       {#if wrong}<Icon name="warn" size={20} /><span>{wrong}</span>
-      {:else if s.run?.doneSec != null}<Icon name="check" size={20} /><span>{t.done}</span>
-      {:else if step && words && s.run}<span><b>{t.step(s.run.step + 1, evolution!.steps.length)}.</b> {words.steps[step.id]}</span>
+      {:else if run?.doneSec != null}<Icon name="check" size={20} /><span>{t.done}</span>
+      {:else if step && words && run}<span><b>{t.step(run.step + 1, evolution!.steps.length)}.</b> {words.steps[step.id]}</span>
       {:else}<span>{t.freeBrief}</span>{/if}
     </p>
   </div>
@@ -122,26 +135,25 @@
     </div>
     <p>{words?.brief ?? t.intro}</p>
     <div id="practice" class:shown={list}>
-      {#if s.run && evolution && words}
+      {#if run && evolution && words}
         <ol>
           {#each evolution.steps as e, i (e.id)}
-            <li class:done={i < s.run.step} aria-current={i === s.run.step ? "step" : undefined}><i>{#if i < s.run.step}<Icon name="check" size={16} />{:else}{i + 1}{/if}</i>{words.steps[e.id]}</li>
+            <li class:done={i < run.step} aria-current={i === run.step ? "step" : undefined}><i>{#if i < run.step}<Icon name="check" size={16} />{:else}{i + 1}{/if}</i>{words.steps[e.id]}</li>
           {/each}
         </ol>
-        {#if s.run.doneSec !== null}<p class="result"><b>{t.done}. {t.time}: {clock(s.run.doneSec)}</b></p>{/if}
+        {#if run.doneSec !== null}<p class="result"><b>{t.done}. {t.time}: {clock(run.doneSec)}</b></p>{/if}
         {#each complaints as [fault, n] (fault)}<p class="st-warn"><Icon name="warn" size={20} /><span>{t.complaints[fault]}{n > 1 ? ` × ${n}` : ""}</span></p>{/each}
-        {#if s.run.doneSec !== null && !complaints.length}<p>{t.clean}</p>{/if}
+        {#if run.doneSec !== null && !complaints.length}<p>{t.clean}</p>{/if}
         <div class="acts">
-          {#if s.run.doneSec !== null && following}<button type="button" class="st-pill on" onclick={() => begin(following.id)}>{t.next}</button>{/if}
+          {#if run.doneSec !== null && following}<button type="button" class="st-pill on" onclick={() => begin(following.id)}>{t.next}</button>{/if}
           <button type="button" class="st-pill" onclick={() => begin(evolution.id)}>{t.restart}</button>
           <button type="button" class="st-link" onclick={() => begin(null)}>{t.leave}</button>
         </div>
       {:else}
         {#each EVOLUTIONS as e (e.id)}<button type="button" class="st-menu" onclick={() => begin(e.id)}>{t.practice[e.id].name}<Icon name="right" size={20} /></button>{/each}
         <div class="acts">
-          <button type="button" class="st-link" onclick={() => begin(null)}>{t.reset}</button>
-          {#if s.rig === STANDARD_RIG}<button type="button" class="st-link" onclick={operateMine}>{t.mine}</button>
-          {:else}<button type="button" class="st-link" onclick={() => s.operate(null)}>{t.standard}</button>{/if}
+          <button type="button" class="st-link" onclick={() => w.shutDown()}>{t.reset}</button>
+          {#if !standardIsOpen && !w.activeDrill}<button type="button" class="st-link" onclick={useStandard}>{t.standard}</button>{/if}
         </div>
       {/if}
     </div>
@@ -153,7 +165,6 @@
           <tbody>{#each r.outlets as o, i (o.id)}<tr><th scope="row">{t.line(i + 1)}</th><td>{o.empty ? "—" : u.p(o.nozzlePsi, 0)}</td><td>{o.empty ? "—" : u.p(o.ratedPsi, 0)}</td><td>{u.q(o.flowGpm, 0)}</td></tr>{/each}</tbody>
         </table>
       {/if}
-      <button type="button" class="st-link" onclick={seeLay}>{t.seeLay}<Icon name="right" size={18} /></button>
     </div>
   </aside>
 
@@ -166,10 +177,10 @@
       <div class="valve"><b>{t.intakeValve}</b>
         <button type="button" class="st-pill" class:on={c.intakeValve} aria-pressed={c.intakeValve} aria-label={t.intakeValve} onclick={() => press({ kind: "intake", open: !c.intakeValve })}>{c.intakeValve ? t.open : t.shut}</button></div>
       <div class="valve"><b>{t.primer}</b>
-        <button type="button" class="st-pill" class:on={s.levels.priming}
+        <button type="button" class="st-pill" class:on={levels.priming}
           onpointerdown={(e) => e.button === 0 && prime(true)} onpointerup={() => prime(false)} onpointerleave={() => prime(false)} onpointercancel={() => prime(false)}
           onkeydown={(e) => { if (!e.repeat && (e.key === " " || e.key === "Enter")) prime(true); }} onkeyup={() => prime(false)} onblur={() => prime(false)} oncontextmenu={(e) => e.preventDefault()}
-        >{s.levels.prime >= 1 ? t.primed : t.primerHold}</button></div>
+        >{levels.prime >= 1 ? t.primed : t.primerHold}</button></div>
       <fieldset class="supply">
         <legend>{t.connected}</legend>
         {#each ["hydrant", "pool"] as const as kind (kind)}<button type="button" class="st-pill" class:on={c.supply === kind} aria-pressed={c.supply === kind} onclick={() => press({ kind: "supply", supply: kind })}>{t.supplies[kind]}</button>{/each}
@@ -208,13 +219,12 @@
       </div>
     </div>
   </section>
-</main>
+</section>
+{/if}
 
 <style>
-  .operator { min-height: 100dvh; display: grid; align-content: start; }
-  header { display: flex; align-items: center; gap: 12px; padding: 4px max(14px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left)); border-bottom: 3px solid var(--street-ink); }
-  header a { color: inherit; text-decoration: none; }
-  h1 { flex: 1; margin: 0; font-size: 21px; line-height: 1.15; text-align: center; }
+  .operator { display: grid; align-content: start; }
+  .none { display: grid; justify-items: center; gap: 14px; padding: 48px 16px; text-align: center; font-size: 19px; }
   h2 { margin: 0; font-size: 21px; line-height: 1.15; }
   p { margin: 0; }
   .top { padding: 8px 10px; border-bottom: 3px solid var(--street-ink); background: var(--steel); }
@@ -241,7 +251,6 @@
   li.done i { background: var(--street-ink); color: var(--street-sign); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
   .st-link { text-decoration: underline; text-underline-offset: 3px; }
-  header .st-link { text-decoration: none; }
   .check { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { padding: 5px 4px; border-bottom: 1.5px solid color-mix(in srgb, var(--street-ink) 22%, transparent); text-align: right; font-size: 16px; }
@@ -279,23 +288,22 @@
   @media (max-width: 899px) and (min-height: 560px) { .top { position: sticky; top: 0; z-index: 5; } }
   @media (min-width: 900px) {
     /* One steel plate: what the phone stacks is laid out on it, the governor beside the gauges. */
-    .operator { grid-template: auto auto auto auto 1fr / auto minmax(0, 1fr) 336px; column-gap: 20px; row-gap: 9px; background: var(--steel); }
+    .operator { grid-template: auto auto auto 1fr / auto minmax(0, 1fr) 336px; column-gap: 20px; row-gap: 9px; min-height: calc(100dvh - 65px); background: var(--steel); }
     .top, .steel { display: contents; }
-    header { grid-column: 1 / -1; background: var(--street-sign); }
-    aside { grid-area: 2 / 3 / 6 / 4; margin-top: -9px; border-left: 3px solid var(--street-ink); padding: 16px; gap: 12px; background: var(--street-sign); }
-    .masters { grid-area: 2 / 1; padding-left: 20px; gap: 16px; }
+    aside { grid-area: 1 / 3 / 5 / 4; border-left: 3px solid var(--street-ink); padding: 16px; gap: 12px; background: var(--street-sign); }
+    .masters { grid-area: 1 / 1; padding-left: 20px; gap: 16px; }
     .gauge .dial { width: clamp(130px, 21vh, 210px); }
     .lights { width: 40px; }
-    .masters { margin-top: 3px; }
-    .governor { grid-area: 2 / 2; align-self: center; max-width: 420px; padding: 8px; gap: 8px; }
+    .masters { margin-top: 12px; }
+    .governor { grid-area: 1 / 2; margin-top: 12px; align-self: center; max-width: 420px; padding: 8px; gap: 8px; }
     .screen b { font-size: 24px; }
     .keys { display: grid; grid-template-columns: 44px 44px 1fr; justify-content: stretch; gap: 8px; }
     .keys .st-pill { padding: 0 6px; font-size: 16px; }
     .keys .st-pill:first-child { grid-column: 1 / 3; }
     .keys .idle { grid-column: 3; }
-    .says { grid-area: 3 / 1 / 4 / 3; margin: 0 0 0 20px; }
-    .group { grid-area: 4 / 1 / 5 / 3; margin-left: 20px; }
-    .bank { grid-area: 5 / 1 / 6 / 3; margin: 0 0 14px 20px; align-content: start; }
+    .says { grid-area: 2 / 1 / 3 / 3; margin: 0 0 0 20px; }
+    .group { grid-area: 3 / 1 / 4 / 3; margin-left: 20px; }
+    .bank { grid-area: 4 / 1 / 5 / 3; margin: 0 0 14px 20px; align-content: start; }
     .outlet { --lever: clamp(84px, 100vh - 670px, 170px); grid-template-columns: auto auto; justify-content: center; column-gap: 6px; row-gap: 4px; }
     .outlet > :global(:not(.dial, .plate)) { grid-column: 1 / 3; }
     .outlet .dial { width: 56px; }

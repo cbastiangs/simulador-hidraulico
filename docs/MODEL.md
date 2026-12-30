@@ -661,8 +661,9 @@ band is worth at most 0.5 ft, 0.2 psi, so it cannot mislead a reading. Over 1000
 there is still no reading.
 
 **The operator's panel (`src/model/operator.ts`, 2026-12-30; owner: "whatever you
-consider standard pump controls").** The same CX curve, solver and lay, run from the
-engine instead of from a set shaft speed. What it adds:
+consider standard pump controls").** The open lay, its own curve and the one solver, with
+the truck's state added. A truck in gear, with its own water open and nothing else moved,
+reads exactly as the lay alone. What it adds:
 
 - **Engine speed.** Shaft rpm = engine rpm × 2.27, the ratio on M11-5's plate. Idle is
   700 engine rpm (**assumption**, a usual diesel idle) and the top is 2200, which is

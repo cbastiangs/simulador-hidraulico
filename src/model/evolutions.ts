@@ -1,4 +1,5 @@
-import { act, CHURN_SECONDS, coldRig, readPanel, type Controls, type Levels, type PanelReading, type Rig, type Stream } from "./operator.ts";
+import { withElementIds, type ParsedScenario, type Scenario } from "../hydraulics/scenario.ts";
+import { act, CHURN_SECONDS, COLD, controlsOf, edited, readPanel, solveTruck, STILL, write, type Controls, type Flux, type Machine, type PanelReading, type Stream } from "./operator.ts";
 
 /**
  * Practices on the operator's panel (UX.md §12): a truck in some state, steps
@@ -8,40 +9,40 @@ import { act, CHURN_SECONDS, coldRig, readPanel, type Controls, type Levels, typ
  */
 export type EvolutionId = "tank-line" | "two-lines" | "to-hydrant" | "draft" | "second-line";
 export type Fault = "dry" | "hard" | "weak" | "churn";
-type Moment = { c: Controls; levels: Levels; r: PanelReading; rig: Rig };
+type Moment = { c: Controls; r: PanelReading; churnSec: number; tankGal: number; capacityGal: number };
 type Step = { id: string; done: (m: Moment) => boolean; /** It has to last this long. */ holdSec?: number };
 export type Evolution = {
   id: EvolutionId;
-  start: (rig: Rig) => { controls: Controls; levels: Levels };
+  /** The controls as it finds them, from a cold truck. */
+  start: (cold: Controls) => Controls;
+  /** How much of the tank is left. */
+  tank?: number;
+  /** The engine is on its throttle, at the speed that gave this pressure. */
+  onThrottle?: true;
   steps: readonly Step[];
   /** What the crews do by themselves, once each. */
-  events?: readonly { atSec: number; apply: (c: Controls, rig: Rig) => Controls }[];
+  events?: readonly { atSec: number; apply: (c: Controls) => Controls }[];
   /** Outlets that must not lose their stream once they have it. */
   guards?: readonly number[];
 };
 
 /** How long a crew puts up with a bad stream before it counts, s. */
 const PATIENCE_SEC = 4;
-const id = (rig: Rig, i: number) => rig.lay.discharges[i].id!;
 const stream = (m: Moment, i: number): Stream => m.r.outlets[i].stream;
 const good = (...lines: number[]) => (m: Moment) => lines.every((i) => stream(m, i) === "good");
-
-function flowing(rig: Rig, change: Partial<Controls>, gates: Record<number, number>, shut: number[] = []) {
-  const { controls, levels } = coldRig(rig);
-  return {
-    levels,
-    controls: {
-      ...controls, inGear: true, tankValve: true, ...change,
-      gates: { ...controls.gates, ...Object.fromEntries(Object.entries(gates).map(([i, v]) => [id(rig, Number(i)), v])) },
-      nozzles: { ...controls.nozzles, ...Object.fromEntries(shut.map((i) => [id(rig, i), false])) },
-    } satisfies Controls,
-  };
-}
+/** The same controls with some outlets set, by their place on the panel. */
+const outlets = <T>(all: Readonly<Record<string, T>>, set: Record<number, T>) =>
+  Object.fromEntries(Object.entries(all).map(([id, v], i) => [id, i in set ? set[i] : v]));
+const working = (c: Controls, change: Partial<Controls>, gates: Record<number, number>, shut: number[] = []): Controls => ({
+  ...c, inGear: true, tankValve: true, ...change,
+  gates: outlets(c.gates, gates),
+  nozzles: outlets(c.nozzles, Object.fromEntries(shut.map((i) => [i, false]))),
+});
 
 export const EVOLUTIONS: readonly Evolution[] = [
   {
     id: "tank-line",
-    start: coldRig,
+    start: (c) => ({ ...c, supply: "hydrant" }),
     steps: [
       { id: "gear", done: ({ c }) => c.inGear },
       { id: "tank", done: ({ r }) => r.feed === "tank" },
@@ -51,21 +52,19 @@ export const EVOLUTIONS: readonly Evolution[] = [
   },
   {
     id: "to-hydrant",
-    start: (rig) => {
-      const s = flowing(rig, { mode: "pressure", setPsi: 135, supply: "hydrant" }, { 0: 1 });
-      return { ...s, levels: { ...s.levels, tankGal: rig.tankGal * 0.5 } };
-    },
+    start: (c) => working(c, { mode: "pressure", setPsi: 135, supply: "hydrant" }, { 0: 1 }),
+    tank: 0.5,
     steps: [
       { id: "intake", done: ({ r }) => r.feed === "hydrant" },
       { id: "tank-shut", done: ({ c, r }) => r.feed === "hydrant" && !c.tankValve },
-      { id: "refill", done: ({ levels, rig }) => levels.tankGal > rig.tankGal * 0.75 },
+      { id: "refill", done: ({ tankGal, capacityGal }) => tankGal > capacityGal * 0.75 },
       { id: "good-1", done: good(0), holdSec: 5 },
     ],
     guards: [0],
   },
   {
     id: "two-lines",
-    start: (rig) => flowing(rig, { supply: "hydrant", intakeValve: true, tankValve: false }, {}),
+    start: (c) => working(c, { supply: "hydrant", intakeValve: true, tankValve: false }, {}),
     steps: [
       { id: "good-1", done: good(0) },
       { id: "open-4", done: (m) => m.r.outlets[3].flowGpm > 0 },
@@ -74,25 +73,20 @@ export const EVOLUTIONS: readonly Evolution[] = [
   },
   {
     id: "second-line",
-    start: (rig) => {
-      // On the throttle, at the speed that suits line 1 alone.
-      const s = flowing(rig, { mode: "pressure", setPsi: 132, supply: "hydrant", intakeValve: true, tankValve: false }, { 0: 1, 2: 1 }, [2]);
-      return { ...s, controls: act(s.controls, { kind: "mode", mode: "rpm" }, readPanel(rig, s.controls, true, false)) as Controls };
-    },
+    start: (c) => working(c, { mode: "pressure", setPsi: 132, supply: "hydrant", intakeValve: true, tankValve: false }, { 0: 1, 2: 1 }, [2]),
+    onThrottle: true,
     steps: [
       { id: "governor", done: ({ c }) => c.mode === "pressure" },
       { id: "event-3", done: (m) => m.r.outlets[2].flowGpm > 0 },
       { id: "good-1", done: good(0), holdSec: 5 },
     ],
-    events: [{ atSec: 15, apply: (c, rig) => ({ ...c, nozzles: { ...c.nozzles, [id(rig, 2)]: true } }) }],
+    events: [{ atSec: 15, apply: (c) => ({ ...c, nozzles: outlets(c.nozzles, { 2: true }) }) }],
     guards: [0],
   },
   {
     id: "draft",
-    start: (rig) => {
-      const s = coldRig(rig);
-      return { controls: { ...s.controls, supply: "pool" }, levels: { ...s.levels, tankGal: 0 } };
-    },
+    start: (c) => ({ ...c, supply: "pool" }),
+    tank: 0,
     steps: [
       { id: "gear", done: ({ c }) => c.inGear },
       { id: "intake", done: ({ c }) => c.intakeValve },
@@ -104,8 +98,39 @@ export const EVOLUTIONS: readonly Evolution[] = [
 
 export const evolutionById = (key: string | null): Evolution | null => EVOLUTIONS.find((e) => e.id === key) ?? null;
 
+/** The hydrant and the pool of the practices: enough for one line, and a second one shows on the intake gauge. */
+const HYDRANT = { layout: "single", outlet: "2.5", testFlowGpm: 1000, intakeRefPsi: 0, siameseRefPsi: 0 } as const;
+const POOL = { liftM: 2, diameterIn: 5 } as const;
+
+/** Valves shut, nozzles in the crews' hands, engine at idle and the pump out of gear: a truck that has just arrived. */
+export function coldStart(scenario: Scenario): { scenario: ParsedScenario; machine: Machine; flux: Flux } {
+  const c = controlsOf(scenario, COLD);
+  const every = <T>(all: Readonly<Record<string, unknown>>, v: T) => Object.fromEntries(Object.keys(all).map((id) => [id, v]));
+  const { intents, machine } = write(scenario, COLD, { ...c, gates: every(c.gates, 0), nozzles: every(c.nozzles, true) });
+  return { scenario: edited(scenario, intents), machine, flux: STILL };
+}
+
+/** The lay, the truck and the tank as a practice finds them. */
+export function setUp(e: Evolution, truck: Scenario): { scenario: ParsedScenario; machine: Machine; flux: Flux; tankGal: number } {
+  const cold = coldStart(truck);
+  const wanted = e.start(controlsOf(cold.scenario, cold.machine));
+  const first = write(cold.scenario, cold.machine, wanted);
+  let machine = first.machine;
+  let scenario: Scenario = edited(cold.scenario, first.intents);
+  const { hydrant, pool } = scenario.source;
+  scenario = { ...scenario, source: { ...scenario.source, ...(hydrant && { hydrant: HYDRANT }), ...(pool && { pool: POOL }) } };
+  if (e.onThrottle) {
+    const reading = readPanel(scenario, machine, solveTruck(scenario, machine, { wet: true, primed: false }));
+    const next = write(scenario, machine, act(controlsOf(scenario, machine), { kind: "mode", mode: "rpm" }, reading) as Controls);
+    scenario = edited(scenario, next.intents);
+    machine = next.machine;
+  }
+  return { scenario: withElementIds(scenario), machine, flux: STILL, tankGal: (truck.source.tank?.capacityGal ?? 0) * (e.tank ?? 1) };
+}
+
 export type EvolutionRun = {
   id: EvolutionId;
+  elapsedSec: number;
   /** How many steps are done. */
   step: number;
   heldSec: number;
@@ -118,15 +143,16 @@ export type EvolutionRun = {
   doneSec: number | null;
 };
 
-export const startEvolution = (e: Evolution): EvolutionRun => ({ id: e.id, step: 0, heldSec: 0, fired: 0, faults: [], bad: {}, had: [], doneSec: null });
+export const startEvolution = (e: Evolution): EvolutionRun => ({ id: e.id, elapsedSec: 0, step: 0, heldSec: 0, fired: 0, faults: [], bad: {}, had: [], doneSec: null });
 
-export function dueEvent(e: Evolution, run: EvolutionRun, elapsedSec: number) {
+export function dueEvent(e: Evolution, run: EvolutionRun) {
   const next = e.events?.[run.fired];
-  return run.doneSec === null && next && elapsedSec >= next.atSec ? next : null;
+  return run.doneSec === null && next && run.elapsedSec >= next.atSec ? next : null;
 }
 
 export function advanceEvolution(e: Evolution, run: EvolutionRun, m: Moment, dtSec: number): EvolutionRun {
   if (run.doneSec !== null) return run;
+  const elapsedSec = run.elapsedSec + dtSec;
   let { step, heldSec } = run;
   while (step < e.steps.length) {
     const s = e.steps[step];
@@ -142,7 +168,7 @@ export function advanceEvolution(e: Evolution, run: EvolutionRun, m: Moment, dtS
   const had = [...new Set([...run.had, ...m.r.outlets.flatMap((o, i) => (o.stream === "good" ? [i] : []))])];
   const guarded = (i: number) => !!e.guards?.includes(i) && had.includes(i);
   const wrong: [string, Fault, number, boolean][] = [
-    ["churn", "churn", CHURN_SECONDS, m.levels.churnSec > 0],
+    ["churn", "churn", CHURN_SECONDS, m.churnSec > 0],
     ...m.r.outlets.flatMap((o, i): [string, Fault, number, boolean][] => [
       [`dry-${i}`, "dry", PATIENCE_SEC, o.stream === "dry" && o.opening > 0 && had.includes(i)],
       [`hard-${i}`, "hard", PATIENCE_SEC, o.stream === "hard"],
@@ -158,5 +184,5 @@ export function advanceEvolution(e: Evolution, run: EvolutionRun, m: Moment, dtS
     if (lasted >= limit) faults.push(fault);
     bad[key] = lasted >= limit ? -1 : lasted;
   }
-  return { ...run, step, heldSec, faults, bad, had, doneSec: step === e.steps.length ? m.levels.elapsedSec : null };
+  return { ...run, elapsedSec, step, heldSec, faults, bad, had, doneSec: step === e.steps.length ? elapsedSec : null };
 }

@@ -677,8 +677,10 @@ Agreed, in this order; each is usable on its own. Before M3 unless noted.
     every midship pumper has: pump shift, tank to pump, gated intake, primer, governor with
     RPM and pressure, idle, tank fill and one lever and gauge per outlet. It shows only
     what a real panel shows, and the crews answer by radio. The controls with no model are
-    left out, the relief valve among them: a governor does its job. It opens on a standard
-    truck and can take the open lay. Five practices check themselves. To verify with an
+    left out, the relief valve among them: a governor does its job. It is a window on the
+    same simulation as the other tabs (owner, 2026-12-30: "each screen should be just a way
+    to interface with the underlying simulation"), never a copy. Five practices check
+    themselves. To verify with an
     operator: the idle speed, the priming time and the wording.
 
 Then M3 as decided in §10d (truck, envelope, tank with its clock, several

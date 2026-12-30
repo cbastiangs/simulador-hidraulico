@@ -90,7 +90,6 @@
     {#if page === "main"}
       {#if redo}{@render item(redo)}{/if}
       <h3>Practicar y calcular</h3>
-      <a class="st-menu" href={resolve("/operador")}>Operar la bomba</a>
       <a class="st-menu" href={resolve("/calculadora")}>Calculadora de presión</a>
       {#if full && scene}{@render item(scene)}{/if}
       {#each practice as e (e.label)}{@render item(e)}{/each}

@@ -1,5 +1,6 @@
-import { withElementIds } from "../hydraulics/scenario.ts";
-import { solveScenarioTreeWithTank, type ScenarioTreeResult } from "../hydraulics/solve.ts";
+import { withElementIds, type Scenario } from "../hydraulics/scenario.ts";
+import type { ScenarioTreeResult } from "../hydraulics/solve.ts";
+import type { MethodId } from "../hydraulics/references.ts";
 import type { Tank } from "../hydraulics/tank.ts";
 import { withScenario, wrapScenario, type AppDocument } from "../model/document.ts";
 import {
@@ -21,6 +22,11 @@ import {
   type QuickEvent,
 } from "../model/timeline.ts";
 import { drillById, type DrillDefinition } from "../model/drills.ts";
+import {
+  act, controlsOf, edited, flowing, follow, heldBy, primeBlock, readPanel, running, solveTruck, tankOutGpm, tickFlux, tickTank, write,
+  type Action, type Controls, type Flux, type Held, type Machine, type PanelReading, type PrimeBlock, type Refusal, type Truck,
+} from "../model/operator.ts";
+import { advanceEvolution, coldStart, dueEvent, evolutionById, setUp, startEvolution, type Evolution, type EvolutionId, type EvolutionRun } from "../model/evolutions.ts";
 import { intentKey, runIntent, type Intent, type IntentOutcome } from "../model/commands/intents.ts";
 import { exerciseIntentKey, runExerciseIntent, type ExerciseIntent, type ExerciseOutcome } from "../model/commands/exercise.ts";
 import { forgetWorking, readWorking, saveWorking, StorageError } from "./storage.ts";
@@ -59,6 +65,13 @@ type SessionContext = {
 };
 
 type HistoryEntry = { document: AppDocument; context?: SessionContext };
+
+/** The lay put aside while a drill or a practice is open, with its truck as it was. */
+type Aside = {
+  document: AppDocument; base: AppDocument; preset: string | null;
+  past: HistoryEntry[]; future: HistoryEntry[];
+  run: TankRun; machine: Machine; flux: Flux;
+};
 
 /** The same moment of the history, with a crew's event in it. */
 function afterEvent(entry: HistoryEntry, event: FiregroundEvent): HistoryEntry {
@@ -99,10 +112,23 @@ export class Workspace {
   private runState = $state.raw<TankRun>({ remainingGal: null, running: false, lastTickMs: null });
   private liveTimeline = $state.raw<LiveTimeline>(emptyTimeline());
   private activeDrillId = $state<string | null>(null);
-  private preDrillDoc: AppDocument | null = null;
-  private preDrillPreset: string | null = null;
-  private preDrillPast: HistoryEntry[] = [];
-  private preDrillFuture: HistoryEntry[] = [];
+  private aside: Aside | null = null;
+  // The one truck behind every screen (UX.md §12): what the document has no word for.
+  private engine = $state.raw<Machine>(undefined!);
+  private flux = $state.raw<Flux>(undefined!);
+  private practice = $state.raw<EvolutionRun | null>(null);
+  // The clock moves the levels many times a second; the lay is solved again only when these change.
+  private wet = $derived(this.runState.remainingGal !== 0);
+  private primed = $derived(this.flux.prime >= 1);
+  /** The one answer: `Tendida`, `3D`, `Panel de bomba` and `Operar` all read it. */
+  readonly truck: Truck = $derived(this.solve(this.active.scenario));
+  readonly controls: Controls = $derived(controlsOf(this.active.scenario, this.engine));
+  readonly panel: PanelReading = $derived(readPanel(this.active.scenario, this.engine, this.truck));
+  /** Why the lay does not read as it is set, or null. */
+  readonly held: Held | null = $derived(heldBy(this.active.scenario, this.engine, this.truck));
+  /** What leaves the tank, gpm; under zero while it fills. */
+  readonly tankOutGpm: number | null = $derived(tankOutGpm(this.truck));
+  readonly evolution: Evolution | null = $derived(evolutionById(this.practice?.id ?? null));
   private epoch = $state(0);
   private revealed = $state<string | null>(null);
   private baselineDischarge = $state.raw<DischargeBaseline | null>(null);
@@ -119,11 +145,23 @@ export class Workspace {
   private dirty = false;
   private autosaveLocked = false;
 
-  constructor(initial: AppDocument, presetId: string) {
+  constructor(initial: AppDocument, presetId: string | null) {
     this.active = initial;
     this.baseline = initial;
     this.preset = presetId;
-    this.runState = startRun(initial.scenario.source.tank);
+    this.startTruck(initial.scenario);
+  }
+
+  /** A lay as it opens: working, with the water it starts with. */
+  private startTruck(scenario: Scenario): void {
+    this.runState = startRun(scenario.source.tank);
+    this.engine = running(scenario);
+    this.flux = flowing(scenario);
+  }
+
+  /** Another lay, or this one by another method, on the truck as it stands. */
+  solve(scenario: Scenario, methodId: MethodId = scenario.methodId): Truck {
+    return solveTruck(scenario, this.engine, { wet: this.wet, primed: this.primed }, methodId);
   }
 
   get document(): AppDocument {
@@ -195,6 +233,14 @@ export class Workspace {
     return drillById(this.activeDrillId);
   }
 
+  get evolutionRun(): EvolutionRun | null {
+    return this.practice;
+  }
+
+  get levels(): Flux {
+    return this.flux;
+  }
+
   get isScrubbing(): boolean {
     return this.liveTimeline.scrubIndex !== null;
   }
@@ -215,7 +261,7 @@ export class Workspace {
       this.preset = null;
       this.clearHistory();
       this.clearPractice(true);
-      this.runState = startRun(saved.scenario.source.tank);
+      this.startTruck(saved.scenario);
       this.status = "saved";
       return true;
     } catch (error) {
@@ -248,7 +294,7 @@ export class Workspace {
   }
 
   persist(): void {
-    if (!this.bootReady || this.autosaveLocked || !this.dirty || this.activeDrillId !== null) return;
+    if (!this.bootReady || this.autosaveLocked || !this.dirty || this.aside !== null) return;
     this.clearSaveTimer();
     try {
       saveWorking(this.active);
@@ -271,6 +317,7 @@ export class Workspace {
       this.runState = startRun(next.scenario.source.tank);
     }
     if (exerciseShape(previous) !== exerciseShape(next)) this.resetGuesses();
+    ({ machine: this.engine, flux: this.flux } = follow(previous.scenario, next.scenario, this.engine, this.flux));
     this.active = next;
     this.scheduleSave();
   }
@@ -289,20 +336,146 @@ export class Workspace {
     const before = this.active.exercise?.assignments.length ?? 0;
     const after = next.exercise?.assignments.length ?? 0;
     this.replace(next, intentKey(intent), performance.now(), intent.kind === "move-coupling" && intent.drag !== undefined);
-    if (this.liveTimeline.active) {
-      const sol = this.solveCurrent();
-      const frame = frameFromSolve(
-        this.liveTimeline.elapsedSec,
-        this.active.scenario,
-        sol,
-        this.runState.remainingGal,
-      );
-      this.liveTimeline = {
-        ...this.liveTimeline,
-        frames: appendFrame(this.liveTimeline.frames, frame),
-      };
+    // Asking for the pressure the lay already had is still asking for it.
+    if (this.engine.lowRpm !== null && (intent.kind === "set-source-pressure" || intent.kind === "set-pump-speed" || intent.kind === "set-pump-mode")) {
+      this.engine = { ...this.engine, lowRpm: null };
     }
+    this.recordFrame();
     return { outcome, removed: Math.max(0, before - after), changed: true };
+  }
+
+  private recordFrame(): void {
+    if (!this.liveTimeline.active) return;
+    const frame = frameFromSolve(this.liveTimeline.elapsedSec, this.active.scenario, this.solveCurrent(), this.runState.remainingGal);
+    this.liveTimeline = { ...this.liveTimeline, frames: appendFrame(this.liveTimeline.frames, frame) };
+  }
+
+  // ── The truck's own controls (UX.md §12) ─────────────────────────────────
+
+  /** Moves one control. What the lay has a word for is an edit of the lay, undone like any other. */
+  operate(action: Action): Refusal | null {
+    const next = act(this.controls, action, this.panel);
+    if (typeof next === "string") return next;
+    const { scenario } = this.active;
+    const { intents, machine } = write(scenario, this.engine, next);
+    if (intents.length) {
+      const held = action.kind === "gate" ? action.id : action.kind === "rpm" || action.kind === "set-psi" ? "engine" : null;
+      this.replace(withScenario(this.active, edited(scenario, intents)), held === null ? "" : `operate:${held}`);
+    }
+    // The valves are where this hand left them, whatever the edit.
+    this.engine = machine;
+    this.recordFrame();
+    return null;
+  }
+
+  /** The primer, held or let go; what keeps it from pulling. */
+  prime(on: boolean): PrimeBlock | null {
+    const block = on && !this.primed ? primeBlock(this.controls) : null;
+    this.flux = { ...this.flux, priming: on && !block };
+    return block;
+  }
+
+  /** The pump working as the lay says: the way back from any other screen. */
+  putToWork(): void {
+    this.engine = running(this.active.scenario);
+    this.flux = flowing(this.active.scenario);
+  }
+
+  /** The truck as it arrives: valves shut, engine at idle, the lay's own water. */
+  shutDown(): void {
+    const cold = coldStart(this.active.scenario);
+    if (JSON.stringify(cold.scenario) !== JSON.stringify(this.active.scenario)) this.replace(withScenario(this.active, cold.scenario));
+    this.runState = startRun(this.active.scenario.source.tank);
+    this.engine = cold.machine;
+    this.flux = cold.flux;
+  }
+
+  /** Time at the operator's panel. The other screens have their own clock, stopped meanwhile. */
+  passTime(dtSec: number): void {
+    const { evolution } = this;
+    if (evolution && this.practice) {
+      const event = dueEvent(evolution, this.practice);
+      if (event) {
+        const crew = (doc: AppDocument): AppDocument => {
+          const { intents } = write(doc.scenario, this.engine, event.apply(controlsOf(doc.scenario, this.engine)));
+          return withScenario(doc, edited(doc.scenario, intents));
+        };
+        // The crew did it, not the user: undo and redo must not take it back.
+        this.active = crew(this.active);
+        this.past = this.past.map((entry) => ({ ...entry, document: crew(entry.document) }));
+        this.future = this.future.map((entry) => ({ ...entry, document: crew(entry.document) }));
+        this.practice = { ...this.practice, fired: this.practice.fired + 1 };
+      }
+    }
+    const { scenario } = this.active;
+    const tank = scenario.source.tank;
+    const reading = this.panel;
+    if (tank) this.runState = { ...this.runState, remainingGal: tickTank(this.runState.remainingGal, tank.capacityGal, this.tankOutGpm, dtSec) };
+    this.flux = tickFlux(scenario, this.engine, this.flux, reading, dtSec);
+    if (evolution && this.practice) {
+      this.practice = advanceEvolution(evolution, this.practice, {
+        c: this.controls, r: this.panel, churnSec: this.flux.churnSec,
+        tankGal: this.runState.remainingGal ?? 0, capacityGal: tank?.capacityGal ?? 0,
+      }, dtSec);
+    }
+  }
+
+  /** Opens a practice on its own truck; the lay on screen comes back when it ends. */
+  startEvolution(id: EvolutionId, standard: Scenario): void {
+    const evolution = evolutionById(id)!;
+    this.putAside();
+    this.activeDrillId = null;
+    this.liveTimeline = emptyTimeline();
+    const start = setUp(evolution, standard);
+    this.openVisit(wrapScenario(start.scenario));
+    this.engine = start.machine;
+    this.flux = start.flux;
+    this.runState = { ...this.runState, remainingGal: start.tankGal };
+    this.practice = startEvolution(evolution);
+  }
+
+  exitEvolution(): boolean {
+    return this.practice !== null && this.bringBack();
+  }
+
+  /** Another drill or practice opened from one keeps the user's own lay. */
+  private putAside(): void {
+    if (this.aside) return;
+    if (this.dirty) this.persist();
+    else this.clearSaveTimer();
+    this.aside = {
+      document: this.active, base: this.baseline, preset: this.preset, past: this.past, future: this.future,
+      run: pauseRun(this.runState), machine: this.engine, flux: { ...this.flux, priming: false },
+    };
+  }
+
+  private openVisit(doc: AppDocument): void {
+    this.clearHistory();
+    this.active = doc;
+    this.baseline = doc;
+    this.preset = null;
+    this.practice = null;
+    this.clearPractice(true);
+    this.startTruck(doc.scenario);
+  }
+
+  private bringBack(): boolean {
+    const { aside } = this;
+    if (!aside) return false;
+    this.aside = null;
+    this.activeDrillId = null;
+    this.practice = null;
+    this.liveTimeline = emptyTimeline();
+    this.clearHistory();
+    this.active = aside.document;
+    this.baseline = aside.base;
+    this.preset = aside.preset;
+    this.past = aside.past;
+    this.future = aside.future;
+    this.runState = aside.run;
+    this.engine = aside.machine;
+    this.flux = aside.flux;
+    return true;
   }
 
   /** Runs one exercise edit; its document change is one history step like a lay edit. */
@@ -315,6 +488,8 @@ export class Workspace {
 
   /** `keep` false: what is stored stays the lay that was open before, until this one is edited. */
   load(next: AppDocument, undoable: boolean, presetId: string | null = null, keep = true): void {
+    // From a drill or a practice, the lay that waits is the one to come back to.
+    this.bringBack();
     if (!keep) this.persist();
     if (undoable) this.remember(true);
     else this.past = [];
@@ -324,13 +499,8 @@ export class Workspace {
     this.active = next;
     this.baseline = next;
     this.preset = presetId;
-    this.activeDrillId = null;
-    this.preDrillDoc = null;
-    this.preDrillPreset = null;
-    this.preDrillPast = [];
-    this.preDrillFuture = [];
     this.clearPractice(true);
-    this.runState = startRun(next.scenario.source.tank);
+    this.startTruck(next.scenario);
     this.liveTimeline = emptyTimeline();
     if (keep) this.scheduleSave();
   }
@@ -370,17 +540,12 @@ export class Workspace {
   }
 
   private solveCurrent(): ScenarioTreeResult {
-    const tankEmpty = this.runState.remainingGal === 0;
-    return solveScenarioTreeWithTank(this.active.scenario, tankEmpty ? 0 : null);
+    return this.truck.solution;
   }
 
-  private currentTankFlow(solution: ScenarioTreeResult): number | null {
-    const source = this.active.scenario.source;
-    if (!source.tank || source.hydrant || source.pool) return null;
-    const root = solution.root.result;
-    if (root.pump?.status === "empty") return 0;
-    if (root.pump?.pressurePsi === null || !solution.balanced) return null;
-    return solution.totalFlowGpm;
+  /** What drains the tank now; null when nothing is known to. */
+  private currentTankFlow(): number | null {
+    return this.truck.feed === "tank" ? this.tankOutGpm : null;
   }
 
   startLive(scripted: FiregroundEvent[] = [], autoPlay = true, nowMs = performance.now()): void {
@@ -388,7 +553,7 @@ export class Workspace {
     const frame0 = frameFromSolve(0, this.active.scenario, sol, this.runState.remainingGal);
     this.liveTimeline = startTimeline(frame0, scripted, autoPlay ? nowMs : undefined);
     if (autoPlay) {
-      const q = this.currentTankFlow(sol);
+      const q = this.currentTankFlow();
       if (q !== null && q > 0) this.runState = resumeRun(this.runState, nowMs);
     }
   }
@@ -411,7 +576,7 @@ export class Workspace {
       scrubIndex: null,
       lastTickMs: nowMs,
     };
-    const q = this.currentTankFlow(sol);
+    const q = this.currentTankFlow();
     if (q !== null && q > 0) this.runState = resumeRun(this.runState, nowMs);
   }
 
@@ -482,7 +647,7 @@ export class Workspace {
     const fired: FiregroundEvent[] = [];
     let sol = this.solveCurrent();
     if (this.runState.running) {
-      const q = this.currentTankFlow(sol);
+      const q = this.currentTankFlow();
       this.runState = advanceRun(this.runState, this.active.scenario.source.tank, q, nowMs);
       sol = this.solveCurrent();
     }
@@ -526,7 +691,7 @@ export class Workspace {
     }
 
     // Keep tank clock coupled to live play when tank has water & flow.
-    const tankFlow = this.currentTankFlow(sol);
+    const tankFlow = this.currentTankFlow();
     if (tankFlow !== null && tankFlow > 0 && !this.runState.running && (this.runState.remainingGal ?? 0) > 0) {
       this.runState = resumeRun(this.runState, nowMs);
     }
@@ -545,26 +710,9 @@ export class Workspace {
   startDrill(id: string, nowMs = performance.now()): DrillDefinition | null {
     const drill = drillById(id);
     if (!drill) return null;
-    if (this.activeDrillId === null) {
-      if (this.dirty) this.persist();
-      else this.clearSaveTimer();
-      this.preDrillDoc = this.active;
-      this.preDrillPreset = this.preset;
-      this.preDrillPast = this.past;
-      this.preDrillFuture = this.future;
-    }
-    const scenario = drill.buildScenario();
-    const doc = wrapScenario(scenario);
-    this.past = [];
-    this.future = [];
-    this.burstKey = "";
-    this.burstAt = 0;
-    this.active = doc;
-    this.baseline = doc;
-    this.preset = null;
+    this.putAside();
+    this.openVisit(wrapScenario(drill.buildScenario()));
     this.activeDrillId = drill.id;
-    this.clearPractice(true);
-    this.runState = startRun(scenario.source.tank);
     const scripted = drill.buildEvents();
     this.startLive(scripted, drill.kind === "live", nowMs);
     return drill;
@@ -575,25 +723,7 @@ export class Workspace {
   }
 
   exitDrill(): boolean {
-    if (this.activeDrillId === null) return false;
-    this.activeDrillId = null;
-    this.liveTimeline = emptyTimeline();
-    this.runState = pauseRun(this.runState);
-    if (this.preDrillDoc) {
-      this.active = this.preDrillDoc;
-      this.baseline = this.preDrillDoc;
-      this.preset = this.preDrillPreset;
-      this.past = this.preDrillPast;
-      this.future = this.preDrillFuture;
-      this.burstKey = "";
-      this.burstAt = 0;
-      this.runState = startRun(this.preDrillDoc.scenario.source.tank);
-      this.preDrillDoc = null;
-      this.preDrillPreset = null;
-      this.preDrillPast = [];
-      this.preDrillFuture = [];
-    }
-    return true;
+    return this.activeDrillId !== null && this.bringBack();
   }
 
   restartPractice(): void {
@@ -609,31 +739,14 @@ export class Workspace {
     this.guesses.exploring = false;
   }
 
-  tick(flowGpm: number | null, nowMs = performance.now()): void {
-    const source = this.active.scenario.source;
-    const external = !source.tank || source.hydrant || source.pool;
-    this.runState = advanceRun(
-      this.runState,
-      source.tank,
-      external ? null : flowGpm,
-      nowMs,
-    );
-  }
-
-  pause(flowGpm: number | null, nowMs = performance.now()): void {
-    this.tick(flowGpm, nowMs);
-    this.runState = pauseRun(this.runState);
-  }
-
-  resume(flowGpm: number | null, nowMs = performance.now()): void {
-    const source = this.active.scenario.source;
-    if (!source.tank || source.hydrant || source.pool) return;
-    if (flowGpm === null || !Number.isFinite(flowGpm) || flowGpm <= 0) return;
+  resume(nowMs = performance.now()): void {
+    const flow = this.currentTankFlow();
+    if (flow === null || flow <= 0) return;
     this.runState = resumeRun(this.runState, nowMs);
   }
 
   private scheduleSave(): void {
-    if (!this.bootReady || this.autosaveLocked || this.activeDrillId !== null) return;
+    if (!this.bootReady || this.autosaveLocked || this.aside !== null) return;
     this.dirty = true;
     this.status = "pending";
     this.clearSaveTimer();
@@ -697,8 +810,9 @@ export class Workspace {
       this.revealed = entry.context.revealedPracticeKey;
       this.baselineDischarge = entry.context.dischargeBaseline;
       Object.assign(this.guesses, entry.context.guesses);
-      this.runState = startRun(entry.document.scenario.source.tank);
+      this.startTruck(entry.document.scenario);
     } else {
+      ({ machine: this.engine, flux: this.flux } = follow(previous.scenario, entry.document.scenario, this.engine, this.flux));
       if (
         !sameTank(
           previous.scenario.source.tank,
@@ -736,6 +850,9 @@ export class Workspace {
 
 let singleton: Workspace | undefined;
 
-export function getWorkspace(initial: AppDocument, presetId: string): Workspace {
+export function getWorkspace(initial: AppDocument, presetId: string | null): Workspace {
+  // Its derived readings belong to no screen: made while one mounts, they would end with it.
+  if (!singleton) $effect.root(() => { singleton = new Workspace(initial, presetId); });
+  // The built pages have no effects.
   return (singleton ??= new Workspace(initial, presetId));
 }

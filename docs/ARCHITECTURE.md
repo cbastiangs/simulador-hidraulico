@@ -485,7 +485,7 @@ for the app's lifetime (client-only, `ssr = false`).
 | **History** | `state/workspace` | document mementos + the session context of a scenario switch | no |
 | **Session** | `state/workspace` | baseline, preset id, practice (reveal, baseline, guesses, exploring), load/save status | no |
 | **Run** | `state/workspace` | tank drained so far, clock running, last tick | no (§8, D2: a reload or link starts from the document's starting level) |
-| **Operator's panel** | `state/operator` | one sitting at `/operador`: its truck, controls, tank, prime and practice. It builds a whole lay with the controls applied (`model/operator.ts`) and solves it on the one path | no; it never writes the document |
+| **Truck** | `state/workspace` | what the document has no word for: pump in gear, tank and intake valves, engine at idle, tank fill, prime; and the operator's practice under way (`model/operator.ts`) | no; a lay opens working |
 | **Preferences** | `state/prefs` | units, control style, gauges, true scale, compare method, seen flags | yes, through `state/storage` |
 | **View** | components | selection (an id), sheet, dialogs, camera, gesture state | no |
 | **Derived** | `$derived` | network, solution, line, readings, layout | never |
@@ -494,6 +494,15 @@ for the app's lifetime (client-only, `ssr = false`).
   `dispatchExercise(intent)`, `undo`, `redo`, `load(doc, origin)` and
   `tick(dt)`; lay, source, tank, pump-curve, truck-profile and exercise edits
   go nowhere else.
+- **One simulation, many windows** (owner, 2026-12-30). `workspace.truck` is the one
+  answer: the document, the truck and the tank's level through the one solver
+  (`solveTruck`). Every screen reads it and none solves for itself; a comparison asks
+  `workspace.solve(lay, method)`, on the same truck. A truck that is simply running gives
+  exactly what the lay alone gives (tested on every example and drill). The operator's
+  controls are a lens over document and truck: `write` turns a moved control into intents
+  plus truck state. `Tendida` and the rest move the truck only through `follow`.
+- The workspace is made in an effect root of its own: its derived readings must outlive the
+  route that first asks for it.
 - `solve(network, run)` reads the run state as an input. The document keeps
   the tank's capacity and starting level; the draining never writes it.
 - Because the store outlives routes, `workspaceReturn` disappears. Visiting

@@ -745,7 +745,7 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 | `Detener` | `Panel de bomba` |
 | Truck profile, pump curve, tank size and level, supply tests | `Panel de bomba` |
 | `Caudal objetivo` | removed 2026-12-24: it could mark a pressure as right while the nozzle's ring asked for another. `Ideal` gives the pressure a line needs |
-| `Simulacros` | ☰, `Practicar y calcular`, with `Operar la bomba` (§12) |
+| `Simulacros` | ☰, `Practicar y calcular` |
 | `Golpe de ariete`, `Escena y Fuego` | hidden until polished ("Two screens for now") |
 | `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
 | Pressure breakdown bar, `Ver cálculo`, power split, table of lines, sources, concepts | the results, under the street on a computer and at the end of the drawer on a phone ("The results") |
@@ -3145,7 +3145,7 @@ where the stream ends, the smoke and the fire come from `Planta 2D` and the fire
 - **States** are the street's: no 3D in this browser, a lost graphics card (`Reintentar`)
   and reduced motion. The way out is `Volver a Planta 2D`.
 
-## 12. The operator's panel (`/operador`, owner 2026-12-30)
+## 12. The operator's panel (`Operar`, `/operador`, owner 2026-12-30)
 
 ROADMAP §10e item 12. The owner's brief: "create the pump with whatever you consider
 standard or vanilla pump controls". `Panel de bomba` is to understand; this one is to
@@ -3153,8 +3153,9 @@ learn to operate. Its physics and what it leaves out are in `MODEL.md` §3.8.
 
 **The task.** You are at the panel of a truck that has just arrived: engine at idle, pump
 out of gear, every valve shut. Give each crew the pressure it needs, and keep the water
-coming. **Starting point:** `Operar la bomba` in ☰, or the page itself, which is public
-and in the sitemap. **Steps:** put the pump in gear, open the tank, open an outlet, raise
+coming. **Starting point:** the `Operar` tab, or the page itself, which is public
+and in the sitemap. With a lay already open it starts as that lay is, working; `Dejar la
+bomba en reposo` takes it back to a truck that has just arrived. **Steps:** put the pump in gear, open the tank, open an outlet, raise
 the engine, set the governor, listen to the crew.
 
 **It shows only what a real panel shows.** No nozzle pressure, friction, flow or `Ideal`.
@@ -3178,15 +3179,32 @@ of each practice.
 A master intake gauge (vacuum left of zero) and a master discharge gauge are above them.
 Nothing on it is a decoration: a control the simulator has no law for is not drawn.
 
-**What a run is.** A sitting: it is not saved, has no undo and never touches the open lay,
-like the tank's clock. `Usar mi tendida` operates the lay of `Tendida`, if it has a truck
-with outlets. `Ver en Tendida` opens what was left on the panel there, as a link does: one
-step, with the way back to the lay that was open.
+**One simulation, several windows** (owner, 2026-12-30: "it must be a seamless transition
+from either control; each screen should be just a way to interface with the underlying
+simulation"). `Tendida`, `3D`, `Panel de bomba` and `Operar` are tabs over the same lay and
+the same truck. Changing tab copies, resets and reloads nothing, and every number is the
+same on all of them.
+
+- **What the lay already has a word for** is edited in the lay from any window, with undo:
+  outlet valves, nozzles, governor pressure or speed, and the water connected.
+- **What only the truck has** is not saved and has no undo: pump shift, tank-to-pump and
+  intake valves, primer, tank fill, an engine at idle, and the valve of a lay with a single
+  hose. A lay opens working: in gear, with its own water open.
+- **The other windows say it at the top** when one of those keeps the lay from flowing as it
+  is set (`La bomba está desacoplada. Acoplar`), with one tap to have it so.
+- **Water changed on another screen** comes in by its own open way. A valve the operator
+  left shut stays shut.
+- **Time** runs by itself in `Operar`, because a truck does not wait. It stops on the other
+  tabs, whose tank has its own clock, and goes on from the same gallon.
+- **A lay with no pump** says so there and offers to give it one.
+- **At its own address** (`/operador`, `/en/pump-panel`) it opens the lay left here last
+  time, or the standard truck at rest, and the way to the other windows is in its header.
 
 **Practices** (`src/model/evolutions.ts`). Five, each with steps that check themselves and
 the time it took. What a crew would complain about is counted, never punished: left
-without water, nozzle too strong, stream lost, pump turning without moving water. `Libre`
-has no steps.
+without water, nozzle too strong, stream lost, pump turning without moving water. A practice
+brings its own truck and puts the open lay aside, as a drill does: leaving gives it back as
+it was. The other tabs show the practice's lay meanwhile, to check the numbers.
 
 **States.** *Blocked action:* the control does not move and one line says why (`Primero
 acopla la bomba`). *No water, supply short, off the curve:* the same line in amber, and a

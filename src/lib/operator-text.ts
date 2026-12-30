@@ -6,7 +6,7 @@ export type Lang = "es" | "en";
 
 type Practice = { name: string; brief: string; steps: Record<string, string> };
 export type OperatorText = {
-  title: string; intro: string; panel: string; back: string; other: string;
+  title: string; intro: string; panel: string; other: string; others: string; seeLay: string; seePump: string; notSaved: string;
   tank: string; lights: (n: number) => string; intake: string; discharge: string;
   gear: string; gearOn: string; gearOff: string;
   tankValve: string; intakeValve: string; open: string; shut: string; part: (pct: number) => string;
@@ -16,10 +16,10 @@ export type OperatorText = {
   outlet: (n: number, name: string) => string; outletNames: Record<string, string>;
   radio: string; line: (n: number) => string; streams: Record<Stream, string>; nozzle: (open: boolean) => string;
   numbers: string; atNozzle: string; asks: string; valveAt: string; flow: string;
-  hide: string; reset: string; lost: string;
+  hide: string; reset: string;
   practices: string; free: string; freeBrief: string; start: string; restart: string; next: string; leave: string; step: (n: number, of: number) => string;
   done: string; time: string; clean: string; complaints: Record<Fault, string>;
-  mine: string; standard: string; seeLay: string; needsTruck: string;
+  standard: string; noPump: string; install: string;
   refusals: Record<Refusal, string>; blocks: Record<PrimeBlock, string>; limits: Record<NonNullable<PanelReading["limit"]>, string>; churn: string;
   practice: Record<EvolutionId, Practice>;
 };
@@ -27,7 +27,7 @@ export type OperatorText = {
 export const OPERATOR_TEXT: Record<Lang, OperatorText> = {
   es: {
     title: "Operar la bomba", intro: "Un panel de autobomba con sus controles de siempre. Acopla, abre el agua, sube la presión y escucha a las cuadrillas.",
-    panel: "Panel del operador", back: "Simulador", other: "English",
+    panel: "Panel del operador", other: "English", others: "La misma tendida en otras pantallas", seeLay: "Tendida", seePump: "Panel de bomba", notSaved: "Tu tendida no se está guardando en este navegador.",
     tank: "Tanque", lights: (n) => (n === 0 ? "vacío" : `${n} de 4 luces`), intake: "Admisión", discharge: "Descarga",
     gear: "Bomba", gearOn: "Acoplada", gearOff: "Desacoplada",
     tankValve: "Tanque a bomba", intakeValve: "Entrada", open: "Abierta", shut: "Cerrada", part: (p) => `abierta al ${p} %`,
@@ -39,14 +39,14 @@ export const OPERATOR_TEXT: Record<Lang, OperatorText> = {
     streams: { shut: "Pitón cerrado", dry: "Sin agua", weak: "Me llega flojo", good: "Buen chorro", hard: "Muy fuerte", spilling: "Bota agua al suelo" },
     nozzle: (open) => (open ? "Cerrar pitón" : "Abrir pitón"),
     numbers: "Ver los números", atNozzle: "En el pitón", asks: "Pide", valveAt: "Tras la válvula", flow: "Caudal",
-    hide: "Ocultar los números", reset: "Volver al inicio", lost: "No se pudo abrir tu tendida guardada.",
+    hide: "Ocultar los números", reset: "Dejar la bomba en reposo",
     practices: "Prácticas", free: "Libre", freeBrief: "Sin pasos ni reloj: prueba lo que quieras.", start: "Empezar", restart: "Repetir", next: "Siguiente", leave: "Dejar la práctica", step: (n, of) => `Paso ${n} de ${of}`,
     done: "Práctica completa", time: "Tiempo", clean: "Ninguna cuadrilla se quejó.",
     complaints: { dry: "Una línea se quedó sin agua", hard: "Un pitón recibió demasiada presión", weak: "Una línea perdió su chorro", churn: "La bomba giró sin mover agua" },
-    mine: "Usar mi tendida", standard: "Usar la autobomba estándar", seeLay: "Ver en Tendida", needsTruck: "Tu tendida no tiene un camión con salidas.",
+    standard: "Usar la autobomba estándar", noPump: "Esta tendida recibe presión fija: no tiene una bomba que operar.", install: "Ponerle una bomba",
     refusals: { "out-of-gear": "Primero acopla la bomba.", "engine-up": "Primero baja el motor a ralentí.", "intake-open": "Primero cierra la entrada." },
     blocks: { "no-draft": "El cebador es para aspirar: conecta la piscina.", "intake-shut": "Abre la entrada para cebar.", "tank-open": "Con el tanque abierto no se hace vacío.", "outlet-open": "Una salida abierta deja entrar aire: ciérrala." },
-    limits: { "no-water": "La bomba no tiene agua.", speed: "El motor ya va al máximo.", supply: "Pides más agua de la que entra. Cierra una salida o baja la presión.", curve: "Pides más agua de la que la bomba puede dar. Cierra una salida." },
+    limits: { "no-water": "La bomba no tiene agua.", speed: "El motor ya va al máximo.", idle: "El hidrante solo ya da más de lo fijado: el motor queda en ralentí.", supply: "Pides más agua de la que entra. Cierra una salida o baja la presión.", curve: "Pides más agua de la que la bomba puede dar. Cierra una salida." },
     churn: "La bomba gira sin mover agua y se calienta. Abre una salida o recircula al tanque.",
     practice: {
       "tank-line": { name: "Del tanque a la primera línea", brief: "Acabas de llegar. La cuadrilla de la línea 1 ya tendió 45 m de 1½″ con un pitón de 95 gpm a 100 psi.",
@@ -63,7 +63,7 @@ export const OPERATOR_TEXT: Record<Lang, OperatorText> = {
   },
   en: {
     title: "Pump panel simulator", intro: "A fire engine pump panel with the usual controls. Put it in gear, open the water, raise the pressure and listen to your crews.",
-    panel: "Pump operator's panel", back: "Simulator", other: "Español",
+    panel: "Pump operator's panel", other: "Español", others: "The same hose lay on other screens (in Spanish)", seeLay: "Hose lay", seePump: "Pump numbers", notSaved: "Your hose lay is not being saved in this browser.",
     tank: "Tank", lights: (n) => (n === 0 ? "empty" : `${n} of 4 lights`), intake: "Intake", discharge: "Discharge",
     gear: "Pump", gearOn: "Engaged", gearOff: "Disengaged",
     tankValve: "Tank to pump", intakeValve: "Intake valve", open: "Open", shut: "Closed", part: (p) => `${p} % open`,
@@ -76,14 +76,14 @@ export const OPERATOR_TEXT: Record<Lang, OperatorText> = {
     streams: { shut: "Nozzle closed", dry: "No water", weak: "Weak stream", good: "Good stream", hard: "Too strong", spilling: "Water on the ground" },
     nozzle: (open) => (open ? "Close nozzle" : "Open nozzle"),
     numbers: "Show the numbers", atNozzle: "At the nozzle", asks: "Needs", valveAt: "After the valve", flow: "Flow",
-    hide: "Hide the numbers", reset: "Reset the engine", lost: "Your saved hose lay could not be opened.",
+    hide: "Hide the numbers", reset: "Shut the pump down",
     practices: "Drills", free: "Free play", freeBrief: "No steps and no clock: try anything.", start: "Start", restart: "Again", next: "Next", leave: "Leave the drill", step: (n, of) => `Step ${n} of ${of}`,
     done: "Drill complete", time: "Time", clean: "No crew complained.",
     complaints: { dry: "A line ran out of water", hard: "A nozzle got too much pressure", weak: "A line lost its stream", churn: "The pump ran without moving water" },
-    mine: "Use my hose lay", standard: "Use the standard engine", seeLay: "Open in the hose lay editor", needsTruck: "Your hose lay has no truck with discharges.",
+    standard: "Use the standard engine", noPump: "This hose lay has a fixed pressure source: there is no pump to operate.", install: "Give it a pump",
     refusals: { "out-of-gear": "Engage the pump first.", "engine-up": "Bring the engine to idle first.", "intake-open": "Close the intake valve first." },
     blocks: { "no-draft": "The primer is for drafting: connect the pool.", "intake-shut": "Open the intake valve to prime.", "tank-open": "You cannot pull a vacuum with the tank valve open.", "outlet-open": "An open discharge lets air in: close it." },
-    limits: { "no-water": "The pump has no water.", speed: "The engine is at its top speed.", supply: "You are asking for more water than comes in. Close a discharge or lower the pressure.", curve: "You are asking for more water than the pump can move. Close a discharge." },
+    limits: { "no-water": "The pump has no water.", speed: "The engine is at its top speed.", idle: "The hydrant alone gives more than the set pressure: the engine stays at idle.", supply: "You are asking for more water than comes in. Close a discharge or lower the pressure.", curve: "You are asking for more water than the pump can move. Close a discharge." },
     churn: "The pump is running without moving water and will overheat. Open a discharge or recirculate to the tank.",
     practice: {
       "tank-line": { name: "Tank water to the first line", brief: "You have just arrived. Line 1 is 150 ft of 1½″ with a 95 gpm, 100 psi fog nozzle.",
