@@ -11,6 +11,8 @@ export default {
   kit: {
     // Every page is prerendered to plain files: no server, works offline.
     adapter: adapter(),
+    // What only crawlers and link previews ask for stays out of the offline copy.
+    serviceWorker: { files: (name) => !/^(og\.png|robots\.txt)$|\.DS_Store/.test(name) },
     alias: { $hydraulics: "src/hydraulics" },
   },
 };

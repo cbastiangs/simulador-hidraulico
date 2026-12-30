@@ -4,7 +4,7 @@ import { build, files, prerendered, version } from "$service-worker";
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const prefix = `simulador:${worker.registration.scope}:`;
 const cacheName = `${prefix}${version}`;
-const assets = [...new Set([...build, ...files, ...prerendered])];
+const assets = [...new Set([...build, ...files, ...prerendered])].filter(path => !path.endsWith("/sitemap.xml"));
 const assetPaths = new Set(assets.map(path => new URL(path, worker.location.origin).pathname));
 
 worker.addEventListener("install", event => {

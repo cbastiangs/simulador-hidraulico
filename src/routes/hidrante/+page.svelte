@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAGES } from "$lib/seo.ts";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import { replaceState } from "$app/navigation";
@@ -43,7 +44,7 @@
   function select(id: HydrantCase) { update("caso", id); }
 </script>
 
-<svelte:head><title>Abastecimiento desde hidrante · Simulador hidráulico</title></svelte:head>
+<svelte:head><title>{PAGES["/hidrante"].title}</title></svelte:head>
 <main class="app">
   <a class="back" href={resolve("/")}>← Volver a la tendida</a>
   <h1>Abastecimiento desde hidrante</h1>

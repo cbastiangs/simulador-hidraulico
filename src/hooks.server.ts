@@ -1,0 +1,65 @@
+import type { Handle } from "@sveltejs/kit";
+import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPath } from "$lib/seo.ts";
+
+// Runs only while the pages are built (and in `vite dev`): the app has no server.
+// Most pages are an empty shell until their scripts run, so what a crawler or a
+// link preview has to read is written into the shell here.
+
+const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+function headOf(path: PublicPath): string {
+  const { title, description } = PAGES[path];
+  const url = addressOf(path);
+  const tags = [
+    `<title>${escape(title)}</title>`,
+    `<meta name="description" content="${escape(description)}" />`,
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:site_name" content="${escape(SITE_NAME)}" />`,
+    `<meta property="og:locale" content="es_PE" />`,
+    `<meta property="og:title" content="${escape(title)}" />`,
+    `<meta property="og:description" content="${escape(description)}" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:image" content="${SITE}/og.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="Una autobomba, su tendida de mangueras y las presiones en el simulador" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+  ];
+  if (path === "/") {
+    const data = {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      name: SITE_NAME,
+      url,
+      description,
+      image: `${SITE}/og.png`,
+      inLanguage: "es",
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Any",
+      browserRequirements: "Requires JavaScript",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "PEN" },
+      publisher: { "@type": "Organization", name: "Ninu", url: "https://ninuapp.com" },
+    };
+    tags.push(`<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`);
+  }
+  return tags.join("\n    ");
+}
+
+/** The words of the splash: the home page says what the app is while it loads. */
+const introOf = (path: string | null): string =>
+  path === "/"
+    ? `<h1>${escape(PAGES["/"].title)}</h1>
+      <p class="intro">${escape(PAGES["/"].description)}</p>`
+    : "<strong>Simulador hidráulico</strong>";
+
+export const handle: Handle = ({ event, resolve }) => {
+  const path = event.route.id;
+  return resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html
+        .replace("<!-- page:head -->", () => (isPublicPath(path) ? headOf(path) : "<title>Simulador hidráulico</title>"))
+        .replace("<!-- page:intro -->", () => introOf(path)),
+  });
+};

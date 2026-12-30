@@ -861,7 +861,8 @@ Automatic nozzles, reach and the aerial module remain later work.
    stays private and all rights reserved: a `LICENSE` notice names the holder
    and a contact, granting nothing (2026-10-19). `robots.txt` and a `noai`
    meta disallow AI-training crawlers; both are advisory, and stop neither
-   scraping nor reverse engineering. A public noncommercial grant was
+   scraping nor reverse engineering. The crawlers that only answer a search
+   (OpenAI's and Perplexity's) are let in since 2026-12-30 ("Being found"). A public noncommercial grant was
    rejected while acquisition or public-sector adoption stays possible: once
    published it cannot be revoked, and it can fail a public body's
    procurement rules. Free use is granted case by case, privately, instead.
@@ -950,6 +951,24 @@ are imported in `docs/reference/vehicles/plt11/`).
 9. **Cloud saves and permanent lays are the planned paid feature.** The
    share link stays free beside them. Accounts, storage and pricing are not
    designed yet, and they bring back PLAN §1's licence and hosting question.
+
+### Being found (owner, 2026-12-30)
+
+The simulator should come up when a firefighter searches for a pump simulator or
+fireground hydraulics. Spanish first, where little else answers; the English searches
+need an English page, which is not decided yet.
+
+- **One address:** `https://hidraulica.ninuapp.com`. Every page names it as canonical,
+  because the same build also answers at `simulador-hidraulico.vercel.app`.
+- **One list of public pages:** `src/lib/seo.ts` holds each title and description.
+  `src/hooks.server.ts` writes them into the built HTML, and the sitemap is made from
+  them. A new public page adds its row there.
+- **Say only what the app does today.** A hidden feature is not advertised.
+- **AI:** search crawlers in, training crawlers out (decision 4).
+- **Link preview:** `static/og.png`, 1200 × 630, a capture of `Tendida` under the title.
+  Retake it when `Tendida` changes its look.
+- **Proposed next, not approved:** pages that answer one question each (friction loss,
+  pump pressure, nozzle reaction, supply), a quick calculator, and `/en`.
 
 ### Novedades and versions (owner, 2026-11-02)
 

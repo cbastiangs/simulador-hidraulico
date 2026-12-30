@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { browser } from "$app/environment";
   import { asset, resolve } from "$app/paths";
+  import { PAGES } from "$lib/seo.ts";
   import { METHODS, SOURCES, type SourceId } from "$hydraulics/references.ts";
   import { NOZZLE_SPECS } from "$hydraulics/catalog.ts";
   import { NOZZLE_REACH } from "$hydraulics/reach.ts";
@@ -11,6 +13,7 @@
   import { version } from "../../../package.json";
 
   const sections = [
+    { id: "que-es", label: "Qué puedes hacer" },
     { id: "metodos", label: "Métodos" },
     { id: "alcance", label: "Alcance del chorro" },
     { id: "limites", label: "Límites del modelo" },
@@ -30,10 +33,8 @@
   const decimal = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 3 });
 </script>
 
-<svelte:head>
-  <title>Acerca de · Simulador hidráulico</title>
-  <meta name="description" content="Métodos de cálculo, fuentes y límites del simulador hidráulico de tendidas." />
-</svelte:head>
+<!-- In the built page these tags come from hooks.server.ts; this title is for arriving from the app. -->
+<svelte:head>{#if browser}<title>{PAGES["/acerca-de"].title}</title>{/if}</svelte:head>
 
 {#snippet source(id: SourceId)}
   {@const s = SOURCES[id]}
@@ -46,7 +47,7 @@
 <main class="about-page">
   <header>
     <a class="back" href={resolve("/")}>← Volver al simulador</a>
-    <h1>Acerca del simulador hidráulico</h1>
+    <h1>Acerca del simulador hidráulico para bomberos</h1>
     <p>Explora cómo la bomba, la manguera, el desnivel y el pitón determinan la presión y el caudal de una tendida. Está pensado para práctica y enseñanza.</p>
   </header>
 
@@ -58,6 +59,17 @@
     </nav>
 
     <div class="content">
+      <section id="que-es">
+        <h2>Qué puedes hacer</h2>
+        <ul>
+          <li><a href={resolve("/")}>Armar una tendida</a> con mangueras, bifurcos, trifurcos y pitones, subirla por pisos y verla de perfil o en 3D.</li>
+          <li>Operar la bomba desde su panel: cambia la presión, abre descargas y mira la presión y el caudal de cada pitón.</li>
+          <li>Ver en qué se gasta la presión: pérdida por fricción, desnivel, accesorios y pitón.</li>
+          <li><a href={resolve("/hidrante")}>Comparar conexiones a un hidrante</a> y <a href={resolve("/piscina")}>probar la succión desde una piscina</a>.</li>
+          <li>Guardar tus tendidas en este navegador y compartirlas con un enlace. Es gratis, no pide cuenta y abre sin señal después de la primera visita.</li>
+        </ul>
+      </section>
+
       <section id="metodos">
         <h2>Métodos de cálculo</h2>
         <p>El modelo calcula el caudal equilibrando la presión de la bomba con la presión que llega al pitón, la fricción, el desnivel y los accesorios. En Ajustes puedes elegir un método y comparar los resultados con el otro.</p>

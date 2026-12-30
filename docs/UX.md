@@ -521,6 +521,10 @@ without a screen, it laid out at the wrong size (no canvas width, neither
 phone nor wide) and snapped into place seconds later on a phone, once the
 scripts ran. `app.html` shows a splash (title, a bar, "Cargando…") until
 the app mounts; the first layout drawn is the measured one.
+On the home page the splash also says in one sentence what the simulator is (2026-12-30):
+it is what a slow phone and a search engine read first (`ROADMAP.md` §11, "Being found").
+The browser tab names the simulator while the starting lay is as it came, and the lay
+once it is edited or another is opened.
 A file that does not arrive is said, never left as "Cargando…" (2026-12-25): the splash
 offers `Volver a cargar`, also after 12 s without the app; a page that fails later has
 `+error.svelte`, and `error.html` stands in when not even that loads. A style of a part
@@ -2246,7 +2250,8 @@ flow and pressure unchanged. Existing arithmetic checks now use the actual
 
 Provide a shareable reference page at `/acerca-de`. Place the entry near the
 top of the Ayuda menu and link to the method and reach sections from their
-respective controls. Include method conventions, reach ranges, model limits,
+respective controls. Open with what the simulator does, linking to the lay, the hydrant
+and the pool (2026-12-30). Include method conventions, reach ranges, model limits,
 source documents and published release notes. Prerender the article for direct
 visits and offline use. Returning in the same tab preserves the current lay,
 its reset point, undo history and practice comparison. Persist the working

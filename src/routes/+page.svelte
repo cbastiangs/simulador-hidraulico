@@ -69,6 +69,7 @@
     type OperatingCliff,
     type PinnedSnapshot,
   } from "../model/selectors/xray.ts";
+  import { PAGES } from "$lib/seo.ts";
   import { layKey, parseDocument, pathKey, wrapScenario, type AppDocument } from "../model/document.ts";
   import { exerciseReadings } from "$lib/fire-flow.ts";
   import DischargeComparison from "$lib/components/DischargeComparison.svelte";
@@ -135,6 +136,8 @@
   const scenarioTitle = $derived(scenario.name.trim() || "Tendida sin nombre");
   const activeSpecial = $derived(sceneSession.specialScenario);
   const displayTitle = $derived(activeSpecial ? specialScenarioTitle(activeSpecial) : scenarioTitle);
+  /** The lay a first visit opens on, as it came: the tab then names the simulator, not the lay (UX.md §4). */
+  const untouched = $derived(!activeSpecial && !edited && presetId === DEFAULT_PRESET);
   /** The document's tank with this sitting's drained level (D2), or the scrubbed black-box frame. */
   const liveTank = $derived(scenario.source.tank
     ? {
@@ -986,7 +989,7 @@
   const panelStrip = $derived(!!trouble || panelGuide || !!pinnedA || panelCliffs.length > 0 || dischargePractice);
 </script>
 
-<svelte:head><title>{displayTitle} · Simulador hidráulico</title></svelte:head>
+<svelte:head><title>{untouched ? PAGES["/"].title : `${displayTitle} · Simulador hidráulico`}</title></svelte:head>
 <svelte:window bind:innerHeight={windowHeight} onkeydown={onKey} onpointerdown={tapAway} />
 
 {#snippet results()}
