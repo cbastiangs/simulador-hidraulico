@@ -18,7 +18,7 @@ export default {
       },
     },
     // What only crawlers and link previews ask for stays out of the offline copy.
-    serviceWorker: { files: (name) => !/^(og\.png|robots\.txt)$|\.DS_Store/.test(name) },
+    serviceWorker: { files: (name) => !/^(og\.png|robots\.txt|favicon\.ico)$|\.DS_Store/.test(name) },
     alias: { $hydraulics: "src/hydraulics" },
   },
 };

@@ -7,6 +7,9 @@ import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPage, type 
 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
+const jsonLd = (data: object): string =>
+  `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+
 function headOf(path: PublicPath): string {
   const { title, description, lang = "es", twin, tool }: PublicPage = PAGES[path];
   const url = addressOf(path);
@@ -48,8 +51,16 @@ function headOf(path: PublicPath): string {
       offers: { "@type": "Offer", price: "0", priceCurrency: "PEN" },
       publisher: { "@type": "Organization", name: "Ninu", url: "https://ninuapp.com" },
     };
-    tags.push(`<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`);
+    tags.push(jsonLd(data));
   }
+  // The name Google puts above the address; without it, a subdomain goes by its domain's.
+  if (path === "/") tags.push(jsonLd({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: SITE_NAME,
+    alternateName: ["Simulador hidráulico", "Ninu Hidráulica"],
+    url,
+  }));
   return tags.join("\n    ");
 }
 

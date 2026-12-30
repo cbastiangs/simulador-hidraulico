@@ -981,7 +981,11 @@ have pages of their own.
   `src/hooks.server.ts` writes them into the built HTML, and the sitemap is made from
   them. A new public page adds its row there.
 - **Say only what the app does today.** A hidden feature is not advertised.
-- **AI:** search crawlers in, training crawlers out (decision 4).
+- **AI:** search crawlers in, training crawlers out (decision 4). Google's AI Overviews go by
+  its search crawler, which is let in, and by `Search generative AI` in Search Console; the Gemini app goes by `Google-Extended`, which is out,
+  and that one name covers both training and looking a page up.
+- **Name and icon in results:** the home page declares the site's name (`WebSite`) and its
+  icon as `favicon.ico`, PNG and SVG. Google takes days or weeks to show a change.
 - **Link preview:** `static/og.png`, 1200 × 630, a capture of `Tendida` under the title.
   Retake it when `Tendida` changes its look.
 - **Every page can be read without scripts**, as most AI crawlers read. The pages that
