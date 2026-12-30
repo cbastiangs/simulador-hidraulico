@@ -1,4 +1,5 @@
-# Search engines are welcome, those of AI assistants too. AI training is not (ROADMAP.md §11).
+# Search engines are welcome, those of AI assistants too, Google-Extended (Gemini) included.
+# Other AI training is not (ROADMAP.md §11).
 User-agent: *
 Allow: /
 
@@ -9,8 +10,6 @@ Disallow: /
 User-agent: Claude-Web
 Disallow: /
 User-agent: anthropic-ai
-Disallow: /
-User-agent: Google-Extended
 Disallow: /
 User-agent: Applebot-Extended
 Disallow: /
