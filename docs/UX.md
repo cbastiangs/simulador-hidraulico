@@ -745,7 +745,8 @@ street on a phone. The drawer always has every control, so nobody has to drag.
 | `Detener` | `Panel de bomba` |
 | Truck profile, pump curve, tank size and level, supply tests | `Panel de bomba` |
 | `Caudal objetivo` | removed 2026-12-24: it could mark a pressure as right while the nozzle's ring asked for another. `Ideal` gives the pressure a line needs |
-| `Golpe de ariete`, `Simulacros`, `Escena y Fuego` | hidden until polished ("Two screens for now") |
+| `Simulacros` | ☰, `Practicar y calcular`, with `Operar la bomba` (§12) |
+| `Golpe de ariete`, `Escena y Fuego` | hidden until polished ("Two screens for now") |
 | `Rayos X`, `Fijar A`, `Nav`, `V×2`, zoom | `Vista` |
 | Pressure breakdown bar, `Ver cálculo`, power split, table of lines, sources, concepts | the results, under the street on a computer and at the end of the drawer on a phone ("The results") |
 | Guide of a lay, comparisons, near limits | the strip joined under the cards; at the top of the drawer on a phone ("The strip and brief messages") |
@@ -891,8 +892,12 @@ another, with no special layout yet.
 `Tendida` and `Panel de bomba` are the app until the rest is as good as they are. `3D` is a
 third tab but not a third screen: it is `Tendida` drawn in space (§11). `Tendida` stays, and
 is what opens (owner, 2026-12-25). `street-3d` in `availability.ts` takes the tab away.
-`Simulacros`, `Golpe de ariete`, `Escena y Fuego` and `Redes y torre` have no tab, menu
-entry, manual page or picker tab. `Simulacros por QR` goes with the drills: its small
+`Simulacros` came back on 2026-12-30 with its five faults: a list in ☰ and one card over the
+lay or the panel with what the radio says, what counts as fixed, `Pista` and, once solved, why
+it happened. Its missions with a clock stay hidden, because the operator's panel (§12) has
+timed practices that are closer to the job.
+Those missions, `Golpe de ariete`, `Escena y Fuego` and `Redes y torre` have no tab, menu
+entry, manual page or picker tab. `Simulacros por QR` goes with the missions: its small
 code holds a drill's link, never a lay's, which is several times too long. Nothing is deleted: `src/lib/availability.ts` lists them,
 and one word there brings one back. An old link or QR code to a drill opens the
 simulator and says `Ese simulacro no está disponible por ahora.`
@@ -2621,7 +2626,8 @@ means reading instruments and correcting equipment—not picking a radio button.
      optional **Pista** toggle, and a **Resuelto** confirmation with physical
      explanation once the operator actually fixes the hydraulics on the live lay
      or pump panel.
-   - Start a scripted **"Operar en vivo"** mission (e.g., second line opening
+   - *Hidden since 2026-12-30 (`live-runs` in `availability.ts`), with the black box:* start
+     a scripted **"Operar en vivo"** mission (e.g., second line opening
      mid-attack or hydrant residual dropping from a second engine), or run live
      recording on any lay and inject realistic manual crew events (shut/open
      nozzle, open extra discharge, hydrant drop).

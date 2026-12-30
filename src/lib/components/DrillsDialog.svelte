@@ -1,243 +1,67 @@
 <script lang="ts">
   import { DRILLS, type DrillDefinition } from "../../model/drills.ts";
+  import { resolve } from "$app/paths";
+  import Icon from "./drawer/Icon.svelte";
 
-  let {
-    open,
-    activeDrillId = null,
-    liveActive = false,
-    onStartDrill,
-    onStartLiveCurrent,
-    onClose,
-  }: {
+  // `Simulacros` (UX.md §6): what the radio says is wrong, never why.
+  let { open, live, activeDrillId = null, onStartDrill, onStartLiveCurrent, onClose }: {
     open: boolean;
+    /** The missions with a clock are offered too (availability.ts). */
+    live: boolean;
     activeDrillId?: string | null;
-    liveActive?: boolean;
     onStartDrill: (drill: DrillDefinition) => void;
     onStartLiveCurrent: () => void;
     onClose: () => void;
   } = $props();
 
-  let dialogEl: HTMLDialogElement | undefined = $state();
-  const faults = DRILLS.filter((d) => d.kind === "fault");
-  const liveMissions = DRILLS.filter((d) => d.kind === "live");
+  let dialog: HTMLDialogElement | undefined = $state();
+  const groups = $derived([
+    { name: "¿Qué está fallando?", drills: DRILLS.filter((d) => d.kind === "fault") },
+    ...(live ? [{ name: "Operar en vivo", drills: DRILLS.filter((d) => d.kind === "live") }] : []),
+  ]);
 
   $effect(() => {
-    if (!dialogEl) return;
-    if (open && !dialogEl.open) dialogEl.showModal();
-    else if (!open && dialogEl.open) dialogEl.close();
+    if (open && !dialog?.open) dialog?.showModal();
+    else if (!open && dialog?.open) dialog.close();
   });
-
-  function onCancel(e: Event) {
-    e.preventDefault();
+  function start(drill: DrillDefinition) {
     onClose();
-  }
-
-  function onBackdrop(e: MouseEvent) {
-    if (e.target === dialogEl) onClose();
+    onStartDrill(drill);
   }
 </script>
 
-<dialog
-  bind:this={dialogEl}
-  class="drills-dialog"
-  aria-labelledby="drills-title"
-  oncancel={onCancel}
-  onclick={onBackdrop}
->
-  <div class="box">
-    <header class="head">
-      <div>
-        <span class="kicker">Entrenamiento operativo</span>
-        <h2 id="drills-title">Simulacros y eventos en vivo</h2>
-      </div>
-      <button type="button" class="close" aria-label="Cerrar" onclick={onClose}>×</button>
+<dialog class="st" bind:this={dialog} aria-labelledby="drills-title" onclose={onClose} onclick={(e) => e.target === dialog && onClose()}>
+  <div class="inside">
+    <header>
+      <h2 id="drills-title">Simulacros</h2>
+      <button type="button" class="st-icon" aria-label="Cerrar los simulacros" onclick={onClose}><Icon name="close" size={24} /></button>
     </header>
-
-    <div class="body">
-      <section class="free-live">
-        <div>
-          <strong>Operar en vivo sobre la tendida actual</strong>
-          <p>Activa la caja negra, dispara eventos de cuadrilla (cierres de pitón, caída de hidrante, segunda descarga) y retrocede el tiempo para analizar la respuesta.</p>
-        </div>
-        <button
-          type="button"
-          class="primary-btn"
-          onclick={() => { onStartLiveCurrent(); onClose(); }}
-        >
-          {liveActive ? "Volver a la grabación activa" : "Iniciar grabación en vivo"}
+    <p>Una cuadrilla llama por radio. Busca qué falla y arréglalo en la tendida o en el panel. Tu tendida queda guardada y vuelve al salir.</p>
+    {#each groups as group (group.name)}
+      <h3>{group.name}</h3>
+      {#each group.drills as drill (drill.id)}
+        <button type="button" class="drill" aria-current={drill.id === activeDrillId || undefined} onclick={() => start(drill)}>
+          <b>{drill.title}</b><span>{drill.symptom}</span><small>{drill.difficulty}{drill.id === activeDrillId ? ", abierto ahora" : ""}</small>
         </button>
-      </section>
-
-      <section class="group" aria-labelledby="faults-heading">
-        <div class="group-head">
-          <h3 id="faults-heading">¿Qué está fallando? · Diagnóstico real</h3>
-          <p>Inspecciona manómetros, Rayos X y el Panel de bomba: resuelve cada falla operando el equipo.</p>
-        </div>
-        <div class="cards">
-          {#each faults as drill (drill.id)}
-            {@const current = activeDrillId === drill.id}
-            <button
-              type="button"
-              class="drill-card"
-              class:current
-              onclick={() => { onStartDrill(drill); onClose(); }}
-            >
-              <div class="card-top">
-                <span class="badge fault">{drill.difficulty}</span>
-                <span class="view-tag">{drill.defaultView === "pump-panel" ? "Panel de bomba" : "Tendida"}</span>
-              </div>
-              <strong>{drill.title}</strong>
-              <p>{drill.symptom}</p>
-            </button>
-          {/each}
-        </div>
-      </section>
-
-      <section class="group" aria-labelledby="live-heading">
-        <div class="group-head">
-          <h3 id="live-heading">Operar en vivo · Misiones con eventos cronometrados</h3>
-          <p>La cuadrilla y el abastecimiento cambian mientras operas la bomba; usa la caja negra al pausar.</p>
-        </div>
-        <div class="cards">
-          {#each liveMissions as drill (drill.id)}
-            {@const current = activeDrillId === drill.id}
-            <button
-              type="button"
-              class="drill-card"
-              class:current
-              onclick={() => { onStartDrill(drill); onClose(); }}
-            >
-              <div class="card-top">
-                <span class="badge live">{drill.difficulty}</span>
-                <span class="view-tag">Panel de bomba</span>
-              </div>
-              <strong>{drill.title}</strong>
-              <p>{drill.symptom}</p>
-            </button>
-          {/each}
-        </div>
-      </section>
-    </div>
+      {/each}
+    {/each}
+    {#if live}<button type="button" class="st-link" onclick={() => { onClose(); onStartLiveCurrent(); }}>Grabar la tendida abierta en vivo</button>{/if}
+    <h3>Con reloj</h3>
+    <a class="st-link" href={resolve("/operador")}>Practicar en el panel del operador <Icon name="right" size={18} /></a>
   </div>
 </dialog>
 
 <style>
-  .drills-dialog {
-    padding: 0;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: var(--shadow-float);
-    width: min(760px, calc(100vw - 24px));
-    max-height: min(86dvh, 780px);
-    overflow: hidden;
-  }
-  .drills-dialog::backdrop {
-    background: rgba(10, 16, 24, 0.56);
-    backdrop-filter: blur(2px);
-  }
-  .box {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    max-height: min(86dvh, 780px);
-  }
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--line);
-    background: var(--surface-2);
-  }
-  .kicker {
-    display: block;
-    font-size: 11px;
-    font-weight: 750;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-    color: var(--accent);
-  }
-  h2 { margin: 2px 0 0; font-size: 18px; }
-  .close {
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 22px;
-    cursor: pointer;
-    flex: none;
-  }
-  .body {
-    overflow-y: auto;
-    padding: 16px;
-    display: grid;
-    gap: 18px;
-  }
-  .free-live {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 14px;
-    border-radius: 10px;
-    background: var(--panel);
-    color: var(--panel-ink);
-    border: 1px solid var(--panel-line);
-  }
-  .free-live strong { display: block; font-size: 14px; }
-  .free-live p { margin: 4px 0 0; font-size: 12.5px; color: var(--panel-muted); max-width: 48ch; line-height: 1.4; }
-  .primary-btn {
-    min-height: 44px;
-    padding: 0 14px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--accent);
-    background: var(--accent);
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    flex: none;
-  }
-  .group { display: grid; gap: 10px; }
-  .group-head h3 { margin: 0; font-size: 15px; }
-  .group-head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-    gap: 10px;
-  }
-  .drill-card {
-    display: grid;
-    align-content: start;
-    gap: 6px;
-    padding: 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--ink);
-    text-align: left;
-    font: inherit;
-    cursor: pointer;
-    min-height: 44px;
-  }
-  .drill-card:hover { border-color: var(--accent); background: var(--accent-soft); }
-  .drill-card.current { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-  .drill-card strong { font-size: 14px; }
-  .drill-card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
-  .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .badge {
-    padding: 2px 8px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
-  }
-  .badge.fault { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
-  .badge.live { background: var(--accent-soft); color: var(--accent); }
-  .view-tag { font-size: 11px; font-weight: 650; color: var(--muted); font-family: var(--font-mono); }
+  dialog { width: min(560px, calc(100vw - 24px)); max-height: min(86dvh, 780px); padding: 0; border: 3px solid var(--street-ink); border-radius: 6px; overflow: hidden; }
+  dialog::backdrop { background: rgb(16 33 63 / 0.35); }
+  .inside { max-height: inherit; overflow-y: auto; padding: 8px 18px 14px; }
+  header { display: flex; align-items: center; margin-right: -10px; }
+  h2 { flex: 1; margin: 0; font-size: 26px; }
+  h3 { margin: 14px 0 0; padding-top: 10px; border-top: 2.5px solid var(--street-ink); font-size: 14px; font-weight: 600; }
+  p { margin: 2px 0 0; }
+  .drill { display: grid; gap: 3px; width: 100%; padding: 11px 0; border: 0; border-bottom: 1.5px solid color-mix(in srgb, var(--street-ink) 22%, transparent); background: none; text-align: left; font-size: 16px; line-height: 1.3; }
+  .drill b { font-size: 19px; }
+  .drill small { font-size: 14px; }
+  .drill:last-of-type { border-bottom: 0; }
+  @media (hover: hover) { .drill:hover b { text-decoration: underline; text-underline-offset: 3px; } }
 </style>

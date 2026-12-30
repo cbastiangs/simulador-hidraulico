@@ -135,8 +135,8 @@
       label: "Simulacros",
       topics: [
         {
-          title: "Simulacros y Caja negra",
-          body: "La radio te da el síntoma y tú buscas la causa: hay fallas quietas y misiones con eventos en vivo. Si te atascas, pide la pista. Al pausar puedes recorrer la Caja negra segundo a segundo. Los simulacros nunca sobrescriben tu tendida guardada.",
+          title: "¿Qué está fallando?",
+          body: "En el menú. La radio te da el síntoma y tú buscas la causa en «Tendida» o en «Panel de bomba». La lista marca lo que ya quedó bien, y si te atascas hay una pista. Tu tendida queda guardada y vuelve al salir.",
         },
       ],
     },

@@ -5,11 +5,13 @@
  * composed (the page, the menu, the picker and the manual), never
  * in the engine or the model.
  */
-export type Feature = "drills" | "water-hammer" | "scene" | "networks" | "street-3d" | "comments";
+export type Feature = "drills" | "live-runs" | "water-hammer" | "scene" | "networks" | "street-3d" | "comments";
 
 const OFFERED: Readonly<Record<Feature, boolean>> = {
-  /** `Simulacros`: faults, missions and the live run. */
-  drills: false,
+  /** `Simulacros`: a lay with something wrong. */
+  drills: true,
+  /** Its missions with a clock, the black box and `Simulacros por QR`: the operator's panel has the timed practices. */
+  "live-runs": false,
   /** `Golpe de ariete`. */
   "water-hammer": false,
   /** `Escena y Fuego`: `Planta 2D`, `Corte 3D` and `Curvas de fuego`. */

@@ -43,6 +43,7 @@
   import { GuideRun } from "$lib/guide-run.svelte.ts";
   import { changeTags, changeText } from "$lib/format/xray.ts";
   import { offers } from "$lib/availability.ts";
+  import FaultCard from "$lib/components/FaultCard.svelte";
   import LiveRunBar from "$lib/components/LiveRunBar.svelte";
   import UpdateBanner from "$lib/components/UpdateBanner.svelte";
   import { lazyComponent } from "$lib/lazy.svelte.ts";
@@ -567,20 +568,18 @@
     const fragment = location.hash;
     if (!fragment) return false;
     const drillMatch = fragment.match(/^#simulacro=([a-z0-9-]+)$/i);
-    if (drillMatch && !offers("drills")) {
+    const asked = drillMatch ? drillById(drillMatch[1]) : null;
+    if (drillMatch && !(asked && offers(asked.kind === "live" ? "live-runs" : "drills"))) {
       // Old links and printed QR codes still open the app, and say why there is no drill.
       drillAsked = true;
       say("Ese simulacro no está disponible por ahora.", tourSeen() ? null : TOUR_OFFER);
       history.replaceState(history.state, "", location.pathname + location.search);
       return false;
     }
-    if (drillMatch) {
-      const drill = drillById(drillMatch[1]);
-      if (drill) {
-        startDrill(drill);
-        history.replaceState(history.state, "", location.pathname + location.search);
-        return true;
-      }
+    if (asked) {
+      startDrill(asked);
+      history.replaceState(history.state, "", location.pathname + location.search);
+      return true;
     }
     let opened = false;
     try {
@@ -868,7 +867,7 @@
     selectedPath = [];
     loads += 1;
     deselect();
-    say(`Simulacro: ${drill.title}`);
+    if (drill.kind === "live") say(`Simulacro: ${drill.title}`);
   }
   function restartDrill() {
     const d = workspace.restartDrill(performance.now());
@@ -932,7 +931,8 @@
     redo: { label: "Rehacer", run: redo, off: !canRedo || activeSpecial !== null },
     scene: offers("scene") ? { label: "Escena y Fuego", run: () => { sceneSession.specialScenario = null; workspaceView = "scene"; } } : null,
     practice: [
-      ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }, { label: "Simulacros por QR", run: () => (academyOpen = true) }] : []),
+      ...(offers("drills") ? [{ label: "Simulacros", run: () => (drillsOpen = true), live: !!activeDrill || timeline.active }] : []),
+      ...(offers("live-runs") ? [{ label: "Simulacros por QR", run: () => (academyOpen = true) }] : []),
       ...(nfa ? [{ label: "Práctica NFA", run: openPractice }] : []),
       ...(offers("water-hammer") ? [{ label: "Golpe de ariete", run: openWaterHammer, off: waterHammerSeed ? "" : "Primero conecta una manguera" }] : []),
     ],
@@ -997,7 +997,9 @@
 {/snippet}
 
 {#snippet runBar()}
-  {#if activeDrill || timeline.active}
+  {#if activeDrill?.kind === "fault" && drillEvaluation}
+    <FaultCard drill={activeDrill} evaluation={drillEvaluation} onRestart={restartDrill} onOther={() => (drillsOpen = true)} onExit={exitDrill} />
+  {:else if activeDrill || timeline.active}
     <LiveRunBar
       drill={activeDrill}
       evaluation={drillEvaluation}
@@ -1386,8 +1388,8 @@
 {#if drillsDialog.Component}
   <drillsDialog.Component
     open={drillsOpen}
+    live={offers("live-runs")}
     activeDrillId={activeDrill?.id ?? null}
-    liveActive={timeline.active}
     onStartDrill={startDrill}
     onStartLiveCurrent={startLiveCurrent}
     onClose={() => (drillsOpen = false)}
