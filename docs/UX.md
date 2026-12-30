@@ -3199,3 +3199,22 @@ do stay at the top; the controls scroll under them, in the order they are used. 
 
 **English.** `/en/pump-panel` is the same screen with its words in English
 (`src/lib/operator-text.ts`). The rest of the app is in Spanish only.
+
+## 13. The calculator and the pages that explain (2026-12-30)
+
+**Task.** Someone arrives from a search with one question: what pressure, how much friction,
+how hard it pushes, how long the water lasts. They get the answer on the page, then
+something to do with it. **Steps:** read or pick, see the sum, open that same line in the
+simulator or go to the panel.
+
+- **They are read as built HTML** (`ssr = true`), with the street's lettering and controls and
+  nothing that needs the workspace. One column of 760 px, phone and computer alike.
+- **No number is typed into the text.** Tables and examples call the engine
+  (`src/lib/ready-lay.ts`), so they cannot disagree with the simulator.
+- **The calculator** (`/calculadora`, `/en/calculator`) is one line of one hose, pump to
+  nozzle: nozzle, hose, length and height, no typing. The answer is the pump pressure, large;
+  under it what it is made of and the sum written out. It has no empty or invalid state,
+  because every choice is a valid one. More than one hose is the simulator's job.
+- **Primary:** `Abrir en el simulador`. It opens as any link does, with the way back to the
+  lay that was open.
+- **Length is counted in hoses:** 15 m each, or 50 ft when the unit is feet and in English.

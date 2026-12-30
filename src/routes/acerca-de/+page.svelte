@@ -67,6 +67,7 @@
           <li><a href={resolve("/operador")}>Practicar como operador</a> en un panel con acople, válvula de tanque, gobernador, cebador y entrada, con cinco prácticas que se revisan solas.</li>
           <li>Ver en qué se gasta la presión: pérdida por fricción, desnivel, accesorios y pitón.</li>
           <li><a href={resolve("/hidrante")}>Comparar conexiones a un hidrante</a> y <a href={resolve("/piscina")}>probar la succión desde una piscina</a>.</li>
+          <li>Sacar una presión rápida con la <a href={resolve("/calculadora")}>calculadora</a>, o leer cómo salen la <a href={resolve("/presion-de-bomba")}>presión de bomba</a>, la <a href={resolve("/perdida-por-friccion")}>pérdida por fricción</a>, la <a href={resolve("/reaccion-del-piton")}>reacción del pitón</a> y el <a href={resolve("/abastecimiento")}>abastecimiento</a>.</li>
           <li>Guardar tus tendidas en este navegador y compartirlas con un enlace. Es gratis, no pide cuenta y abre sin señal después de la primera visita.</li>
         </ul>
       </section>

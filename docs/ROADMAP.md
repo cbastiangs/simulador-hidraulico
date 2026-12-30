@@ -955,7 +955,7 @@ are imported in `docs/reference/vehicles/plt11/`).
 
 The simulator should come up when a firefighter searches for a pump simulator or
 fireground hydraulics. Spanish first, where little else answers; the English searches
-need an English page, which is not decided yet.
+have three pages of their own.
 
 - **One address:** `https://hidraulica.ninuapp.com`. Every page names it as canonical,
   because the same build also answers at `simulador-hidraulico.vercel.app`.
@@ -966,8 +966,14 @@ need an English page, which is not decided yet.
 - **AI:** search crawlers in, training crawlers out (decision 4).
 - **Link preview:** `static/og.png`, 1200 × 630, a capture of `Tendida` under the title.
   Retake it when `Tendida` changes its look.
-- **Proposed next, not approved:** pages that answer one question each (friction loss,
-  pump pressure, nozzle reaction, supply), a quick calculator, and `/en`.
+- **Pages that answer one search each** (owner, 2026-12-30: "go with the full plan"):
+  `/calculadora`, `/perdida-por-friccion`, `/presion-de-bomba`, `/reaccion-del-piton` and
+  `/abastecimiento` (UX.md §13). Their tables come from the engine when the site is built,
+  and each leads to a lay or a practice.
+- **English:** `/en`, `/en/calculator` and `/en/pump-panel`. The rest of the app stays in
+  Spanish, and `/en` says so. Translating it all is a project of its own, not decided.
+- **Left for later:** relay pumping (built, hidden), an instructor who changes a student's
+  run (it needs a server, which the simulator does not have), and foam.
 
 ### Novedades and versions (owner, 2026-11-02)
 

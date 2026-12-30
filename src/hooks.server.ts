@@ -8,7 +8,7 @@ import { PAGES, SITE, SITE_NAME, addressOf, isPublicPath, type PublicPage, type 
 const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 function headOf(path: PublicPath): string {
-  const { title, description, lang = "es", twin }: PublicPage = PAGES[path];
+  const { title, description, lang = "es", twin, tool }: PublicPage = PAGES[path];
   const url = addressOf(path);
   const tags = [
     `<title>${escape(title)}</title>`,
@@ -19,7 +19,7 @@ function headOf(path: PublicPath): string {
       `<link rel="alternate" hreflang="${lang === "es" ? "en" : "es"}" href="${addressOf(twin)}" />`,
     ] : []),
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:site_name" content="${escape(SITE_NAME)}" />`,
+    `<meta property="og:site_name" content="${escape(lang === "en" ? "Firefighter Hydraulics Simulator" : SITE_NAME)}" />`,
     `<meta property="og:locale" content="${lang === "en" ? "en_US" : "es_PE"}" />`,
     `<meta property="og:title" content="${escape(title)}" />`,
     `<meta property="og:description" content="${escape(description)}" />`,
@@ -30,15 +30,15 @@ function headOf(path: PublicPath): string {
     `<meta property="og:image:alt" content="Una autobomba, su tendida de mangueras y las presiones en el simulador" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ];
-  if (path === "/") {
+  if (tool) {
     const data = {
       "@context": "https://schema.org",
       "@type": "WebApplication",
-      name: SITE_NAME,
+      name: path === "/" ? SITE_NAME : title,
       url,
       description,
       image: `${SITE}/og.png`,
-      inLanguage: "es",
+      inLanguage: lang,
       applicationCategory: "EducationalApplication",
       operatingSystem: "Any",
       browserRequirements: "Requires JavaScript",

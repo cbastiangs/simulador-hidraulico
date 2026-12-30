@@ -11,6 +11,12 @@ export default {
   kit: {
     // Every page is prerendered to plain files: no server, works offline.
     adapter: adapter(),
+    prerender: {
+      // A link that opens a lay carries it where an anchor would be (src/lib/share.ts). Any other lost anchor stops the build.
+      handleMissingId: ({ path, id, message }) => {
+        if (path !== "/" || !id.startsWith("j=")) throw new Error(message);
+      },
+    },
     // What only crawlers and link previews ask for stays out of the offline copy.
     serviceWorker: { files: (name) => !/^(og\.png|robots\.txt)$|\.DS_Store/.test(name) },
     alias: { $hydraulics: "src/hydraulics" },

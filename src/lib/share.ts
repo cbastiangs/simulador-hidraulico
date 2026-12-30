@@ -66,6 +66,9 @@ export async function fragmentOf(scenario: AppDocument): Promise<string> {
   return `e=${toBase64Url(await pipe(json, new CompressionStream("deflate-raw"), MAX_DOCUMENT_BYTES * 2))}`;
 }
 
+/** The same without compression, which needs no waiting: for the links written into the built pages. */
+export const plainFragmentOf = (doc: AppDocument): string => `j=${toBase64Url(new TextEncoder().encode(JSON.stringify(portableDocument(doc))))}`;
+
 export async function linkOf(scenario: AppDocument, base: string): Promise<string> {
   return `${base.split("#")[0]}#${await fragmentOf(scenario)}`;
 }
