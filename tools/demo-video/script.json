@@ -1,0 +1,12 @@
+{
+  "speed": 1.05,
+  "voices": { "alex": "em_alex", "dora": "ef_dora" },
+  "lines": [
+    { "id": "gancho", "caption": "La línea 1 perdió su chorro. ¿Qué haces?", "say": "La línea uno perdió su chorro. ¿Qué haces?" },
+    { "id": "causa", "caption": "Se abrió otra línea y la bomba bajó de 132 a 107 psi", "say": "Se abrió otra línea. El motor sigue igual, y la presión bajó de ciento treinta y dos a ciento siete." },
+    { "id": "arreglo", "caption": "Gobernador en presión, y súbela a 132 psi", "say": "Pasa el gobernador a presión, y súbela hasta recuperar lo que tenías." },
+    { "id": "listo", "caption": "Buen chorro en las dos líneas", "say": "Listo. Buen chorro en las dos líneas." },
+    { "id": "porque", "caption": "Mira cuánta presión llega a cada pitón", "say": "Y en el dibujo ves cuánta presión llega a cada pitón." },
+    { "id": "cierre", "caption": "", "say": "Practícalo gratis en tu teléfono, sin registrarte." }
+  ]
+}

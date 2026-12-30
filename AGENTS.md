@@ -40,6 +40,8 @@ area.
 - `tools/devtools/` — snippets pasted into the browser console on the running
   app (not part of the build). `layout-dump.js` reports where gauges and
   nozzles are drawn, for layout bug reports.
+- `tools/demo-video/` — makes the demo video from the local build (not part of
+  the build); how to run it is at the top of `record.mjs`.
 - `docs/ROADMAP.md` — what the simulator is (a playground of lays), the
   stack, the scenario document, trucks, and the milestone order. Read it
   first.

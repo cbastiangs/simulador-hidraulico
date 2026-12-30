@@ -14,3 +14,6 @@ docs/reference/**/*.png
 docs/reference/**/*.webp
 docs/reference/**/*.gif
 docs/reference/**/*.pdf
+
+# The demo video, made by tools/demo-video/record.mjs
+/tools/demo-video/out/
