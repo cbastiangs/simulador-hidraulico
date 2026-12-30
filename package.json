@@ -1,6 +1,6 @@
 {
   "name": "simulador-hidraulico",
-  "version": "2026.12.30",
+  "version": "2026.12.30+release.2",
   "private": true,
   "type": "module",
   "engines": {

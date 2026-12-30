@@ -365,5 +365,34 @@
         "text": "Al abrir otra tendida, los avisos de la anterior ya no quedan en pantalla. Al alejar la vista, el bifurco ya no se ve más grande que el camión. Las etiquetas de alcance ya no se enciman con los manómetros ni entre ellas."
       }
     ]
+  },
+  {
+    "id": "2026.12.30.2",
+    "date": "2026-12-30",
+    "published_at": "2026-12-30T07:58:57.993Z",
+    "items": [
+      {
+        "kind": "new",
+        "title": "Opera la bomba",
+        "text": "La pestaña «Operar» tiene los controles de una autobomba: acople, tanque, entrada, cebador y gobernador. Trae cinco prácticas que se revisan solas."
+      },
+      {
+        "kind": "new",
+        "text": "Es la misma tendida en todas las pestañas: lo que mueves en «Operar» cambia también en «Tendida», «3D» y «Panel de bomba»."
+      },
+      {
+        "kind": "new",
+        "text": "Vuelven los simulacros: una cuadrilla llama por radio y tú buscas qué está fallando. Están en el menú."
+      },
+      {
+        "kind": "new",
+        "text": "Calcula rápido la presión de bomba, la fricción y la reacción del pitón de una línea, y ábrela en el simulador.",
+        "href": "/calculadora"
+      },
+      {
+        "kind": "new",
+        "text": "Aspirar de una piscina ya da lectura con menos de 250 gpm, así que puedes hacerlo con una sola línea."
+      }
+    ]
   }
 ]
