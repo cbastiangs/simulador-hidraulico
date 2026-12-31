@@ -529,6 +529,10 @@ A file that does not arrive is said, never left as "Cargando…" (2026-12-25): t
 offers `Volver a cargar`, also after 12 s without the app; a page that fails later has
 `+error.svelte`, and `error.html` stands in when not even that loads. A style of a part
 that opens later does not stop the app: the part fetches it again.
+**A lost style never closes a page (2026-12-31).** The styles of the first load come inside
+each page (`inlineStyleThreshold`). They were files, one lost file kept the page closed, and
+Google indexed that error as the home page. The error's words are written by the script when
+something fails, so nobody reads them in a page that is well.
 
 **One panel (owner, 2026-10-16).** The matrix in §10 is the screen's
 schema: every row has **one home** in the panel, and every other place a

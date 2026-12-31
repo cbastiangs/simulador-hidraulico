@@ -16,28 +16,29 @@
         var t = localStorage.getItem("view.theme");
         if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
       } catch {}
-      // A file of the first load that never comes, or takes too long: the splash says so.
-      // After it, each part that is fetched when it opens answers for itself.
+      // The app did not open: the splash says so and offers to load again. The words are written
+      // here, not in the page, because a search engine that reads the page would quote them. The
+      // styles of the first load come inside the page (svelte.config.js), so only a script can be lost.
       (function () {
-        var root = document.documentElement;
+        var said = "";
         function open() { return document.querySelector(".app, .about-page"); }
-        // The page's own styles come first in the head, up to the last one named by its number;
-        // the rest are of parts that open later. A lost one of those is taken out, so its part fetches it again.
-        function needed(link) {
-          var links = [].slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
-          return links.slice(links.indexOf(link)).some(function (l) { return /\/\d+\.[^/]+\.css$/.test(l.href); });
+        function say(text) {
+          var status = document.getElementById("splash-status");
+          if (said || !status || open()) return;
+          said = status.textContent = text;
+          var again = document.createElement("button");
+          again.type = "button";
+          again.textContent = "Volver a cargar";
+          again.onclick = function () { location.reload(); };
+          status.after(again);
         }
-        function missing(e) {
-          var from = e.target;
-          if (!from || from.tagName !== "LINK" || from.rel !== "stylesheet") return;
-          if (needed(from)) root.dataset.load = "failed";
-          else from.remove();
-        }
-        addEventListener("error", missing, true);
-        addEventListener("load", function () { removeEventListener("error", missing, true); });
-        // A script: the app may still open without it.
-        addEventListener("unhandledrejection", function () { if (!open()) root.dataset.load = root.dataset.load || "stuck"; });
-        setTimeout(function () { if (!open()) root.dataset.load = root.dataset.load || "slow"; }, 12000);
+        // The app may still open without that script; then the splash is gone anyway.
+        addEventListener("unhandledrejection", function () {
+          say("No cargó completo. Revisa tu conexión.");
+          var bar = document.querySelector("#splash .bar");
+          if (bar) bar.hidden = true;
+        });
+        setTimeout(function () { say("Está tardando más de lo normal."); }, 12000);
       })();
     </script>
     <style>
@@ -64,15 +65,13 @@
       html[data-theme="dark"] #splash .bar { background: #2a3542; }
       html[data-theme="dark"] #splash .bar::after { background: #4c9aff; }
       #splash p { margin: 0; }
+      #splash .bar[hidden] { display: none; }
       #splash button { height: 44px; padding: 0 20px; border: 2px solid currentColor; border-radius: 22px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
-      #splash :is(.slow, .failed, button) { display: none; }
-      html[data-load="slow"] #splash :is(.slow, button), html:is([data-load="failed"], [data-load="stuck"]) #splash :is(.failed, button) { display: block; }
-      html[data-load] #splash .loading, html:is([data-load="failed"], [data-load="stuck"]) #splash .bar { display: none; }
       /* Without scripts the splash is the page, and it reads as one. */
       #splash .reader { max-width: 62ch; padding: 0 20px 40px; font-size: 17px; line-height: 1.5; color: #141c24; }
       #splash .reader :is(p, ul) { margin: 0 0 14px; }
       #splash .reader h2 { margin: 26px 0 8px; font-size: 20px; }
-      html:not([data-load="failed"]) body:has(.app, .about-page) #splash { display: none; }
+      body:has(.app, .about-page) #splash { display: none; }
     </style>
     %sveltekit.head%
   </head>
@@ -80,10 +79,7 @@
     <div id="splash" role="status">
       <!-- page:intro -->
       <div class="bar"></div>
-      <p class="loading">Cargando…</p>
-      <p class="slow">Está tardando más de lo normal.</p>
-      <p class="failed">No cargó completo. Revisa tu conexión.</p>
-      <button type="button" onclick="location.reload()">Volver a cargar</button>
+      <p class="loading" id="splash-status">Cargando…</p>
       <noscript><!-- page:reader --></noscript>
     </div>
     <div style="display: contents">%sveltekit.body%</div>

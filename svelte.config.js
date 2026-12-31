@@ -17,6 +17,9 @@ export default {
         if (path !== "/" || !id.startsWith("j=")) throw new Error(message);
       },
     },
+    // Each page carries the styles of its first load. As files, one that got lost kept the whole
+    // page closed, and that is what Google indexed (2026-12-30).
+    inlineStyleThreshold: Infinity,
     // What only crawlers and link previews ask for stays out of the offline copy.
     serviceWorker: { files: (name) => !/^(og\.png|robots\.txt|favicon\.ico)$|\.DS_Store/.test(name) },
     alias: { $hydraulics: "src/hydraulics" },
