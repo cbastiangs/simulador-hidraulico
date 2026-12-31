@@ -991,6 +991,14 @@ the power card, the list of lines and the three folds of §2.
   them, the same lay under the other rules ("Comparar con"), and three more folds: what
   each number means, the work in hp and kW (several lines), and the sources.
 
+### The end of `Tendida` (owner, 2026-12-31)
+
+Under the results, the last thing on the page: the simulator's name, one sentence on what it
+does and links to the other pages (`SiteNote.svelte`). A search engine reads the drawn page,
+and until then `Tendida` showed it numbers and a lay's name. The simulator stays first: on a
+computer it is below the first screen, on a phone it closes the list. Two or three lines of
+text, never a landing page.
+
 ### Panel de bomba (owner, 2026-12-23)
 
 Approved from drawings and built that day. It replaces `OperatorDeck`, `SupplyPanel`,

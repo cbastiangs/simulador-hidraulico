@@ -18,6 +18,7 @@
   import MainMenu from "$lib/components/MainMenu.svelte";
   import { blankLine, setSectionHose } from "../model/commands/edit.ts";
   import Settings from "$lib/components/Settings.svelte";
+  import SiteNote from "$lib/components/SiteNote.svelte";
   import PumpTable from "$lib/components/PumpTable.svelte";
   import { isTyping } from "$lib/typing.ts";
   import { addCompanyFile, CompanyFileError, isCompanyFile, saveAllLays } from "$lib/company-file.ts";
@@ -1073,7 +1074,7 @@
   <HeaderTools {canUndo} {canRedo} onUndo={undo} onRedo={redo} onMenu={() => { menuStart = "main"; menuOpen = true; }} live={!!activeDrill || timeline.active} history={!activeSpecial} redo={!phone || landscape} spread={split && !(phone && !landscape)} />
 {/snippet}
 
-{#snippet resultsBelow()}<div class="results in-drawer">{@render results()}</div>{/snippet}
+{#snippet resultsBelow()}<div class="results in-drawer">{@render results()}<SiteNote /></div>{/snippet}
 
 {#snippet header(tools: boolean)}
   <header class="top st">
@@ -1269,7 +1270,7 @@
         />
       {:else if !(phone && !landscape)}<div class="tools wait">{@render headerTools()}</div>{/if}
     </div>
-    {#if layView && !phone}<div class="results">{@render results()}</div>{/if}
+    {#if layView && !phone}<div class="results">{@render results()}<SiteNote /></div>{/if}
   {:else}
   {@render header(true)}
   {#if activeSpecial === "plt11"}
@@ -1486,8 +1487,9 @@
   .portrait .stage { flex: none; }
   .portrait .street { flex: none; height: var(--street-height); border-block: 3px solid var(--street-ink); }
   .portrait .drawer-wrap { flex: 1; }
-  /* The list ends above the welcome tour's card. */
+  /* The list, and the page on a computer, end above the welcome tour's card. */
   .touring:is(.portrait, .landscape) .drawer-wrap { padding-bottom: calc(var(--tour) + 16px); }
+  .touring.wide .results { padding-bottom: calc(var(--tour) + 24px); }
   /* On its side: the drawer goes to the right. */
   .app.split.landscape { display: grid; grid-template-columns: minmax(0, 1fr) min(336px, 50vw); height: var(--viewport-height, 100dvh); overflow: hidden; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
   .landscape .drawer-wrap { border-left: 3px solid var(--street-ink); }

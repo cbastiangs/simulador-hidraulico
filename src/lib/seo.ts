@@ -135,3 +135,9 @@ export type PublicPath = keyof typeof PAGES;
 
 export const isPublicPath = (path: string | null): path is PublicPath => path !== null && Object.hasOwn(PAGES, path);
 export const addressOf = (path: PublicPath): string => SITE + path;
+
+/** The short names the pages use for each other: under every guide and at the end of `Tendida`. */
+export const MORE = {
+  es: [["/", "Armar una tendida"], ["/operador", "Operar la bomba"], ["/calculadora", "Calculadora de presión"], ["/presion-de-bomba", "Presión de bomba"], ["/perdida-por-friccion", "Pérdida por fricción"], ["/reaccion-del-piton", "Reacción del pitón"], ["/abastecimiento", "Abastecimiento"], ["/acerca-de", "Métodos y fuentes"]],
+  en: [["/en", "Overview"], ["/en/pump-panel", "Pump panel simulator"], ["/en/calculator", "Pressure calculator"], ["/en/pump-discharge-pressure", "Pump discharge pressure"], ["/en/friction-loss", "Friction loss"], ["/en/nozzle-reaction", "Nozzle reaction"], ["/en/water-supply", "Water supply"], ["/", "Hose lay simulator (Spanish)"]],
+} as const satisfies Record<"es" | "en", readonly (readonly [PublicPath, string])[]>;

@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
   import { browser } from "$app/environment";
   import { resolve } from "$app/paths";
-  import { PAGES, type PublicPath } from "$lib/seo.ts";
+  import { MORE, PAGES, type PublicPath } from "$lib/seo.ts";
   import type { Lang } from "$lib/operator-text.ts";
   import Icon from "../drawer/Icon.svelte";
 
@@ -10,10 +10,6 @@
   // HTML, and each one leads to something to do.
   let { path, title, lead, lang = "es", children }: { path: PublicPath; title: string; lead: string; lang?: Lang; children: Snippet } = $props();
 
-  const MORE = {
-    es: [["/", "Armar una tendida"], ["/operador", "Operar la bomba"], ["/calculadora", "Calculadora"], ["/presion-de-bomba", "Presión de bomba"], ["/perdida-por-friccion", "Pérdida por fricción"], ["/reaccion-del-piton", "Reacción del pitón"], ["/abastecimiento", "Abastecimiento"], ["/acerca-de", "Métodos y fuentes"]],
-    en: [["/en", "Overview"], ["/en/pump-panel", "Pump panel simulator"], ["/en/calculator", "Pressure calculator"], ["/en/pump-discharge-pressure", "Pump discharge pressure"], ["/en/friction-loss", "Friction loss"], ["/en/nozzle-reaction", "Nozzle reaction"], ["/en/water-supply", "Water supply"], ["/", "Hose lay simulator (Spanish)"]],
-  } as const;
   const twin = $derived("twin" in PAGES[path] ? (PAGES[path] as { twin: string }).twin : null);
 </script>
 

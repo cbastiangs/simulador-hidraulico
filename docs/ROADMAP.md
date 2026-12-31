@@ -991,6 +991,9 @@ have pages of their own.
 - **Every page can be read without scripts**, as most AI crawlers read. The pages that
   explain, `/hidrante` and `/piscina` are built as HTML; the home page, which is a screen,
   tells in its `noscript` what it is, what it does and where each page is.
+- **The home page says what it is where people see it, too** (owner, 2026-12-31). Google runs
+  the scripts, so it never reads the `noscript`: the end of `Tendida` names the simulator and
+  links every page (UX.md §6, "The end of `Tendida`").
 - **Pages that answer one search each** (owner, 2026-12-30: "go with the full plan"):
   `/calculadora`, `/perdida-por-friccion`, `/presion-de-bomba`, `/reaccion-del-piton` and
   `/abastecimiento` (UX.md §13). Their tables come from the engine when the site is built,
