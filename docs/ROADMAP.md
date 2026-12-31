@@ -714,8 +714,6 @@ people; the order after it is a proposal, and what the test finds can change it.
 2. **`/hidrante` and `/piscina` on the one simulation.** They still solve a fixed rig of their
    own. They start from the open lay's hydrant or pool, if it has one, and `Usar en mi
    tendida` puts it back as one step that can be undone.
-3. **To decide:** whether the other AI training crawlers stay out (decision 4 in §11). Letting them in
-   would make the simulator better known to assistants; what they take cannot be taken back.
 
 **Your own truck, and Ninu** (owner, 2026-12-28; not built, after the test). The simulator
 is one of a suite. A person signed in to Ninu sees their station's trucks here with no extra
@@ -876,12 +874,11 @@ Automatic nozzles, reach and the aerial module remain later work.
    SOURCES; a "Fuentes" panel in the app).
 4. **Hosting and licence:** deferred. Until a PLAN §1 trigger fires the repo
    stays private and all rights reserved: a `LICENSE` notice names the holder
-   and a contact, granting nothing (2026-10-19). `robots.txt` and a `noai`
-   meta disallow AI-training crawlers; both are advisory, and stop neither
-   scraping nor reverse engineering. The crawlers that only answer a search
-   (OpenAI's and Perplexity's) are let in since 2026-12-30 ("Being found"), and
-   `Google-Extended` since 2026-12-31 (owner): without it the Gemini app cannot look the
-   site up, and Google may train on the public pages in exchange. A public noncommercial grant was
+   and a contact, granting nothing (2026-10-19). Since 2026-12-31
+   (owner, to be found) AI may read and train on the public pages, but not on the
+   app's code: `robots.txt` keeps `/_app/` from the training crawlers of the large
+   assistants, and keeps the other scrapers out of everything. It is advisory, and
+   stops neither scraping nor reverse engineering. A public noncommercial grant was
    rejected while acquisition or public-sector adoption stays possible: once
    published it cannot be revoked, and it can fail a public body's
    procurement rules. Free use is granted case by case, privately, instead.
@@ -983,9 +980,10 @@ have pages of their own.
   `src/hooks.server.ts` writes them into the built HTML, and the sitemap is made from
   them. A new public page adds its row there.
 - **Say only what the app does today.** A hidden feature is not advertised.
-- **AI:** search crawlers in, training crawlers out (decision 4). Google's AI Overviews go by
-  its search crawler, which is let in, and by `Search generative AI` in Search Console; the Gemini app goes by `Google-Extended`, which covers
-  both training and looking a page up, and is let in too (owner, 2026-12-31).
+- **AI:** pages open, code closed (decision 4). Google's AI Overviews go by its search
+  crawler and by `Search generative AI` in Search Console; the Gemini app goes by
+  `Google-Extended`, which covers both training and looking a page up. Search crawlers
+  need `/_app/` to draw the page, so it is never closed to them.
 - **Name and icon in results:** the home page declares the site's name (`WebSite`) and its
   icon as `favicon.ico`, PNG and SVG. Google takes days or weeks to show a change.
 - **Link preview:** `static/og.png`, 1200 × 630, a capture of `Tendida` under the title.
